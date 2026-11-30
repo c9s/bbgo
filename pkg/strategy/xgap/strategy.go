@@ -246,6 +246,13 @@ func (s *Strategy) makeSpread(ctx context.Context, bestBid, bestAsk types.PriceV
 			s.MakeSpread.SkipLargeQuantityThreshold.String(),
 		)
 	}
+	if s.tradingMarket.IsDustQuantity(quantity, bestBid.Price) {
+		return fmt.Errorf(
+			"make spread order is of dust quantity: %s, %s",
+			quantity.String(),
+			bestBid.Price.String(),
+		)
+	}
 	balances := s.tradingSession.GetAccount().Balances()
 	order := types.SubmitOrder{
 		Symbol:      s.Symbol,
