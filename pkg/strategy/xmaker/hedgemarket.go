@@ -289,11 +289,7 @@ func NewHedgeMarket(
 		types.OttWithSymbol(strings.Join([]string{session.Name, symbol}, "-")),
 	)
 
-	session.UserDataStream.OnOrderUpdate(func(order types.Order) {
-		if symbol != "" && order.Symbol != symbol {
-			return
-		}
-
+	session.UserDataStream.OnOrderUpdate(types.OrderWith(symbol, func(order types.Order) {
 		// same ownership rationale as the trade update handler above: orderStore only
 		// ever contains orders this HedgeMarket itself submitted, so an order update
 		// for an order we don't recognize belongs to a sibling instance sharing this
@@ -306,7 +302,7 @@ func NewHedgeMarket(
 		orderStore.HandleOrderUpdate(order)
 		activeMakerOrders.OrderUpdateHandler(order)
 		recordOrderTimingUpdate(orderTimingTracker, order)
-	})
+	}))
 
 	// default logger
 	logFields := logrus.Fields{

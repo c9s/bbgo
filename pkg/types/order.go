@@ -656,3 +656,13 @@ func OrdersAny(orders []Order, f func(o Order) bool) bool {
 func IsActiveOrder(o Order) bool {
 	return o.Status == OrderStatusNew || o.Status == OrderStatusPartiallyFilled
 }
+
+func OrderWith(symbol string, f func(Order)) func(Order) {
+	return func(o Order) {
+		if symbol != "" && o.Symbol != symbol {
+			return
+		}
+
+		f(o)
+	}
+}

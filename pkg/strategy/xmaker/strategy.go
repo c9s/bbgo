@@ -3250,12 +3250,9 @@ func (s *Strategy) CrossRun(
 		types.OttWithLogger(s.logger.WithField("component", "orderTimingTracker")),
 	)
 	s.orderTimingTracker.StartPruning(s.tradingCtx, 0)
-	s.makerSession.UserDataStream.OnOrderUpdate(func(order types.Order) {
-		if order.Symbol != s.Symbol {
-			return
-		}
+	s.makerSession.UserDataStream.OnOrderUpdate(types.OrderWith(s.Symbol, func(order types.Order) {
 		recordOrderTimingUpdate(s.orderTimingTracker, order)
-	})
+	}))
 
 	s.orderStore = core.NewOrderStore(s.Symbol)
 	s.orderStore.BindStream(s.makerSession.UserDataStream)
