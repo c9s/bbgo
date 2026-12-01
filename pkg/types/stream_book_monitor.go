@@ -15,35 +15,61 @@ var streamBookStaleMetrics = prometheus.NewGaugeVec(
 		Help: "whether a stream order book's update frequency is too low (stale): 1 = stale, 0 = fresh",
 	}, []string{"symbol", "exchange"})
 
+var streamBookReconnectMetrics = prometheus.NewCounterVec(
+	prometheus.CounterOpts{
+		Name: "bbgo_stream_order_book_reconnect_total",
+		Help: "number of times a stale stream order book triggered a reconnect of its websocket stream",
+	}, []string{"symbol", "exchange"})
+
 func init() {
-	prometheus.MustRegister(streamBookStaleMetrics)
+	prometheus.MustRegister(streamBookStaleMetrics, streamBookReconnectMetrics)
 }
 
 // StreamBookMonitor tracks whether a StreamOrderBook is still receiving
 // update/snapshot events from its websocket stream often enough. When the
 // time since the last event exceeds StaleThreshold, IsStale reports true so
-// the caller can decide to call PollUpdate explicitly. This type never polls
-// on its own.
+// the caller can call ReconnectIfStale explicitly. This type never acts on its
+// own.
+//
+// The recovery is a reconnect of the book's stream rather than a REST depth
+// poll: the stream tracks the venue's sequence ids, and a REST snapshot loaded
+// into the book would bypass that tracking and corrupt the book once diffs
+// resume. A reconnect resets the book (StreamOrderBook.BindStream resets it on
+// OnDisconnect) and lets the stream rebuild it from a properly sequenced
+// snapshot. Only use it on a book whose stream is dedicated to that book.
 type StreamBookMonitor struct {
-	// Enabled enables the staleness tracking and polling fallback.
+	// Enabled enables the staleness tracking and reconnect fallback.
 	Enabled bool `json:"enabled"`
 
 	// StaleThreshold is the maximum acceptable time since the last order book
 	// update/snapshot event before the book is considered stale.
 	StaleThreshold Duration `json:"staleThreshold"`
 
+	// ReconnectCooldown is the minimum time between two reconnects triggered
+	// by ReconnectIfStale. The book stays stale until the first valid event
+	// after a reconnect, which takes at least the stream's own reconnect
+	// cool-down, so without this every quote tick would request another one.
+	ReconnectCooldown Duration `json:"reconnectCooldown"`
+
 	book *StreamOrderBook
 
 	mu            sync.Mutex
 	lastEventTime time.Time
 
+	lastReconnectTime time.Time
+
 	// staleMetric mirrors bbgo_connection_status: 1 = stale, 0 = fresh.
 	staleMetric prometheus.Gauge
+
+	reconnectMetric prometheus.Counter
 }
 
 func (m *StreamBookMonitor) Defaults() error {
 	if m.StaleThreshold == 0 {
 		m.StaleThreshold = Duration(5 * time.Second)
+	}
+	if m.ReconnectCooldown == 0 {
+		m.ReconnectCooldown = Duration(time.Minute)
 	}
 	return nil
 }
@@ -51,6 +77,13 @@ func (m *StreamBookMonitor) Defaults() error {
 func (m *StreamBookMonitor) Validate() error {
 	if m.StaleThreshold <= 0 {
 		return fmt.Errorf("streamBookMonitor.staleThreshold must be positive")
+	}
+	if m.ReconnectCooldown <= 0 {
+		return fmt.Errorf("streamBookMonitor.reconnectCooldown must be positive")
+	}
+	if m.ReconnectCooldown < m.StaleThreshold {
+		logger.Warnf("streamBookMonitor.reconnectCooldown (%s) is shorter than staleThreshold (%s), the stream may be reconnected before it can resync",
+			m.ReconnectCooldown.Duration(), m.StaleThreshold.Duration())
 	}
 	return nil
 }
@@ -60,10 +93,12 @@ func (m *StreamBookMonitor) Validate() error {
 // book.BindStream.
 func (m *StreamBookMonitor) Bind(book *StreamOrderBook) {
 	m.book = book
-	m.staleMetric = streamBookStaleMetrics.With(prometheus.Labels{
+	labels := prometheus.Labels{
 		"symbol":   book.Symbol,
 		"exchange": string(book.Exchange),
-	})
+	}
+	m.staleMetric = streamBookStaleMetrics.With(labels)
+	m.reconnectMetric = streamBookReconnectMetrics.With(labels)
 
 	book.OnUpdate(func(update SliceOrderBook) { m.recordEvent(update) })
 	book.OnSnapshot(func(snapshot SliceOrderBook) { m.recordEvent(snapshot) })
@@ -73,9 +108,7 @@ func (m *StreamBookMonitor) Bind(book *StreamOrderBook) {
 // the exchange doesn't report one), but only if book.IsValid() — an
 // update/snapshot with an empty side or a crossed bid/ask does not advance
 // lastEventTime. Either way, the stale metric is refreshed from the
-// resulting staleness state, via the same check IsStale uses. Deliberately
-// NOT called from PollUpdate — a REST poll must not mask stream degradation
-// by making the book look fresh again.
+// resulting staleness state, via the same check IsStale uses.
 func (m *StreamBookMonitor) recordEvent(book SliceOrderBook) {
 	if ok, _ := book.IsValid(); ok {
 		m.mu.Lock()
@@ -115,6 +148,38 @@ func (m *StreamBookMonitor) IsStale(now time.Time) bool {
 	}
 
 	return stale
+}
+
+// ReconnectIfStale reconnects the bound book's stream if the book is stale as
+// of now and no reconnect was requested within ReconnectCooldown. It returns
+// true if a reconnect was requested. The reconnect is asynchronous: the book
+// is reset on disconnect and stays stale until the stream delivers a fresh
+// snapshot.
+func (m *StreamBookMonitor) ReconnectIfStale(now time.Time) bool {
+	if !m.IsStale(now) {
+		return false
+	}
+
+	if m.book == nil || m.book.Stream == nil {
+		return false
+	}
+
+	m.mu.Lock()
+	if !m.lastReconnectTime.IsZero() && now.Sub(m.lastReconnectTime) < m.ReconnectCooldown.Duration() {
+		m.mu.Unlock()
+		return false
+	}
+	m.lastReconnectTime = now
+	m.mu.Unlock()
+
+	logger.Warnf("%s %s order book is stale (no update for over %s), reconnecting its stream",
+		m.book.Exchange, m.book.Symbol, m.StaleThreshold.Duration())
+
+	m.book.Stream.Reconnect()
+	if m.reconnectMetric != nil {
+		m.reconnectMetric.Inc()
+	}
+	return true
 }
 
 // PollUpdate explicitly fetches a fresh order book snapshot via REST and
