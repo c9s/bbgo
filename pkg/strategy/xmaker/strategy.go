@@ -3153,12 +3153,6 @@ func (s *Strategy) CrossRun(
 			s.AdaptiveQuoteInterval.MinInterval.Duration(), s.AdaptiveQuoteInterval.MaxInterval.Duration())
 	}
 
-	if s.FastCancel != nil && s.FastCancel.Enabled {
-		if err := s.FastCancel.InitializeAndBind(sessions, s); err != nil {
-			return fmt.Errorf("fastCancel setup error: %w", err)
-		}
-	}
-
 	if s.EnableArbitrage {
 		s.makerBookStream = bbgo.NewBookStream(s.hedgeSession, s.SourceSymbol)
 		s.makerBook = types.NewStreamBook(s.Symbol, s.makerSession.ExchangeName)
@@ -3253,6 +3247,13 @@ func (s *Strategy) CrossRun(
 	s.makerSession.UserDataStream.OnOrderUpdate(types.OrderWith(s.Symbol, func(order types.Order) {
 		recordOrderTimingUpdate(s.orderTimingTracker, order)
 	}))
+
+	// FastCancel caches s.activeMakerOrders, so it must be bound after the active order book is created.
+	if s.FastCancel != nil && s.FastCancel.Enabled {
+		if err := s.FastCancel.InitializeAndBind(sessions, s); err != nil {
+			return fmt.Errorf("fastCancel setup error: %w", err)
+		}
+	}
 
 	s.orderStore = core.NewOrderStore(s.Symbol)
 	s.orderStore.BindStream(s.makerSession.UserDataStream)

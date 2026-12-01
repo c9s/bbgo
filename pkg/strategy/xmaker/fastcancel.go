@@ -70,6 +70,10 @@ func (c *FastCancel) InitializeAndBind(sessions map[string]*bbgo.ExchangeSession
 		return nil
 	}
 
+	if strategy.activeMakerOrders == nil {
+		return fmt.Errorf("fastCancel: strategy.activeMakerOrders is not initialized; InitializeAndBind must be called after the active order book is created")
+	}
+
 	c.MarketTradeC = make(chan types.Trade, 100)
 
 	c.strategy = strategy
