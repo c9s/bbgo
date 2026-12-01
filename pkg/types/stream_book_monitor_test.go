@@ -1,7 +1,6 @@
 package types
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -201,47 +200,4 @@ func TestStreamBookMonitor_ReconnectIfStale(t *testing.T) {
 		m, _ := newTestStreamBookMonitor()
 		assert.False(t, m.ReconnectIfStale(time.Now()))
 	})
-}
-
-// fakeDepthQueryService is a minimal ExchangeDepthQueryService test double.
-type fakeDepthQueryService struct {
-	snapshot SliceOrderBook
-	err      error
-}
-
-func (f *fakeDepthQueryService) QueryDepth(_ context.Context, _ string) (SliceOrderBook, int64, error) {
-	return f.snapshot, 0, f.err
-}
-
-func TestStreamBookMonitor_PollUpdate(t *testing.T) {
-	m, book := newTestStreamBookMonitor()
-
-	snapshotTime := time.Now()
-	query := &fakeDepthQueryService{
-		snapshot: SliceOrderBook{
-			Symbol: book.Symbol,
-			Time:   snapshotTime,
-			Bids:   PriceVolumeSlice{{Price: fixedpoint.NewFromInt(100), Volume: fixedpoint.NewFromInt(1)}},
-			Asks:   PriceVolumeSlice{{Price: fixedpoint.NewFromInt(101), Volume: fixedpoint.NewFromInt(1)}},
-		},
-	}
-
-	err := m.PollUpdate(context.Background(), query)
-	assert.NoError(t, err)
-
-	bid, ask, ok := book.BestBidAndAsk()
-	assert.True(t, ok)
-	assert.True(t, fixedpoint.NewFromInt(100).Eq(bid.Price))
-	assert.True(t, fixedpoint.NewFromInt(101).Eq(ask.Price))
-
-	// a poll must not be mistaken for a stream update/snapshot event
-	assert.True(t, m.lastEventTime.IsZero())
-}
-
-func TestStreamBookMonitor_PollUpdate_error(t *testing.T) {
-	m, _ := newTestStreamBookMonitor()
-
-	query := &fakeDepthQueryService{err: assert.AnError}
-	err := m.PollUpdate(context.Background(), query)
-	assert.Error(t, err)
 }

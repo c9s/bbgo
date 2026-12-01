@@ -1,7 +1,6 @@
 package types
 
 import (
-	"context"
 	"fmt"
 	"sync"
 	"time"
@@ -180,21 +179,4 @@ func (m *StreamBookMonitor) ReconnectIfStale(now time.Time) bool {
 		m.reconnectMetric.Inc()
 	}
 	return true
-}
-
-// PollUpdate explicitly fetches a fresh order book snapshot via REST and
-// loads it into the bound book. It must be invoked explicitly by the caller;
-// this type never calls it on its own.
-func (m *StreamBookMonitor) PollUpdate(ctx context.Context, query ExchangeDepthQueryService) error {
-	snapshot, _, err := query.QueryDepth(ctx, m.book.Symbol)
-	if err != nil {
-		return err
-	}
-
-	m.book.Load(snapshot)
-	m.book.UpdateMetrics(snapshot.Time)
-
-	logger.Infof("polled order book snapshot for %s via REST due to low update frequency", m.book.Symbol)
-
-	return nil
 }
