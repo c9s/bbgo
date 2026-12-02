@@ -31,6 +31,25 @@ func (g *GetMarginLiquidationHistoryRequest) EndTime(endTime time.Time) *GetMarg
 }
 
 /*
+  - Timestamp sets timestamp and order are the documented v3 pagination parameters:
+
+records created at or before timestamp (desc) or at or after it (asc).
+startTime and endTime above are kept for backward compatibility.
+*/
+func (g *GetMarginLiquidationHistoryRequest) Timestamp(timestamp time.Time) *GetMarginLiquidationHistoryRequest {
+	g.timestamp = &timestamp
+	return g
+}
+
+/*
+ * Order sets
+ */
+func (g *GetMarginLiquidationHistoryRequest) Order(order string) *GetMarginLiquidationHistoryRequest {
+	g.order = &order
+	return g
+}
+
+/*
  * Limit sets
  */
 func (g *GetMarginLiquidationHistoryRequest) Limit(limit int) *GetMarginLiquidationHistoryRequest {
@@ -87,6 +106,45 @@ func (g *GetMarginLiquidationHistoryRequest) GetParameters() (map[string]interfa
 		// assign parameter of endTime
 		// convert time.Time to milliseconds time stamp
 		params["endTime"] = strconv.FormatInt(endTime.UnixNano()/int64(time.Millisecond), 10)
+	} else {
+	}
+	// check timestamp field -> json key timestamp
+	if g.timestamp != nil {
+		timestamp := *g.timestamp
+
+		// TEMPLATE check-required
+
+		if timestamp.IsZero() {
+		}
+		// END TEMPLATE check-required
+
+		// assign parameter of timestamp
+		// convert time.Time to milliseconds time stamp
+		params["timestamp"] = strconv.FormatInt(timestamp.UnixNano()/int64(time.Millisecond), 10)
+	} else {
+	}
+	// check order field -> json key order
+	if g.order != nil {
+		order := *g.order
+
+		// TEMPLATE check-required
+		if len(order) == 0 {
+		}
+		// END TEMPLATE check-required
+
+		// TEMPLATE check-valid-values
+		switch order {
+		case "asc", "desc":
+			params["order"] = order
+
+		default:
+			return nil, fmt.Errorf("order value %v is invalid", order)
+
+		}
+		// END TEMPLATE check-valid-values
+
+		// assign parameter of order
+		params["order"] = order
 	} else {
 	}
 	// check limit field -> json key limit

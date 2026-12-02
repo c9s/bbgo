@@ -10,8 +10,8 @@ import "github.com/c9s/requestgen"
 type CancelOrderRequest struct {
 	client requestgen.AuthenticatedAPIClient
 
-	id            *uint64 `param:"id,omitempty"`
-	clientOrderID *string `param:"client_oid,omitempty"`
+	id            *uint64 `param:"id"`
+	clientOrderID *string `param:"client_oid"`
 }
 
 func (c *Client) NewCancelOrderRequest() *CancelOrderRequest {

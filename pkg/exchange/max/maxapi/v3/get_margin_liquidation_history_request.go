@@ -38,5 +38,12 @@ type GetMarginLiquidationHistoryRequest struct {
 	client    requestgen.AuthenticatedAPIClient
 	startTime *time.Time `param:"startTime,milliseconds"`
 	endTime   *time.Time `param:"endTime,milliseconds"`
-	limit     *int       `param:"limit"`
+
+	// timestamp and order are the documented v3 pagination parameters:
+	// records created at or before timestamp (desc) or at or after it (asc).
+	// startTime and endTime above are kept for backward compatibility.
+	timestamp *time.Time `param:"timestamp,milliseconds"`
+	order     *string    `param:"order" validValues:"asc,desc"`
+
+	limit *int `param:"limit"`
 }

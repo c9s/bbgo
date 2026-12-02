@@ -14,6 +14,6 @@ func (c *Client) NewGetOrderRequest() *GetOrderRequest {
 type GetOrderRequest struct {
 	client requestgen.AuthenticatedAPIClient
 
-	id            *uint64 `param:"id,omitempty"`
-	clientOrderID *string `param:"client_oid,omitempty"`
+	id            *uint64 `param:"id"`
+	clientOrderID *string `param:"client_oid"`
 }

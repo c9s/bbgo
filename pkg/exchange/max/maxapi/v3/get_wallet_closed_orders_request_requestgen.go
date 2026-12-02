@@ -18,7 +18,7 @@ import (
  * Market sets
  */
 func (g *GetWalletClosedOrdersRequest) Market(market string) *GetWalletClosedOrdersRequest {
-	g.market = market
+	g.market = &market
 	return g
 }
 
@@ -76,16 +76,18 @@ func (g *GetWalletClosedOrdersRequest) GetQueryParameters() (url.Values, error) 
 func (g *GetWalletClosedOrdersRequest) GetParameters() (map[string]interface{}, error) {
 	var params = map[string]interface{}{}
 	// check market field -> json key market
-	market := g.market
+	if g.market != nil {
+		market := *g.market
 
-	// TEMPLATE check-required
-	if len(market) == 0 {
-		return nil, fmt.Errorf("market is required, empty string given")
+		// TEMPLATE check-required
+		if len(market) == 0 {
+		}
+		// END TEMPLATE check-required
+
+		// assign parameter of market
+		params["market"] = market
+	} else {
 	}
-	// END TEMPLATE check-required
-
-	// assign parameter of market
-	params["market"] = market
 	// check timestamp field -> json key timestamp
 	if g.timestamp != nil {
 		timestamp := *g.timestamp

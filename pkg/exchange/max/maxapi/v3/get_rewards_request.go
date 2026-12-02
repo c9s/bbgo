@@ -1,10 +1,12 @@
 package v3
 
-import "github.com/c9s/requestgen"
-
 //go:generate -command GetRequest requestgen -method GET
 //go:generate -command PostRequest requestgen -method POST
-//go:generate GetRequest -url "v3/rewards" -type GetRewardsRequest -responseType []Reward
+//go:generate -command DeleteRequest requestgen -method DELETE
+
+import "github.com/c9s/requestgen"
+
+//go:generate GetRequest -url "/api/v3/rewards" -type GetRewardsRequest -responseType []Reward
 type GetRewardsRequest struct {
 	client requestgen.AuthenticatedAPIClient
 
