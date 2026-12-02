@@ -1,0 +1,387 @@
+[
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/info?nonce=1796183492000"
+    },
+    "response": {
+      "body": "{\"current_vip_level\":{\"level\":3,\"maker_fee\":0.0002,\"minimum_staking_volume\":10000,\"minimum_trading_volume\":30000000,\"taker_fee\":0.0009},\"email\":\"user@example.com\",\"level\":2,\"m_wallet_enabled\":false,\"next_vip_level\":{\"level\":4,\"maker_fee\":0.0001,\"minimum_staking_volume\":50000,\"minimum_trading_volume\":150000000,\"taker_fee\":0.0008}}",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "331"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:32 GMT"
+        ],
+        "Etag": [
+          "W/\"02272a9d9f47508e5df78e04bd2c9bbd\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c4-424c73c646121ed505a8e93b"
+        ],
+        "X-Runtime": [
+          "0.050722"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:32.33147+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/wallet/spot/accounts?nonce=1796183492001"
+    },
+    "response": {
+      "body": "[{\"balance\":\"1104931629.713\",\"currency\":\"twd\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"446.22082455\",\"currency\":\"btc\",\"locked\":\"7971.32292295\",\"staked\":null},{\"balance\":\"1739.2663294\",\"currency\":\"eth\",\"locked\":\"55434.43537\",\"staked\":\"0.0\"},{\"balance\":\"698117.63631825\",\"currency\":\"ltc\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"7.09998\",\"currency\":\"bch\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"mith\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"30455690.65247348\",\"currency\":\"usdt\",\"locked\":\"77454209.52473425\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"xrp\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"5909663.87331895\",\"currency\":\"max\",\"locked\":\"96192.91\",\"staked\":\"15000.0\"},{\"balance\":\"0.0\",\"currency\":\"bcnt\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"60.0\",\"currency\":\"sand\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"trx\",\"locked\":\"0.0\",\"staked\":\"0.0\"},{\"balance\":\"0.0\",\"currency\":\"cccx\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"eos\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"pal\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"bat\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"zrx\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"gnt\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"omg\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"knc\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"twdt\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"fmf\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"seele\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"74524.33153519\",\"currency\":\"usdc\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"228595.92\",\"currency\":\"link\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"yfi\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"grt\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"8228.4\",\"currency\":\"doge\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"comp\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"dot\",\"locked\":\"0.0\",\"staked\":\"0.0\"},{\"balance\":\"0.0\",\"currency\":\"ada\",\"locked\":\"0.0\",\"staked\":\"0.0\"},{\"balance\":\"0.0\",\"currency\":\"sol\",\"locked\":\"0.0\",\"staked\":\"0.0\"},{\"balance\":\"0.0\",\"currency\":\"shib\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"gala\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"mana\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"alice\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"pol\",\"locked\":\"0.0\",\"staked\":\"0.0\"},{\"balance\":\"0.0\",\"currency\":\"rly\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"looks\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"mask\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"loot\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"ape\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"xtz\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"gmt\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"gst\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"63.229\",\"currency\":\"bnb\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"ens\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"etc\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"arb\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"gram\",\"locked\":\"0.0\",\"staked\":\"0.0\"},{\"balance\":\"0.0\",\"currency\":\"avax\",\"locked\":\"0.0\",\"staked\":\"0.0\"},{\"balance\":\"0.0\",\"currency\":\"xaut\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"paxg\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"sui\",\"locked\":\"0.0\",\"staked\":\"0.0\"},{\"balance\":\"0.0\",\"currency\":\"tao\",\"locked\":\"0.0\",\"staked\":\"0.0\"},{\"balance\":\"0.0\",\"currency\":\"aave\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"xlm\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"uni\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"near\",\"locked\":\"0.0\",\"staked\":\"0.0\"},{\"balance\":\"0.0\",\"currency\":\"ondo\",\"locked\":\"0.0\",\"staked\":null},{\"balance\":\"0.0\",\"currency\":\"jup\",\"locked\":\"0.0\",\"staked\":null}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "4082"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:32 GMT"
+        ],
+        "Etag": [
+          "W/\"bdbb0f66bbcb5f258e0e405b81d8c74a\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c4-6cbd95291817edf4382bce55"
+        ],
+        "X-Runtime": [
+          "0.092253"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:32.484648+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/wallet/spot/orders/open?limit=10\u0026nonce=1796183492002"
+    },
+    "response": {
+      "body": "[{\"avg_price\":\"0.0\",\"client_oid\":\"e86c2358-69bf-410b-9c0d-e65f87595447\",\"created_at\":1796097506727,\"executed_volume\":\"0.0\",\"group_id\":1442875866,\"id\":2538198422,\"market\":\"ethbtc\",\"ord_type\":\"limit\",\"price\":\"0.02\",\"remaining_volume\":\"0.05\",\"side\":\"buy\",\"state\":\"wait\",\"stop_price\":null,\"trades_count\":0,\"updated_at\":1796097506727,\"volume\":\"0.05\",\"wallet_type\":\"spot\"},{\"avg_price\":\"0.0\",\"client_oid\":\"f9028364-bc5c-4659-95e8-163aa92b47a1\",\"created_at\":1796097506622,\"executed_volume\":\"0.0\",\"group_id\":1442875866,\"id\":2538198421,\"market\":\"ethbtc\",\"ord_type\":\"limit\",\"price\":\"0.020351\",\"remaining_volume\":\"0.05\",\"side\":\"buy\",\"state\":\"wait\",\"stop_price\":null,\"trades_count\":0,\"updated_at\":1796097506622,\"volume\":\"0.05\",\"wallet_type\":\"spot\"},{\"avg_price\":\"0.0\",\"client_oid\":\"fe6cc379-08ec-4dc2-aa77-8a96554ee61a\",\"created_at\":1796097506489,\"executed_volume\":\"0.0\",\"group_id\":1442875866,\"id\":2538198420,\"market\":\"ethbtc\",\"ord_type\":\"limit\",\"price\":\"0.020703\",\"remaining_volume\":\"0.05\",\"side\":\"buy\",\"state\":\"wait\",\"stop_price\":null,\"trades_count\":0,\"updated_at\":1796097506489,\"volume\":\"0.05\",\"wallet_type\":\"spot\"},{\"avg_price\":\"0.0\",\"client_oid\":\"4e0c73f5-041f-479a-9d5a-6070d6688f8e\",\"created_at\":1796097506381,\"executed_volume\":\"0.0\",\"group_id\":1442875866,\"id\":2538198419,\"market\":\"ethbtc\",\"ord_type\":\"limit\",\"price\":\"0.021055\",\"remaining_volume\":\"0.05\",\"side\":\"buy\",\"state\":\"wait\",\"stop_price\":null,\"trades_count\":0,\"updated_at\":1796097506381,\"volume\":\"0.05\",\"wallet_type\":\"spot\"},{\"avg_price\":\"0.0\",\"client_oid\":\"4db030a7-2edb-4afd-90fd-97a698b2560a\",\"created_at\":1796097506250,\"executed_volume\":\"0.0\",\"group_id\":1442875866,\"id\":2538198418,\"market\":\"ethbtc\",\"ord_type\":\"limit\",\"price\":\"0.021407\",\"remaining_volume\":\"0.05\",\"side\":\"buy\",\"state\":\"wait\",\"stop_price\":null,\"trades_count\":0,\"updated_at\":1796097506250,\"volume\":\"0.05\",\"wallet_type\":\"spot\"},{\"avg_price\":\"0.0\",\"client_oid\":\"2a1c4904-d04a-4810-8477-faa0a1bb4883\",\"created_at\":1796097506153,\"executed_volume\":\"0.0\",\"group_id\":1442875866,\"id\":2538198417,\"market\":\"ethbtc\",\"ord_type\":\"limit\",\"price\":\"0.021758\",\"remaining_volume\":\"0.05\",\"side\":\"buy\",\"state\":\"wait\",\"stop_price\":null,\"trades_count\":0,\"updated_at\":1796097506153,\"volume\":\"0.05\",\"wallet_type\":\"spot\"},{\"avg_price\":\"0.0\",\"client_oid\":\"bf201839-e2f8-4f1a-abaa-cbd84dc4eb4b\",\"created_at\":1796097506019,\"executed_volume\":\"0.0\",\"group_id\":1442875866,\"id\":2538198416,\"market\":\"ethbtc\",\"ord_type\":\"limit\",\"price\":\"0.02211\",\"remaining_volume\":\"0.05\",\"side\":\"buy\",\"state\":\"wait\",\"stop_price\":null,\"trades_count\":0,\"updated_at\":1796097506019,\"volume\":\"0.05\",\"wallet_type\":\"spot\"},{\"avg_price\":\"0.0\",\"client_oid\":\"74dd8200-a9b9-45c6-bdfe-950d6eb8746e\",\"created_at\":1796097505928,\"executed_volume\":\"0.0\",\"group_id\":1442875866,\"id\":2538198415,\"market\":\"ethbtc\",\"ord_type\":\"limit\",\"price\":\"0.022462\",\"remaining_volume\":\"0.05\",\"side\":\"buy\",\"state\":\"wait\",\"stop_price\":null,\"trades_count\":0,\"updated_at\":1796097505928,\"volume\":\"0.05\",\"wallet_type\":\"spot\"},{\"avg_price\":\"0.0\",\"client_oid\":\"10c313d5-2b28-4241-a502-ef26e845e019\",\"created_at\":1796097505810,\"executed_volume\":\"0.0\",\"group_id\":1442875866,\"id\":2538198414,\"market\":\"ethbtc\",\"ord_type\":\"limit\",\"price\":\"0.022814\",\"remaining_volume\":\"0.05\",\"side\":\"buy\",\"state\":\"wait\",\"stop_price\":null,\"trades_count\":0,\"updated_at\":1796097505810,\"volume\":\"0.05\",\"wallet_type\":\"spot\"},{\"avg_price\":\"0.0\",\"client_oid\":\"d1c90c97-db84-4e8c-bd37-962a1843e62f\",\"created_at\":1796097505714,\"executed_volume\":\"0.0\",\"group_id\":1442875866,\"id\":2538198413,\"market\":\"ethbtc\",\"ord_type\":\"limit\",\"price\":\"0.023165\",\"remaining_volume\":\"0.05\",\"side\":\"buy\",\"state\":\"wait\",\"stop_price\":null,\"trades_count\":0,\"updated_at\":1796097505714,\"volume\":\"0.05\",\"wallet_type\":\"spot\"}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "3696"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:32 GMT"
+        ],
+        "Etag": [
+          "W/\"b3d927fe21329fab5fc8b3d9a59efd96\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c4-0b22053d56790f2133a9d06a"
+        ],
+        "X-Runtime": [
+          "0.071048"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:32.615402+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/wallet/spot/orders/closed?limit=10\u0026market=btcusdt\u0026nonce=1796183492003"
+    },
+    "response": {
+      "body": "[{\"avg_price\":\"0.0\",\"client_oid\":null,\"created_at\":1796183252609,\"executed_volume\":\"0.0\",\"group_id\":null,\"id\":2539805415,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"47521.32\",\"remaining_volume\":\"0.000081\",\"side\":\"buy\",\"state\":\"cancel\",\"stop_price\":null,\"trades_count\":0,\"updated_at\":1796183252800,\"volume\":\"0.000081\",\"wallet_type\":\"spot\"},{\"avg_price\":\"0.0\",\"client_oid\":\"bbgo-test-order-api\",\"created_at\":1796183229292,\"executed_volume\":\"0.0\",\"group_id\":null,\"id\":2539805404,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"47521.32\",\"remaining_volume\":\"0.000081\",\"side\":\"buy\",\"state\":\"cancel\",\"stop_price\":null,\"trades_count\":0,\"updated_at\":1796183229804,\"volume\":\"0.000081\",\"wallet_type\":\"spot\"},{\"avg_price\":\"17507.337258338743083248322977526\",\"client_oid\":null,\"created_at\":1787888578676,\"executed_volume\":\"0.097047\",\"group_id\":null,\"id\":2507589076,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"16989.89\",\"remaining_volume\":\"49.902953\",\"side\":\"sell\",\"state\":\"cancel\",\"stop_price\":null,\"trades_count\":26,\"updated_at\":1787888593957,\"volume\":\"50.0\",\"wallet_type\":\"spot\"},{\"avg_price\":\"17988.712252485432650159871873033\",\"client_oid\":null,\"created_at\":1787888564161,\"executed_volume\":\"13.422311\",\"group_id\":null,\"id\":2507589034,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"17848.48\",\"remaining_volume\":\"36.577689\",\"side\":\"sell\",\"state\":\"cancel\",\"stop_price\":null,\"trades_count\":10,\"updated_at\":1787888572410,\"volume\":\"50.0\",\"wallet_type\":\"spot\"},{\"avg_price\":\"67890.694116138389089268059100946\",\"client_oid\":null,\"created_at\":1787594992505,\"executed_volume\":\"29.0283\",\"group_id\":null,\"id\":2507541861,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"67887.61\",\"remaining_volume\":\"70.9717\",\"side\":\"sell\",\"state\":\"cancel\",\"stop_price\":null,\"trades_count\":11,\"updated_at\":1787594997212,\"volume\":\"100.0\",\"wallet_type\":\"spot\"},{\"avg_price\":\"91637.93\",\"client_oid\":\"x-bbgo-f3a12cc3-cfd6-4b26-812e-84161\",\"created_at\":1768285816707,\"executed_volume\":\"0.000099\",\"group_id\":1884695365,\"id\":2485776491,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"91637.93\",\"remaining_volume\":\"0.0\",\"side\":\"buy\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1768285819804,\"volume\":\"0.000099\",\"wallet_type\":\"spot\"},{\"avg_price\":\"92195.02\",\"client_oid\":\"x-bbgo-756f0ef6-35fd-4d08-be2f-f273d\",\"created_at\":1768285806954,\"executed_volume\":\"0.0001\",\"group_id\":1884695365,\"id\":2485776435,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"92195.02\",\"remaining_volume\":\"0.0\",\"side\":\"sell\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1768285809955,\"volume\":\"0.0001\",\"wallet_type\":\"spot\"},{\"avg_price\":\"91734.95\",\"client_oid\":\"x-bbgo-577eb6f4-ea5e-4e76-a16e-62510\",\"created_at\":1764228353954,\"executed_volume\":\"0.0001\",\"group_id\":1884695365,\"id\":2458690705,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"91734.95\",\"remaining_volume\":\"0.0\",\"side\":\"sell\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1764228359078,\"volume\":\"0.0001\",\"wallet_type\":\"spot\"},{\"avg_price\":\"91112.79\",\"client_oid\":\"x-bbgo-7f50bd55-4407-45a5-b9e6-91e5c\",\"created_at\":1764228343726,\"executed_volume\":\"0.000099\",\"group_id\":1884695365,\"id\":2458690654,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"91112.79\",\"remaining_volume\":\"0.0\",\"side\":\"buy\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1764228347919,\"volume\":\"0.000099\",\"wallet_type\":\"spot\"},{\"avg_price\":\"91094.44\",\"client_oid\":\"x-bbgo-7438b453-b1bf-4fb6-b185-8a95d\",\"created_at\":1764228333838,\"executed_volume\":\"0.000099\",\"group_id\":1884695365,\"id\":2458690600,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"91094.44\",\"remaining_volume\":\"0.0\",\"side\":\"buy\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1764228336734,\"volume\":\"0.000099\",\"wallet_type\":\"spot\"}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "3738"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:32 GMT"
+        ],
+        "Etag": [
+          "W/\"0d92f9db95c2707096fbba338f93a258\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c4-079b68717f9ea7823cbfbcb8"
+        ],
+        "X-Runtime": [
+          "0.039147"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:32.73051+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/wallet/spot/orders/history?from_id=1\u0026limit=10\u0026market=btcusdt\u0026nonce=1796183492004"
+    },
+    "response": {
+      "body": "[{\"avg_price\":\"20640.0\",\"client_oid\":null,\"created_at\":1608534148074,\"executed_volume\":\"0.005\",\"group_id\":null,\"id\":108742051,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"20640.0\",\"remaining_volume\":\"0.0\",\"side\":\"buy\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1608619403073,\"volume\":\"0.005\",\"wallet_type\":\"spot\"},{\"avg_price\":\"20720.0\",\"client_oid\":null,\"created_at\":1608534148277,\"executed_volume\":\"0.005\",\"group_id\":null,\"id\":108742053,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"20720.0\",\"remaining_volume\":\"0.0\",\"side\":\"buy\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1608619403173,\"volume\":\"0.005\",\"wallet_type\":\"spot\"},{\"avg_price\":\"20760.0\",\"client_oid\":null,\"created_at\":1608534148389,\"executed_volume\":\"0.005\",\"group_id\":null,\"id\":108742054,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"20760.0\",\"remaining_volume\":\"0.0\",\"side\":\"buy\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1608619403256,\"volume\":\"0.005\",\"wallet_type\":\"spot\"},{\"avg_price\":\"20800.0\",\"client_oid\":null,\"created_at\":1608534148518,\"executed_volume\":\"0.005\",\"group_id\":null,\"id\":108742055,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"20800.0\",\"remaining_volume\":\"0.0\",\"side\":\"buy\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1608619403431,\"volume\":\"0.005\",\"wallet_type\":\"spot\"},{\"avg_price\":\"20840.0\",\"client_oid\":null,\"created_at\":1608534148609,\"executed_volume\":\"0.005\",\"group_id\":null,\"id\":108742056,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"20840.0\",\"remaining_volume\":\"0.0\",\"side\":\"buy\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1608619403505,\"volume\":\"0.005\",\"wallet_type\":\"spot\"},{\"avg_price\":\"21000.0\",\"client_oid\":null,\"created_at\":1608534149210,\"executed_volume\":\"0.005\",\"group_id\":null,\"id\":108742074,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"21000.0\",\"remaining_volume\":\"0.0\",\"side\":\"buy\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1608619403549,\"volume\":\"0.005\",\"wallet_type\":\"spot\"},{\"avg_price\":\"21040.0\",\"client_oid\":null,\"created_at\":1608534149294,\"executed_volume\":\"0.005\",\"group_id\":null,\"id\":108742076,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"21040.0\",\"remaining_volume\":\"0.0\",\"side\":\"buy\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1608619402694,\"volume\":\"0.005\",\"wallet_type\":\"spot\"},{\"avg_price\":\"21160.0\",\"client_oid\":null,\"created_at\":1608534149625,\"executed_volume\":\"0.005\",\"group_id\":null,\"id\":108742082,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"21160.0\",\"remaining_volume\":\"0.0\",\"side\":\"buy\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1608619402761,\"volume\":\"0.005\",\"wallet_type\":\"spot\"},{\"avg_price\":\"21200.0\",\"client_oid\":null,\"created_at\":1608534149736,\"executed_volume\":\"0.005\",\"group_id\":null,\"id\":108742083,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"21200.0\",\"remaining_volume\":\"0.0\",\"side\":\"buy\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1608619402828,\"volume\":\"0.005\",\"wallet_type\":\"spot\"},{\"avg_price\":\"21240.0\",\"client_oid\":null,\"created_at\":1608534149865,\"executed_volume\":\"0.005\",\"group_id\":null,\"id\":108742084,\"market\":\"btcusdt\",\"ord_type\":\"limit\",\"price\":\"21240.0\",\"remaining_volume\":\"0.0\",\"side\":\"buy\",\"state\":\"done\",\"stop_price\":null,\"trades_count\":1,\"updated_at\":1608619402853,\"volume\":\"0.005\",\"wallet_type\":\"spot\"}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "3351"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:32 GMT"
+        ],
+        "Etag": [
+          "W/\"7d72f2837b7dd1a975aebe70718f73e0\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c4-29fd84cb19e04c6213f2ac49"
+        ],
+        "X-Runtime": [
+          "0.061715"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:32.849795+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/wallet/spot/trades?limit=10\u0026market=btcusdt\u0026nonce=1796183492005"
+    },
+    "response": {
+      "body": "[{\"created_at\":1787888589247,\"fee\":\"0.00158026\",\"fee_currency\":\"max\",\"fee_discounted\":true,\"funds\":\"3.44894767\",\"id\":12426588,\"liquidity\":\"maker\",\"market\":\"btcusdt\",\"market_name\":\"BTC/USDT\",\"order_id\":2507589076,\"price\":\"16989.89\",\"side\":\"ask\",\"volume\":\"0.000203\",\"wallet_type\":\"spot\"},{\"created_at\":1787888588155,\"fee\":\"0.00135451\",\"fee_currency\":\"max\",\"fee_discounted\":true,\"funds\":\"2.95624086\",\"id\":12426580,\"liquidity\":\"maker\",\"market\":\"btcusdt\",\"market_name\":\"BTC/USDT\",\"order_id\":2507589076,\"price\":\"16989.89\",\"side\":\"ask\",\"volume\":\"0.000174\",\"wallet_type\":\"spot\"},{\"created_at\":1787888587102,\"fee\":\"0.00158026\",\"fee_currency\":\"max\",\"fee_discounted\":true,\"funds\":\"3.44894767\",\"id\":12426575,\"liquidity\":\"maker\",\"market\":\"btcusdt\",\"market_name\":\"BTC/USDT\",\"order_id\":2507589076,\"price\":\"16989.89\",\"side\":\"ask\",\"volume\":\"0.000203\",\"wallet_type\":\"spot\"},{\"created_at\":1787888585933,\"fee\":\"0.00158804\",\"fee_currency\":\"max\",\"fee_discounted\":true,\"funds\":\"3.46593756\",\"id\":12426566,\"liquidity\":\"maker\",\"market\":\"btcusdt\",\"market_name\":\"BTC/USDT\",\"order_id\":2507589076,\"price\":\"16989.89\",\"side\":\"ask\",\"volume\":\"0.000204\",\"wallet_type\":\"spot\"},{\"created_at\":1787888584962,\"fee\":\"0.00323058\",\"fee_currency\":\"max\",\"fee_discounted\":true,\"funds\":\"7.05080435\",\"id\":12426557,\"liquidity\":\"maker\",\"market\":\"btcusdt\",\"market_name\":\"BTC/USDT\",\"order_id\":2507589076,\"price\":\"16989.89\",\"side\":\"ask\",\"volume\":\"0.000415\",\"wallet_type\":\"spot\"},{\"created_at\":1787888583893,\"fee\":\"0.00158804\",\"fee_currency\":\"max\",\"fee_discounted\":true,\"funds\":\"3.46593756\",\"id\":12426550,\"liquidity\":\"maker\",\"market\":\"btcusdt\",\"market_name\":\"BTC/USDT\",\"order_id\":2507589076,\"price\":\"16989.89\",\"side\":\"ask\",\"volume\":\"0.000204\",\"wallet_type\":\"spot\"},{\"created_at\":1787888582621,\"fee\":\"0.00143235\",\"fee_currency\":\"max\",\"fee_discounted\":true,\"funds\":\"3.12613976\",\"id\":12426545,\"liquidity\":\"maker\",\"market\":\"btcusdt\",\"market_name\":\"BTC/USDT\",\"order_id\":2507589076,\"price\":\"16989.89\",\"side\":\"ask\",\"volume\":\"0.000184\",\"wallet_type\":\"spot\"},{\"created_at\":1787888581231,\"fee\":\"0.00148684\",\"fee_currency\":\"max\",\"fee_discounted\":true,\"funds\":\"3.24506899\",\"id\":12426538,\"liquidity\":\"maker\",\"market\":\"btcusdt\",\"market_name\":\"BTC/USDT\",\"order_id\":2507589076,\"price\":\"16989.89\",\"side\":\"ask\",\"volume\":\"0.000191\",\"wallet_type\":\"spot\"},{\"created_at\":1787888579178,\"fee\":\"0.001518\",\"fee_currency\":\"max\",\"fee_discounted\":true,\"funds\":\"3.31302855\",\"id\":12426529,\"liquidity\":\"maker\",\"market\":\"btcusdt\",\"market_name\":\"BTC/USDT\",\"order_id\":2507589076,\"price\":\"16989.89\",\"side\":\"ask\",\"volume\":\"0.000195\",\"wallet_type\":\"spot\"},{\"created_at\":1787888579155,\"fee\":\"0.1149007\",\"fee_currency\":\"max\",\"fee_discounted\":true,\"funds\":\"55.7268392\",\"id\":12426527,\"liquidity\":\"taker\",\"market\":\"btcusdt\",\"market_name\":\"BTC/USDT\",\"order_id\":2507589076,\"price\":\"16989.89\",\"side\":\"ask\",\"volume\":\"0.00328\",\"wallet_type\":\"spot\"}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "2847"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:32 GMT"
+        ],
+        "Etag": [
+          "W/\"1e6c927bfe2d65557dd2a59e67f35297\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c4-0aef6f47428829351c489599"
+        ],
+        "X-Runtime": [
+          "0.081491"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:32.988462+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/rewards?limit=10\u0026nonce=1796183492006"
+    },
+    "response": {
+      "body": "[{\"amount\":\"0.00394224\",\"created_at\":1796155450416,\"currency\":\"eth\",\"note\":\"2026-12-01 閒置資產收益 Yield Reward\",\"type\":\"savings_interest\",\"uuid\":\"261201200421950355640\"},{\"amount\":\"0.00003201\",\"created_at\":1796155450354,\"currency\":\"btc\",\"note\":\"2026-12-01 閒置資產收益 Yield Reward\",\"type\":\"savings_interest\",\"uuid\":\"261201200421950342958\"},{\"amount\":\"4.08307756\",\"created_at\":1796155450291,\"currency\":\"usdc\",\"note\":\"2026-12-01 閒置資產收益 Yield Reward\",\"type\":\"savings_interest\",\"uuid\":\"261201200421950339949\"},{\"amount\":\"834.35731399\",\"created_at\":1796155450219,\"currency\":\"usdt\",\"note\":\"2026-12-01 閒置資產收益 Yield Reward\",\"type\":\"savings_interest\",\"uuid\":\"261201200421950323810\"},{\"amount\":\"3.45179839\",\"created_at\":1796144753430,\"currency\":\"max\",\"note\":\"2026-12-01 鎖倉獎勵 Holding Reward\",\"type\":\"holding_reward\",\"uuid\":\"261201170521946125992\"},{\"amount\":\"0.004102\",\"created_at\":1796068950076,\"currency\":\"eth\",\"note\":\"2026-11-30 閒置資產收益 Yield Reward\",\"type\":\"savings_interest\",\"uuid\":\"261130200221931631342\"},{\"amount\":\"0.00003338\",\"created_at\":1796068949993,\"currency\":\"btc\",\"note\":\"2026-11-30 閒置資產收益 Yield Reward\",\"type\":\"savings_interest\",\"uuid\":\"261130200221931625137\"},{\"amount\":\"4.08285386\",\"created_at\":1796068949965,\"currency\":\"usdc\",\"note\":\"2026-11-30 閒置資產收益 Yield Reward\",\"type\":\"savings_interest\",\"uuid\":\"261130200221931612115\"},{\"amount\":\"834.33445613\",\"created_at\":1796068949937,\"currency\":\"usdt\",\"note\":\"2026-11-30 閒置資產收益 Yield Reward\",\"type\":\"savings_interest\",\"uuid\":\"261130200221931601362\"},{\"amount\":\"3.37558636\",\"created_at\":1796058351764,\"currency\":\"max\",\"note\":\"2026-11-30 鎖倉獎勵 Holding Reward\",\"type\":\"holding_reward\",\"uuid\":\"261130170521927701894\"}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "1765"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:33 GMT"
+        ],
+        "Etag": [
+          "W/\"14602b593abdb20e03e180278c7061b3\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c5-6053460800767a231b018738"
+        ],
+        "X-Runtime": [
+          "0.069064"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:33.11662+08:00"
+  }
+]

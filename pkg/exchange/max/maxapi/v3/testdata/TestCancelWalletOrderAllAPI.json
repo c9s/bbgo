@@ -1,0 +1,206 @@
+[
+  {
+    "request": {
+      "header": {},
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/markets"
+    },
+    "response": {
+      "body": "[{\"base_unit\":\"max\",\"base_unit_precision\":2,\"id\":\"maxtwd\",\"m_wallet_supported\":false,\"min_base_amount\":25.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"btc\",\"base_unit_precision\":8,\"id\":\"btctwd\",\"m_wallet_supported\":true,\"min_base_amount\":0.00008,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"eth\",\"base_unit_precision\":6,\"id\":\"ethtwd\",\"m_wallet_supported\":true,\"min_base_amount\":0.001,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"ltc\",\"base_unit_precision\":4,\"id\":\"ltctwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.1,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"bch\",\"base_unit_precision\":6,\"id\":\"bchtwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.024,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"usdt\",\"base_unit_precision\":2,\"id\":\"usdttwd\",\"m_wallet_supported\":true,\"min_base_amount\":1.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"eth\",\"base_unit_precision\":4,\"id\":\"ethbtc\",\"m_wallet_supported\":true,\"min_base_amount\":0.001,\"min_quote_amount\":0.00008,\"quote_unit\":\"btc\",\"quote_unit_precision\":6,\"status\":\"active\"},{\"base_unit\":\"max\",\"base_unit_precision\":2,\"id\":\"maxusdt\",\"m_wallet_supported\":false,\"min_base_amount\":25.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"btc\",\"base_unit_precision\":6,\"id\":\"btcusdt\",\"m_wallet_supported\":true,\"min_base_amount\":0.00008,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"eth\",\"base_unit_precision\":5,\"id\":\"ethusdt\",\"m_wallet_supported\":true,\"min_base_amount\":0.001,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"bch\",\"base_unit_precision\":5,\"id\":\"bchusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.024,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"ltc\",\"base_unit_precision\":5,\"id\":\"ltcusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.1,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"xrp\",\"base_unit_precision\":2,\"id\":\"xrptwd\",\"m_wallet_supported\":false,\"min_base_amount\":1.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"xrp\",\"base_unit_precision\":2,\"id\":\"xrpusdt\",\"m_wallet_supported\":false,\"min_base_amount\":1.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":5,\"status\":\"active\"},{\"base_unit\":\"usdc\",\"base_unit_precision\":2,\"id\":\"usdctwd\",\"m_wallet_supported\":false,\"min_base_amount\":8.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"link\",\"base_unit_precision\":2,\"id\":\"linktwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.6,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"comp\",\"base_unit_precision\":3,\"id\":\"comptwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.19,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"paxg\",\"base_unit_precision\":5,\"id\":\"paxgtwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.0002,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":0,\"status\":\"active\"},{\"base_unit\":\"sand\",\"base_unit_precision\":1,\"id\":\"sandusdt\",\"m_wallet_supported\":false,\"min_base_amount\":29.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":5,\"status\":\"active\"},{\"base_unit\":\"usdc\",\"base_unit_precision\":2,\"id\":\"usdcusdt\",\"m_wallet_supported\":false,\"min_base_amount\":8.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"link\",\"base_unit_precision\":2,\"id\":\"linkusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.6,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"grt\",\"base_unit_precision\":1,\"id\":\"grttwd\",\"m_wallet_supported\":false,\"min_base_amount\":95.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"yfi\",\"base_unit_precision\":5,\"id\":\"yfitwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.0016,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":0,\"status\":\"active\"},{\"base_unit\":\"doge\",\"base_unit_precision\":1,\"id\":\"dogetwd\",\"m_wallet_supported\":false,\"min_base_amount\":47.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"doge\",\"base_unit_precision\":0,\"id\":\"dogeusdt\",\"m_wallet_supported\":false,\"min_base_amount\":47.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"ada\",\"base_unit_precision\":1,\"id\":\"adatwd\",\"m_wallet_supported\":false,\"min_base_amount\":12.5,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"comp\",\"base_unit_precision\":3,\"id\":\"compusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.19,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"dot\",\"base_unit_precision\":2,\"id\":\"dottwd\",\"m_wallet_supported\":false,\"min_base_amount\":2.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"dot\",\"base_unit_precision\":2,\"id\":\"dotusdt\",\"m_wallet_supported\":false,\"min_base_amount\":2.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"pol\",\"base_unit_precision\":1,\"id\":\"poltwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.1,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"uni\",\"base_unit_precision\":2,\"id\":\"unitwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.01,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"xlm\",\"base_unit_precision\":0,\"id\":\"xlmtwd\",\"m_wallet_supported\":false,\"min_base_amount\":1.001,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"aave\",\"base_unit_precision\":3,\"id\":\"aavetwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.0001,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"paxg\",\"base_unit_precision\":4,\"id\":\"paxgusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.0002,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"uni\",\"base_unit_precision\":2,\"id\":\"uniusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.01,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"pol\",\"base_unit_precision\":1,\"id\":\"polusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.1,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"aave\",\"base_unit_precision\":2,\"id\":\"aaveusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.0001,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"xlm\",\"base_unit_precision\":0,\"id\":\"xlmusdt\",\"m_wallet_supported\":false,\"min_base_amount\":1.001,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"ada\",\"base_unit_precision\":1,\"id\":\"adausdt\",\"m_wallet_supported\":false,\"min_base_amount\":12.5,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"sol\",\"base_unit_precision\":3,\"id\":\"soltwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.063,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"sol\",\"base_unit_precision\":3,\"id\":\"solusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.063,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"shib\",\"base_unit_precision\":-3,\"id\":\"shibtwd\",\"m_wallet_supported\":false,\"min_base_amount\":500.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":7,\"status\":\"active\"},{\"base_unit\":\"shib\",\"base_unit_precision\":-3,\"id\":\"shibusdt\",\"m_wallet_supported\":false,\"min_base_amount\":500.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":8,\"status\":\"active\"},{\"base_unit\":\"sand\",\"base_unit_precision\":1,\"id\":\"sandtwd\",\"m_wallet_supported\":false,\"min_base_amount\":29.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"gala\",\"base_unit_precision\":1,\"id\":\"galatwd\",\"m_wallet_supported\":false,\"min_base_amount\":540.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"mana\",\"base_unit_precision\":1,\"id\":\"manatwd\",\"m_wallet_supported\":false,\"min_base_amount\":33.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"alice\",\"base_unit_precision\":2,\"id\":\"alicetwd\",\"m_wallet_supported\":false,\"min_base_amount\":19.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"alice\",\"base_unit_precision\":2,\"id\":\"aliceusdt\",\"m_wallet_supported\":false,\"min_base_amount\":19.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"mask\",\"base_unit_precision\":1,\"id\":\"maskusdt\",\"m_wallet_supported\":false,\"min_base_amount\":7.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"ape\",\"base_unit_precision\":2,\"id\":\"apetwd\",\"m_wallet_supported\":false,\"min_base_amount\":18.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"ape\",\"base_unit_precision\":1,\"id\":\"apeusdt\",\"m_wallet_supported\":false,\"min_base_amount\":18.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"xtz\",\"base_unit_precision\":1,\"id\":\"xtztwd\",\"m_wallet_supported\":false,\"min_base_amount\":13.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"gmt\",\"base_unit_precision\":2,\"id\":\"gmttwd\",\"m_wallet_supported\":false,\"min_base_amount\":172.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"gst\",\"base_unit_precision\":1,\"id\":\"gsttwd\",\"m_wallet_supported\":false,\"min_base_amount\":1150.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"bnb\",\"base_unit_precision\":3,\"id\":\"bnbtwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.013,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"bnb\",\"base_unit_precision\":3,\"id\":\"bnbusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.013,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"ens\",\"base_unit_precision\":2,\"id\":\"enstwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.01,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"etc\",\"base_unit_precision\":2,\"id\":\"etctwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.5,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"etc\",\"base_unit_precision\":2,\"id\":\"etcusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.5,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"arb\",\"base_unit_precision\":1,\"id\":\"arbtwd\",\"m_wallet_supported\":false,\"min_base_amount\":26.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"arb\",\"base_unit_precision\":1,\"id\":\"arbusdt\",\"m_wallet_supported\":false,\"min_base_amount\":26.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"gram\",\"base_unit_precision\":1,\"id\":\"gramtwd\",\"m_wallet_supported\":false,\"min_base_amount\":5.4,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"gram\",\"base_unit_precision\":1,\"id\":\"gramusdt\",\"m_wallet_supported\":false,\"min_base_amount\":5.4,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"avax\",\"base_unit_precision\":2,\"id\":\"avaxtwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.4,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"trx\",\"base_unit_precision\":0,\"id\":\"trxtwd\",\"m_wallet_supported\":false,\"min_base_amount\":14.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"avax\",\"base_unit_precision\":2,\"id\":\"avaxusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.4,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"trx\",\"base_unit_precision\":0,\"id\":\"trxusdt\",\"m_wallet_supported\":false,\"min_base_amount\":14.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"tao\",\"base_unit_precision\":3,\"id\":\"taotwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.01,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"tao\",\"base_unit_precision\":3,\"id\":\"taousdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.01,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"sui\",\"base_unit_precision\":1,\"id\":\"suitwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.0005,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"sui\",\"base_unit_precision\":0,\"id\":\"suiusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.0005,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"xaut\",\"base_unit_precision\":5,\"id\":\"xauttwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.0002,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":0,\"status\":\"active\"},{\"base_unit\":\"xaut\",\"base_unit_precision\":4,\"id\":\"xautusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.0002,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"near\",\"base_unit_precision\":1,\"id\":\"neartwd\",\"m_wallet_supported\":false,\"min_base_amount\":4.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"near\",\"base_unit_precision\":0,\"id\":\"nearusdt\",\"m_wallet_supported\":false,\"min_base_amount\":4.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"ondo\",\"base_unit_precision\":1,\"id\":\"ondotwd\",\"m_wallet_supported\":false,\"min_base_amount\":30.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"ondo\",\"base_unit_precision\":1,\"id\":\"ondousdt\",\"m_wallet_supported\":false,\"min_base_amount\":30.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"hype\",\"base_unit_precision\":3,\"id\":\"hypetwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.09,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"hype\",\"base_unit_precision\":2,\"id\":\"hypeusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.09,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"apt\",\"base_unit_precision\":1,\"id\":\"apttwd\",\"m_wallet_supported\":false,\"min_base_amount\":13.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"apt\",\"base_unit_precision\":0,\"id\":\"aptusdt\",\"m_wallet_supported\":false,\"min_base_amount\":13.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"render\",\"base_unit_precision\":1,\"id\":\"rendertwd\",\"m_wallet_supported\":false,\"min_base_amount\":1.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"render\",\"base_unit_precision\":1,\"id\":\"renderusdt\",\"m_wallet_supported\":false,\"min_base_amount\":1.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"hbar\",\"base_unit_precision\":0,\"id\":\"hbartwd\",\"m_wallet_supported\":false,\"min_base_amount\":85.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"hbar\",\"base_unit_precision\":0,\"id\":\"hbarusdt\",\"m_wallet_supported\":false,\"min_base_amount\":85.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":5,\"status\":\"active\"},{\"base_unit\":\"ena\",\"base_unit_precision\":0,\"id\":\"enatwd\",\"m_wallet_supported\":false,\"min_base_amount\":30.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"ena\",\"base_unit_precision\":0,\"id\":\"enausdt\",\"m_wallet_supported\":false,\"min_base_amount\":30.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"wld\",\"base_unit_precision\":1,\"id\":\"wldtwd\",\"m_wallet_supported\":false,\"min_base_amount\":18.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"wld\",\"base_unit_precision\":0,\"id\":\"wldusdt\",\"m_wallet_supported\":false,\"min_base_amount\":18.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"qnt\",\"base_unit_precision\":3,\"id\":\"qnttwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.04,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"qnt\",\"base_unit_precision\":3,\"id\":\"qntusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.04,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"jup\",\"base_unit_precision\":0,\"id\":\"juptwd\",\"m_wallet_supported\":false,\"min_base_amount\":24.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"jup\",\"base_unit_precision\":0,\"id\":\"jupusdt\",\"m_wallet_supported\":false,\"min_base_amount\":24.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"ethfi\",\"base_unit_precision\":1,\"id\":\"ethfitwd\",\"m_wallet_supported\":false,\"min_base_amount\":11.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"ethfi\",\"base_unit_precision\":0,\"id\":\"ethfiusdt\",\"m_wallet_supported\":false,\"min_base_amount\":11.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:35 GMT"
+        ],
+        "Etag": [
+          "W/\"fd74d7e6a44015bde5f77668078a45c4\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Accept-Encoding",
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c7-4d0a29b627b872c466fc7e7f"
+        ],
+        "X-Runtime": [
+          "0.005645"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:35.11353+08:00"
+  },
+  {
+    "request": {
+      "header": {},
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/ticker?market=btcusdt"
+    },
+    "response": {
+      "body": "{\"at\":1796183495,\"buy\":\"67887.61\",\"buy_vol\":\"337.140549\",\"high\":\"101831.41\",\"last\":\"67887.61\",\"low\":\"67887.61\",\"market\":\"btcusdt\",\"open\":\"71392.02\",\"sell\":\"101831.41\",\"sell_vol\":\"123.920852\",\"vol\":\"211.8363\",\"vol_in_btc\":\"211.8363\",\"vol_in_quote\":\"12665203.64368644850018030581\"}",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "279"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:35 GMT"
+        ],
+        "Etag": [
+          "W/\"35bc3fb1cc16476efb5be9a7243c0a79\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c7-717d248a74e20c6e39a384e4"
+        ],
+        "X-Runtime": [
+          "0.003573"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:35.174156+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "POST",
+      "url": "https://test-api.com/api/v3/wallet/spot/order?nonce=1796183495000"
+    },
+    "response": {
+      "body": "{\"avg_price\":\"0.0\",\"client_oid\":null,\"created_at\":1796183495543,\"executed_volume\":\"0.0\",\"group_id\":null,\"id\":2539805514,\"market\":\"btcusdt\",\"ord_type\":\"post_only\",\"price\":\"47521.32\",\"remaining_volume\":\"0.000081\",\"side\":\"buy\",\"state\":\"wait\",\"stop_price\":null,\"trades_count\":0,\"updated_at\":1796183495543,\"volume\":\"0.000081\",\"wallet_type\":\"spot\"}",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "342"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:35 GMT"
+        ],
+        "Etag": [
+          "W/\"2bf9e34a1614be8700599099ef3d3c66\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c7-4f1406c5440e603d4c779bdc"
+        ],
+        "X-Runtime": [
+          "0.404059"
+        ]
+      },
+      "status": "201 Created",
+      "status_code": 201
+    },
+    "timestamp": "2026-12-02T11:51:35.637454+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "DELETE",
+      "url": "https://test-api.com/api/v3/wallet/spot/orders?nonce=1796183495001"
+    },
+    "response": {
+      "body": "[{\"error\":null,\"order\":{\"avg_price\":\"0.0\",\"client_oid\":null,\"created_at\":1796183495543,\"executed_volume\":\"0.0\",\"group_id\":null,\"id\":2539805514,\"market\":\"btcusdt\",\"ord_type\":\"post_only\",\"price\":\"47521.32\",\"remaining_volume\":\"0.000081\",\"side\":\"buy\",\"state\":\"wait\",\"stop_price\":null,\"trades_count\":0,\"updated_at\":1796183495543,\"volume\":\"0.000081\",\"wallet_type\":\"spot\"}}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "367"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:35 GMT"
+        ],
+        "Etag": [
+          "W/\"91b013b7df223ad3783bc2f3c46813a5\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c7-6a67783729ae51d6733ec89f"
+        ],
+        "X-Runtime": [
+          "0.062345"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:35.763767+08:00"
+  }
+]
