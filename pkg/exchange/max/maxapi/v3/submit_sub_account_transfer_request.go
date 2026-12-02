@@ -11,21 +11,26 @@ import (
 	"github.com/c9s/bbgo/pkg/types"
 )
 
+// SubAccountRef names the account on one side of a sub-account transfer.
+// The main account has an sn of its own, which shows up here as well.
+type SubAccountRef struct {
+	SN string `json:"sn"`
+}
+
+// SubAccountTransfer is the response of a sub-account transfer.
 type SubAccountTransfer struct {
 	Sn       string           `json:"sn"`
 	Currency string           `json:"currency"`
 	Amount   fixedpoint.Value `json:"amount"`
 	State    string           `json:"state"`
 
+	// CreatedAt has been sent in seconds while the other sub-account
+	// responses use milliseconds; MillisecondTimestamp accepts both, telling
+	// them apart by the number of digits.
 	CreatedAt types.MillisecondTimestamp `json:"created_at"`
 
-	FromSubAccount struct {
-		SN string `json:"sn"`
-	} `json:"from_sub_account"`
-
-	ToSubAccount struct {
-		SN string `json:"sn"`
-	} `json:"to_sub_account"`
+	FromSubAccount SubAccountRef `json:"from_sub_account"`
+	ToSubAccount   SubAccountRef `json:"to_sub_account"`
 }
 
 //go:generate PostRequest -url "/api/v3/sub_account/transfer" -type SubmitSubAccountTransferRequest -responseType .SubAccountTransfer
@@ -36,8 +41,11 @@ type SubmitSubAccountTransferRequest struct {
 
 	amount string `param:"amount,required"`
 
+	// toSN is the sub-account to transfer to, for a transfer from the main account.
 	toSN *string `param:"to_sn"`
 
+	// toMain transfers back to the main account; send it from the
+	// sub-account, with the client's SetSubAccount.
 	toMain *bool `param:"to_main"`
 }
 
