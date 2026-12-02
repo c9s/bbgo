@@ -1,0 +1,167 @@
+[
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "POST",
+      "url": "https://test-api.com/api/v3/convert?nonce=1796183495002"
+    },
+    "response": {
+      "body": "{\"created_at\":1796183495,\"fee\":\"0.00000059\",\"fee_currency\":\"btc\",\"fee_in_twd\":\"1.164702539\",\"from_amount\":\"20.0\",\"from_currency\":\"usdt\",\"sn\":\"77d48190-530c-491c-b314-de516c53d807\",\"to_amount\":\"0.00019541\",\"to_currency\":\"btc\"}",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "225"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:36 GMT"
+        ],
+        "Etag": [
+          "W/\"15030f762f8a2d6e76d534910f6fc49e\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c7-5f2f209171c3600217988caa"
+        ],
+        "X-Runtime": [
+          "0.315784"
+        ]
+      },
+      "status": "201 Created",
+      "status_code": 201
+    },
+    "timestamp": "2026-12-02T11:51:36.14532+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/convert?nonce=1796183496000\u0026sn=77d48190-530c-491c-b314-de516c53d807"
+    },
+    "response": {
+      "body": "{\"created_at\":1796183495,\"fee\":\"0.00000059\",\"fee_currency\":\"btc\",\"fee_in_twd\":\"1.164702539\",\"from_amount\":\"20.0\",\"from_currency\":\"usdt\",\"sn\":\"77d48190-530c-491c-b314-de516c53d807\",\"to_amount\":\"0.00019541\",\"to_currency\":\"btc\"}",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "225"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:36 GMT"
+        ],
+        "Etag": [
+          "W/\"15030f762f8a2d6e76d534910f6fc49e\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c8-2e6c4be52558f5521900aa1b"
+        ],
+        "X-Runtime": [
+          "0.086388"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:36.293157+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/converts?limit=5\u0026nonce=1796183496001"
+    },
+    "response": {
+      "body": "[{\"created_at\":1796183495,\"fee\":\"0.00000059\",\"fee_currency\":\"btc\",\"fee_in_twd\":\"1.164702539\",\"from_amount\":\"20.0\",\"from_currency\":\"usdt\",\"sn\":\"77d48190-530c-491c-b314-de516c53d807\",\"to_amount\":\"0.00019541\",\"to_currency\":\"btc\"},{\"created_at\":1796183343,\"fee\":\"0.00000059\",\"fee_currency\":\"btc\",\"fee_in_twd\":\"1.164702539\",\"from_amount\":\"20.0\",\"from_currency\":\"usdt\",\"sn\":\"5b778b47-ff5c-41c1-a5a3-94ae1a4175db\",\"to_amount\":\"0.00019541\",\"to_currency\":\"btc\"}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "453"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:36 GMT"
+        ],
+        "Etag": [
+          "W/\"76b86f8248767a09ef63fa0733aad3da\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c8-7e53f5ef5911fce15192f74e"
+        ],
+        "X-Runtime": [
+          "0.049806"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:36.400108+08:00"
+  }
+]

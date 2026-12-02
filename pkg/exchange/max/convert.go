@@ -78,14 +78,14 @@ func toGlobalRewards(maxRewards []v3.Reward) []types.Reward {
 }
 
 func toGlobalOrderStatus(
-	orderState max.OrderState, executedVolume, remainingVolume fixedpoint.Value,
+	orderState v3.OrderState, executedVolume, remainingVolume fixedpoint.Value,
 ) types.OrderStatus {
 	switch orderState {
 
-	case max.OrderStateCancel:
+	case v3.OrderStateCancel:
 		return types.OrderStatusCanceled
 
-	case max.OrderStateFinalizing, max.OrderStateDone:
+	case v3.OrderStateFinalizing, v3.OrderStateDone:
 		if executedVolume.IsZero() {
 			return types.OrderStatusCanceled
 		} else if remainingVolume.IsZero() {
@@ -94,21 +94,21 @@ func toGlobalOrderStatus(
 
 		return types.OrderStatusFilled
 
-	case max.OrderStateWait:
+	case v3.OrderStateWait:
 		if executedVolume.Sign() > 0 && remainingVolume.Sign() > 0 {
 			return types.OrderStatusPartiallyFilled
 		}
 
 		return types.OrderStatusNew
 
-	case max.OrderStateConvert:
+	case v3.OrderStateConvert:
 		if executedVolume.Sign() > 0 && remainingVolume.Sign() > 0 {
 			return types.OrderStatusPartiallyFilled
 		}
 
 		return types.OrderStatusNew
 
-	case max.OrderStateFailed:
+	case v3.OrderStateFailed:
 		return types.OrderStatusRejected
 
 	}
@@ -117,24 +117,24 @@ func toGlobalOrderStatus(
 	return types.OrderStatus(orderState)
 }
 
-func toGlobalOrderType(orderType max.OrderType) types.OrderType {
+func toGlobalOrderType(orderType v3.OrderType) types.OrderType {
 	switch orderType {
-	case max.OrderTypeLimit:
+	case v3.OrderTypeLimit:
 		return types.OrderTypeLimit
 
-	case max.OrderTypeMarket:
+	case v3.OrderTypeMarket:
 		return types.OrderTypeMarket
 
-	case max.OrderTypeStopLimit:
+	case v3.OrderTypeStopLimit:
 		return types.OrderTypeStopLimit
 
-	case max.OrderTypeStopMarket:
+	case v3.OrderTypeStopMarket:
 		return types.OrderTypeStopMarket
 
-	case max.OrderTypeIOCLimit:
+	case v3.OrderTypeIOCLimit:
 		return types.OrderTypeLimit
 
-	case max.OrderTypePostOnly:
+	case v3.OrderTypePostOnly:
 		return types.OrderTypeLimitMaker
 
 	}
@@ -143,29 +143,29 @@ func toGlobalOrderType(orderType max.OrderType) types.OrderType {
 	return types.OrderType(orderType)
 }
 
-func toLocalOrderType(orderType types.OrderType) (max.OrderType, error) {
+func toLocalOrderType(orderType types.OrderType) (v3.OrderType, error) {
 	switch orderType {
 
 	case types.OrderTypeStopLimit:
-		return max.OrderTypeStopLimit, nil
+		return v3.OrderTypeStopLimit, nil
 
 	case types.OrderTypeStopMarket:
-		return max.OrderTypeStopMarket, nil
+		return v3.OrderTypeStopMarket, nil
 
 	case types.OrderTypeLimitMaker:
-		return max.OrderTypePostOnly, nil
+		return v3.OrderTypePostOnly, nil
 
 	case types.OrderTypeLimit:
-		return max.OrderTypeLimit, nil
+		return v3.OrderTypeLimit, nil
 
 	case types.OrderTypeMarket:
-		return max.OrderTypeMarket, nil
+		return v3.OrderTypeMarket, nil
 	}
 
 	return "", fmt.Errorf("order type %s not supported", orderType)
 }
 
-func toGlobalOrders(maxOrders []max.Order) (orders []types.Order, err error) {
+func toGlobalOrders(maxOrders []v3.Order) (orders []types.Order, err error) {
 	for _, localOrder := range maxOrders {
 		o, err := toGlobalOrder(localOrder)
 		if err != nil {
@@ -178,12 +178,12 @@ func toGlobalOrders(maxOrders []max.Order) (orders []types.Order, err error) {
 	return orders, err
 }
 
-func toGlobalOrder(maxOrder max.Order) (*types.Order, error) {
+func toGlobalOrder(maxOrder v3.Order) (*types.Order, error) {
 	executedVolume := maxOrder.ExecutedVolume
 	remainingVolume := maxOrder.RemainingVolume
-	isMargin := maxOrder.WalletType == max.WalletTypeMargin
+	isMargin := maxOrder.WalletType == v3.WalletTypeMargin
 	timeInForce := types.TimeInForceGTC
-	if maxOrder.OrderType == max.OrderTypeIOCLimit {
+	if maxOrder.OrderType == v3.OrderTypeIOCLimit {
 		timeInForce = types.TimeInForceIOC
 	}
 	return &types.Order{
@@ -198,7 +198,7 @@ func toGlobalOrder(maxOrder max.Order) (*types.Order, error) {
 			GroupID:       maxOrder.GroupID,
 		},
 		Exchange:         types.ExchangeMax,
-		IsWorking:        maxOrder.State == max.OrderStateWait,
+		IsWorking:        maxOrder.State == v3.OrderStateWait,
 		OrderID:          maxOrder.ID,
 		Status:           toGlobalOrderStatus(maxOrder.State, executedVolume, remainingVolume),
 		OriginalStatus:   string(maxOrder.State),
@@ -212,7 +212,7 @@ func toGlobalOrder(maxOrder max.Order) (*types.Order, error) {
 
 func toGlobalTradeV3(t v3.Trade) ([]types.Trade, error) {
 	var trades []types.Trade
-	isMargin := t.WalletType == max.WalletTypeMargin
+	isMargin := t.WalletType == v3.WalletTypeMargin
 	side := toGlobalSideType(t.Side)
 
 	fee := fixedpoint.Zero
@@ -302,7 +302,7 @@ func convertWebSocketTrade(t max.TradeUpdate) (*types.Trade, error) {
 
 func convertWebSocketOrderUpdate(u max.OrderUpdate) (*types.Order, error) {
 	timeInForce := types.TimeInForceGTC
-	if u.OrderType == max.OrderTypeIOCLimit {
+	if u.OrderType == v3.OrderTypeIOCLimit {
 		timeInForce = types.TimeInForceIOC
 	}
 

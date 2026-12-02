@@ -42,7 +42,7 @@ func (g *GetKLinesRequest) Period(period int) *GetKLinesRequest {
  * Timestamp sets
  */
 func (g *GetKLinesRequest) Timestamp(timestamp time.Time) *GetKLinesRequest {
-	g.timestamp = timestamp
+	g.timestamp = &timestamp
 	return g
 }
 
@@ -107,17 +107,20 @@ func (g *GetKLinesRequest) GetParameters() (map[string]interface{}, error) {
 	} else {
 	}
 	// check timestamp field -> json key timestamp
-	timestamp := g.timestamp
+	if g.timestamp != nil {
+		timestamp := *g.timestamp
 
-	// TEMPLATE check-required
+		// TEMPLATE check-required
 
-	if timestamp.IsZero() {
+		if timestamp.IsZero() {
+		}
+		// END TEMPLATE check-required
+
+		// assign parameter of timestamp
+		// convert time.Time to seconds time stamp
+		params["timestamp"] = strconv.FormatInt(timestamp.Unix(), 10)
+	} else {
 	}
-	// END TEMPLATE check-required
-
-	// assign parameter of timestamp
-	// convert time.Time to seconds time stamp
-	params["timestamp"] = strconv.FormatInt(timestamp.Unix(), 10)
 
 	return params, nil
 }

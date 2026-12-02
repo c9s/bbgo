@@ -1,10 +1,10 @@
-package maxapi
+package v3
 
 import (
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 )
 
-// Account is for max rest api v2, Balance and Type will be conflict with types.PrivateBalanceUpdate
+// Account is one currency balance of a wallet.
 type Account struct {
 	Type     string           `json:"type"`
 	Currency string           `json:"currency"`

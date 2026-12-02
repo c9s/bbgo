@@ -18,7 +18,7 @@ import (
  * Market sets
  */
 func (g *GetWalletTradesRequest) Market(market string) *GetWalletTradesRequest {
-	g.market = market
+	g.market = &market
 	return g
 }
 
@@ -84,16 +84,18 @@ func (g *GetWalletTradesRequest) GetQueryParameters() (url.Values, error) {
 func (g *GetWalletTradesRequest) GetParameters() (map[string]interface{}, error) {
 	var params = map[string]interface{}{}
 	// check market field -> json key market
-	market := g.market
+	if g.market != nil {
+		market := *g.market
 
-	// TEMPLATE check-required
-	if len(market) == 0 {
-		return nil, fmt.Errorf("market is required, empty string given")
+		// TEMPLATE check-required
+		if len(market) == 0 {
+		}
+		// END TEMPLATE check-required
+
+		// assign parameter of market
+		params["market"] = market
+	} else {
 	}
-	// END TEMPLATE check-required
-
-	// assign parameter of market
-	params["market"] = market
 	// check timestamp field -> json key timestamp
 	if g.timestamp != nil {
 		timestamp := *g.timestamp
@@ -198,7 +200,21 @@ func (g *GetWalletTradesRequest) GetSlugParameters() (map[string]interface{}, er
 	walletType := g.walletType
 
 	// TEMPLATE check-required
+	if len(walletType) == 0 {
+		return nil, fmt.Errorf("walletType is required, empty string given")
+	}
 	// END TEMPLATE check-required
+
+	// TEMPLATE check-valid-values
+	switch walletType {
+	case WalletTypeSpot, WalletTypeMargin:
+		params["walletType"] = walletType
+
+	default:
+		return nil, fmt.Errorf("walletType value %v is invalid", walletType)
+
+	}
+	// END TEMPLATE check-valid-values
 
 	// assign parameter of walletType
 	params["walletType"] = walletType

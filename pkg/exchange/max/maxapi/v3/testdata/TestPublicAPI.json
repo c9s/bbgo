@@ -1,0 +1,382 @@
+[
+  {
+    "request": {
+      "header": {},
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/timestamp"
+    },
+    "response": {
+      "body": "{\"timestamp\":1796183491,\"timestamp_ms\":1796183491730}",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "53"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:31 GMT"
+        ],
+        "Etag": [
+          "W/\"ca3e3c1e7a5cf8f1c7bd45f0a1348b8c\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c3-0c63a7587490ebe56b044806"
+        ],
+        "X-Runtime": [
+          "0.004997"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:31.739275+08:00"
+  },
+  {
+    "request": {
+      "header": {},
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/markets"
+    },
+    "response": {
+      "body": "[{\"base_unit\":\"max\",\"base_unit_precision\":2,\"id\":\"maxtwd\",\"m_wallet_supported\":false,\"min_base_amount\":25.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"btc\",\"base_unit_precision\":8,\"id\":\"btctwd\",\"m_wallet_supported\":true,\"min_base_amount\":0.00008,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"eth\",\"base_unit_precision\":6,\"id\":\"ethtwd\",\"m_wallet_supported\":true,\"min_base_amount\":0.001,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"ltc\",\"base_unit_precision\":4,\"id\":\"ltctwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.1,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"bch\",\"base_unit_precision\":6,\"id\":\"bchtwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.024,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"usdt\",\"base_unit_precision\":2,\"id\":\"usdttwd\",\"m_wallet_supported\":true,\"min_base_amount\":1.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"eth\",\"base_unit_precision\":4,\"id\":\"ethbtc\",\"m_wallet_supported\":true,\"min_base_amount\":0.001,\"min_quote_amount\":0.00008,\"quote_unit\":\"btc\",\"quote_unit_precision\":6,\"status\":\"active\"},{\"base_unit\":\"max\",\"base_unit_precision\":2,\"id\":\"maxusdt\",\"m_wallet_supported\":false,\"min_base_amount\":25.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"btc\",\"base_unit_precision\":6,\"id\":\"btcusdt\",\"m_wallet_supported\":true,\"min_base_amount\":0.00008,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"eth\",\"base_unit_precision\":5,\"id\":\"ethusdt\",\"m_wallet_supported\":true,\"min_base_amount\":0.001,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"bch\",\"base_unit_precision\":5,\"id\":\"bchusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.024,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"ltc\",\"base_unit_precision\":5,\"id\":\"ltcusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.1,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"xrp\",\"base_unit_precision\":2,\"id\":\"xrptwd\",\"m_wallet_supported\":false,\"min_base_amount\":1.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"xrp\",\"base_unit_precision\":2,\"id\":\"xrpusdt\",\"m_wallet_supported\":false,\"min_base_amount\":1.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":5,\"status\":\"active\"},{\"base_unit\":\"usdc\",\"base_unit_precision\":2,\"id\":\"usdctwd\",\"m_wallet_supported\":false,\"min_base_amount\":8.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"link\",\"base_unit_precision\":2,\"id\":\"linktwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.6,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"comp\",\"base_unit_precision\":3,\"id\":\"comptwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.19,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"paxg\",\"base_unit_precision\":5,\"id\":\"paxgtwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.0002,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":0,\"status\":\"active\"},{\"base_unit\":\"sand\",\"base_unit_precision\":1,\"id\":\"sandusdt\",\"m_wallet_supported\":false,\"min_base_amount\":29.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":5,\"status\":\"active\"},{\"base_unit\":\"usdc\",\"base_unit_precision\":2,\"id\":\"usdcusdt\",\"m_wallet_supported\":false,\"min_base_amount\":8.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"link\",\"base_unit_precision\":2,\"id\":\"linkusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.6,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"grt\",\"base_unit_precision\":1,\"id\":\"grttwd\",\"m_wallet_supported\":false,\"min_base_amount\":95.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"yfi\",\"base_unit_precision\":5,\"id\":\"yfitwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.0016,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":0,\"status\":\"active\"},{\"base_unit\":\"doge\",\"base_unit_precision\":1,\"id\":\"dogetwd\",\"m_wallet_supported\":false,\"min_base_amount\":47.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"doge\",\"base_unit_precision\":0,\"id\":\"dogeusdt\",\"m_wallet_supported\":false,\"min_base_amount\":47.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"ada\",\"base_unit_precision\":1,\"id\":\"adatwd\",\"m_wallet_supported\":false,\"min_base_amount\":12.5,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"comp\",\"base_unit_precision\":3,\"id\":\"compusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.19,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"dot\",\"base_unit_precision\":2,\"id\":\"dottwd\",\"m_wallet_supported\":false,\"min_base_amount\":2.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"dot\",\"base_unit_precision\":2,\"id\":\"dotusdt\",\"m_wallet_supported\":false,\"min_base_amount\":2.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"pol\",\"base_unit_precision\":1,\"id\":\"poltwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.1,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"uni\",\"base_unit_precision\":2,\"id\":\"unitwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.01,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"xlm\",\"base_unit_precision\":0,\"id\":\"xlmtwd\",\"m_wallet_supported\":false,\"min_base_amount\":1.001,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"aave\",\"base_unit_precision\":3,\"id\":\"aavetwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.0001,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"paxg\",\"base_unit_precision\":4,\"id\":\"paxgusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.0002,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"uni\",\"base_unit_precision\":2,\"id\":\"uniusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.01,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"pol\",\"base_unit_precision\":1,\"id\":\"polusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.1,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"aave\",\"base_unit_precision\":2,\"id\":\"aaveusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.0001,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"xlm\",\"base_unit_precision\":0,\"id\":\"xlmusdt\",\"m_wallet_supported\":false,\"min_base_amount\":1.001,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"ada\",\"base_unit_precision\":1,\"id\":\"adausdt\",\"m_wallet_supported\":false,\"min_base_amount\":12.5,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"sol\",\"base_unit_precision\":3,\"id\":\"soltwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.063,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"sol\",\"base_unit_precision\":3,\"id\":\"solusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.063,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"shib\",\"base_unit_precision\":-3,\"id\":\"shibtwd\",\"m_wallet_supported\":false,\"min_base_amount\":500.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":7,\"status\":\"active\"},{\"base_unit\":\"shib\",\"base_unit_precision\":-3,\"id\":\"shibusdt\",\"m_wallet_supported\":false,\"min_base_amount\":500.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":8,\"status\":\"active\"},{\"base_unit\":\"sand\",\"base_unit_precision\":1,\"id\":\"sandtwd\",\"m_wallet_supported\":false,\"min_base_amount\":29.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"gala\",\"base_unit_precision\":1,\"id\":\"galatwd\",\"m_wallet_supported\":false,\"min_base_amount\":540.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"mana\",\"base_unit_precision\":1,\"id\":\"manatwd\",\"m_wallet_supported\":false,\"min_base_amount\":33.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"alice\",\"base_unit_precision\":2,\"id\":\"alicetwd\",\"m_wallet_supported\":false,\"min_base_amount\":19.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"alice\",\"base_unit_precision\":2,\"id\":\"aliceusdt\",\"m_wallet_supported\":false,\"min_base_amount\":19.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"mask\",\"base_unit_precision\":1,\"id\":\"maskusdt\",\"m_wallet_supported\":false,\"min_base_amount\":7.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"ape\",\"base_unit_precision\":2,\"id\":\"apetwd\",\"m_wallet_supported\":false,\"min_base_amount\":18.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"ape\",\"base_unit_precision\":1,\"id\":\"apeusdt\",\"m_wallet_supported\":false,\"min_base_amount\":18.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"xtz\",\"base_unit_precision\":1,\"id\":\"xtztwd\",\"m_wallet_supported\":false,\"min_base_amount\":13.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"gmt\",\"base_unit_precision\":2,\"id\":\"gmttwd\",\"m_wallet_supported\":false,\"min_base_amount\":172.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"gst\",\"base_unit_precision\":1,\"id\":\"gsttwd\",\"m_wallet_supported\":false,\"min_base_amount\":1150.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"bnb\",\"base_unit_precision\":3,\"id\":\"bnbtwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.013,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"bnb\",\"base_unit_precision\":3,\"id\":\"bnbusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.013,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"ens\",\"base_unit_precision\":2,\"id\":\"enstwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.01,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"etc\",\"base_unit_precision\":2,\"id\":\"etctwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.5,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"etc\",\"base_unit_precision\":2,\"id\":\"etcusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.5,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"arb\",\"base_unit_precision\":1,\"id\":\"arbtwd\",\"m_wallet_supported\":false,\"min_base_amount\":26.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"arb\",\"base_unit_precision\":1,\"id\":\"arbusdt\",\"m_wallet_supported\":false,\"min_base_amount\":26.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"gram\",\"base_unit_precision\":1,\"id\":\"gramtwd\",\"m_wallet_supported\":false,\"min_base_amount\":5.4,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"gram\",\"base_unit_precision\":1,\"id\":\"gramusdt\",\"m_wallet_supported\":false,\"min_base_amount\":5.4,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"avax\",\"base_unit_precision\":2,\"id\":\"avaxtwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.4,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"trx\",\"base_unit_precision\":0,\"id\":\"trxtwd\",\"m_wallet_supported\":false,\"min_base_amount\":14.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"avax\",\"base_unit_precision\":2,\"id\":\"avaxusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.4,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"trx\",\"base_unit_precision\":0,\"id\":\"trxusdt\",\"m_wallet_supported\":false,\"min_base_amount\":14.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"tao\",\"base_unit_precision\":3,\"id\":\"taotwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.01,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"tao\",\"base_unit_precision\":3,\"id\":\"taousdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.01,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"sui\",\"base_unit_precision\":1,\"id\":\"suitwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.0005,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"sui\",\"base_unit_precision\":0,\"id\":\"suiusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.0005,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"xaut\",\"base_unit_precision\":5,\"id\":\"xauttwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.0002,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":0,\"status\":\"active\"},{\"base_unit\":\"xaut\",\"base_unit_precision\":4,\"id\":\"xautusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.0002,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"near\",\"base_unit_precision\":1,\"id\":\"neartwd\",\"m_wallet_supported\":false,\"min_base_amount\":4.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"near\",\"base_unit_precision\":0,\"id\":\"nearusdt\",\"m_wallet_supported\":false,\"min_base_amount\":4.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"ondo\",\"base_unit_precision\":1,\"id\":\"ondotwd\",\"m_wallet_supported\":false,\"min_base_amount\":30.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"ondo\",\"base_unit_precision\":1,\"id\":\"ondousdt\",\"m_wallet_supported\":false,\"min_base_amount\":30.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"hype\",\"base_unit_precision\":3,\"id\":\"hypetwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.09,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"hype\",\"base_unit_precision\":2,\"id\":\"hypeusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.09,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"apt\",\"base_unit_precision\":1,\"id\":\"apttwd\",\"m_wallet_supported\":false,\"min_base_amount\":13.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"apt\",\"base_unit_precision\":0,\"id\":\"aptusdt\",\"m_wallet_supported\":false,\"min_base_amount\":13.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"render\",\"base_unit_precision\":1,\"id\":\"rendertwd\",\"m_wallet_supported\":false,\"min_base_amount\":1.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"render\",\"base_unit_precision\":1,\"id\":\"renderusdt\",\"m_wallet_supported\":false,\"min_base_amount\":1.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"hbar\",\"base_unit_precision\":0,\"id\":\"hbartwd\",\"m_wallet_supported\":false,\"min_base_amount\":85.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"hbar\",\"base_unit_precision\":0,\"id\":\"hbarusdt\",\"m_wallet_supported\":false,\"min_base_amount\":85.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":5,\"status\":\"active\"},{\"base_unit\":\"ena\",\"base_unit_precision\":0,\"id\":\"enatwd\",\"m_wallet_supported\":false,\"min_base_amount\":30.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"ena\",\"base_unit_precision\":0,\"id\":\"enausdt\",\"m_wallet_supported\":false,\"min_base_amount\":30.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"wld\",\"base_unit_precision\":1,\"id\":\"wldtwd\",\"m_wallet_supported\":false,\"min_base_amount\":18.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"wld\",\"base_unit_precision\":0,\"id\":\"wldusdt\",\"m_wallet_supported\":false,\"min_base_amount\":18.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"qnt\",\"base_unit_precision\":3,\"id\":\"qnttwd\",\"m_wallet_supported\":false,\"min_base_amount\":0.04,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":1,\"status\":\"active\"},{\"base_unit\":\"qnt\",\"base_unit_precision\":3,\"id\":\"qntusdt\",\"m_wallet_supported\":false,\"min_base_amount\":0.04,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":2,\"status\":\"active\"},{\"base_unit\":\"jup\",\"base_unit_precision\":0,\"id\":\"juptwd\",\"m_wallet_supported\":false,\"min_base_amount\":24.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"jup\",\"base_unit_precision\":0,\"id\":\"jupusdt\",\"m_wallet_supported\":false,\"min_base_amount\":24.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"},{\"base_unit\":\"ethfi\",\"base_unit_precision\":1,\"id\":\"ethfitwd\",\"m_wallet_supported\":false,\"min_base_amount\":11.0,\"min_quote_amount\":250.0,\"quote_unit\":\"twd\",\"quote_unit_precision\":3,\"status\":\"active\"},{\"base_unit\":\"ethfi\",\"base_unit_precision\":0,\"id\":\"ethfiusdt\",\"m_wallet_supported\":false,\"min_base_amount\":11.0,\"min_quote_amount\":1.0,\"quote_unit\":\"usdt\",\"quote_unit_precision\":4,\"status\":\"active\"}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:31 GMT"
+        ],
+        "Etag": [
+          "W/\"fd74d7e6a44015bde5f77668078a45c4\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Accept-Encoding",
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c3-6371fde919cd3ccd1d7298cd"
+        ],
+        "X-Runtime": [
+          "0.012980"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:31.809634+08:00"
+  },
+  {
+    "request": {
+      "header": {},
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/currencies"
+    },
+    "response": {
+      "body": "[{\"currency\":\"twd\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":true,\"m_wallet_supported\":true,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":0,\"deposit_enabled\":true,\"id\":\"twd\",\"min_withdrawal_amount\":100.0,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"fiat\",\"precision\":0,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":30}],\"precision\":0,\"staking\":null,\"type\":\"fiat\"},{\"currency\":\"btc\",\"m_wallet_borrowable\":true,\"m_wallet_mortgageable\":true,\"m_wallet_supported\":true,\"min_borrow_amount\":\"0.001\",\"networks\":[{\"deposit_confirmations\":3,\"deposit_enabled\":true,\"id\":\"btc\",\"min_withdrawal_amount\":0.00002,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"bitcoin\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.00001},{\"deposit_confirmations\":15,\"deposit_enabled\":true,\"id\":\"bscbtc\",\"min_withdrawal_amount\":0.00002,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"bsc-bep20\",\"precision\":8,\"token_contract_address\":\"0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.00001}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"eth\",\"m_wallet_borrowable\":true,\"m_wallet_mortgageable\":true,\"m_wallet_supported\":true,\"min_borrow_amount\":\"0.01\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"eth\",\"min_withdrawal_amount\":0.0012,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.0006},{\"deposit_confirmations\":15,\"deposit_enabled\":true,\"id\":\"bsceth\",\"min_withdrawal_amount\":0.0012,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"bsc-bep20\",\"precision\":8,\"token_contract_address\":\"0x2170ed0880ac9a755fd29b2688956bd959f933f8\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.0002},{\"deposit_confirmations\":3360,\"deposit_enabled\":true,\"id\":\"arbeth\",\"min_withdrawal_amount\":0.0012,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"arbitrum\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.00004}],\"precision\":8,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"ltc\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":3,\"deposit_enabled\":true,\"id\":\"ltc\",\"min_withdrawal_amount\":0.0002,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"litecoin\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.0001}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"bch\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":12,\"deposit_enabled\":true,\"id\":\"bch\",\"min_withdrawal_amount\":0.0004,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"bitcoincash\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.0002}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"usdt\",\"m_wallet_borrowable\":true,\"m_wallet_mortgageable\":true,\"m_wallet_supported\":true,\"min_borrow_amount\":\"0.1\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"usdt\",\"min_withdrawal_amount\":0.0002,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":6,\"token_contract_address\":\"0xdAC17F958D2ee523a2206206994597C13D831ec7\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.001},{\"deposit_confirmations\":20,\"deposit_enabled\":true,\"id\":\"trc20usdt\",\"min_withdrawal_amount\":0.0002,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"tron-trc20\",\"precision\":6,\"token_contract_address\":\"TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t\",\"withdrawal_enabled\":true,\"withdrawal_fee\":1.5},{\"deposit_confirmations\":256,\"deposit_enabled\":true,\"id\":\"polygonusdt\",\"min_withdrawal_amount\":0.0002,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"polygon-erc20\",\"precision\":6,\"token_contract_address\":\"0xc2132d05d31c914a87c6611c10748aeb04b58e8f\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.02},{\"deposit_confirmations\":15,\"deposit_enabled\":true,\"id\":\"bscusdt\",\"min_withdrawal_amount\":0.0002,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"bsc-bep20\",\"precision\":8,\"token_contract_address\":\"0x55d398326f99059fF775485246999027B3197955\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.1},{\"deposit_confirmations\":3360,\"deposit_enabled\":true,\"id\":\"arbusdt\",\"min_withdrawal_amount\":0.0002,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"arbitrum-erc20\",\"precision\":6,\"token_contract_address\":\"0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.1},{\"deposit_confirmations\":30,\"deposit_enabled\":true,\"id\":\"avaxusdt\",\"min_withdrawal_amount\":0.0002,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"Avalanche C-Chain-erc20\",\"precision\":6,\"token_contract_address\":\"0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7\",\"withdrawal_enabled\":false,\"withdrawal_fee\":0.0},{\"deposit_confirmations\":5,\"deposit_enabled\":true,\"id\":\"aptosusdt\",\"min_withdrawal_amount\":0.0002,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"aptos-fa\",\"precision\":6,\"token_contract_address\":\"0x357b0b74bc833e95a115ad22604854d6b0fca151cecd94111770e5d6ffc9dc2b\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.001}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"trx\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":20,\"deposit_enabled\":true,\"id\":\"mntrx\",\"min_withdrawal_amount\":0.15,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"tron\",\"precision\":6,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.0005}],\"precision\":6,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"xrp\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":1,\"deposit_enabled\":true,\"id\":\"xrp\",\"min_withdrawal_amount\":1.0,\"need_memo\":true,\"network_congested\":false,\"network_protocol\":\"ripple\",\"precision\":6,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.2}],\"precision\":6,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"max\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"max\",\"min_withdrawal_amount\":12.0,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0xe7976c4Efc60d9f4C200Cc1bCEF1A1e3B02c73e7\",\"withdrawal_enabled\":true,\"withdrawal_fee\":6.0}],\"precision\":8,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"sand\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"sand\",\"min_withdrawal_amount\":12.8,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0x3845badAde8e6dFF049820680d1F14bD3903a5d0\",\"withdrawal_enabled\":true,\"withdrawal_fee\":6.4}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"usdc\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"usdc\",\"min_withdrawal_amount\":0.01,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":6,\"token_contract_address\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"withdrawal_enabled\":true,\"withdrawal_fee\":2.0},{\"deposit_confirmations\":256,\"deposit_enabled\":true,\"id\":\"polygonusdc\",\"min_withdrawal_amount\":0.01,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"polygon-erc20\",\"precision\":6,\"token_contract_address\":\"0x3c499c542cef5e3811e1192ce70d8cc03d5c3359\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.1},{\"deposit_confirmations\":32,\"deposit_enabled\":true,\"id\":\"splusdc\",\"min_withdrawal_amount\":0.01,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"solana-spl\",\"precision\":6,\"token_contract_address\":\"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.001},{\"deposit_confirmations\":3360,\"deposit_enabled\":true,\"id\":\"arbusdc\",\"min_withdrawal_amount\":0.01,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"arbitrum-erc20\",\"precision\":6,\"token_contract_address\":\"0xaf88d065e77c8cc2239327c5edb3a432268e5831\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.1}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"link\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"link\",\"min_withdrawal_amount\":0.26,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0x514910771af9ca656af840dff83e8264ecf986ca\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.13}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"grt\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"grt\",\"min_withdrawal_amount\":42.0,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0xc944e90c64b2c07662a292be6244bdf05cda44a7\",\"withdrawal_enabled\":true,\"withdrawal_fee\":21.0}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"yfi\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"yfi\",\"min_withdrawal_amount\":0.0008,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0x0bc529c00C6401aEF6D220BE8C6Ea1667F6Ad93e\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.0004}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"doge\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":50,\"deposit_enabled\":true,\"id\":\"doge\",\"min_withdrawal_amount\":8.0,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"dogecoin\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":4.0}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"comp\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"comp\",\"min_withdrawal_amount\":0.08,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0xc00e94cb662c3520282e6f5717214004a7f26888\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.04}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"dot\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":1,\"deposit_enabled\":true,\"id\":\"dot\",\"min_withdrawal_amount\":1.15,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"polkadot\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.08}],\"precision\":8,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"ada\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":30,\"deposit_enabled\":true,\"id\":\"ada\",\"min_withdrawal_amount\":3.0,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"cardano\",\"precision\":6,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":1.0}],\"precision\":8,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"sol\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":32,\"deposit_enabled\":true,\"id\":\"sol\",\"min_withdrawal_amount\":0.004,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"solana\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.002}],\"precision\":8,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"shib\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"shib\",\"min_withdrawal_amount\":280000.0,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0x95ad61b0a150d79219dcf64e1e6cc01f0b64c4ce\",\"withdrawal_enabled\":true,\"withdrawal_fee\":140000.0}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"gala\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"gala\",\"min_withdrawal_amount\":240.0,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0xd1d2eb1b1e90b638588728b4130137d262c87cae\",\"withdrawal_enabled\":true,\"withdrawal_fee\":120.0}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"mana\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"mana\",\"min_withdrawal_amount\":14.0,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0x0f5d2fb29fb7d3cfee444a200298f468908cc942\",\"withdrawal_enabled\":true,\"withdrawal_fee\":7.0}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"alice\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"alice\",\"min_withdrawal_amount\":8.0,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":6,\"token_contract_address\":\"0xAC51066d7bEC65Dc4589368da368b212745d63E8\",\"withdrawal_enabled\":true,\"withdrawal_fee\":4.0}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"pol\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"pol\",\"min_withdrawal_amount\":0.001,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0x455e53cbb86018ac2b8092fdcd39d8444affc3f6\",\"withdrawal_enabled\":true,\"withdrawal_fee\":9.0},{\"deposit_confirmations\":256,\"deposit_enabled\":true,\"id\":\"polygonpol\",\"min_withdrawal_amount\":0.001,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"polygon\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.1}],\"precision\":8,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"mask\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"mask\",\"min_withdrawal_amount\":3.0,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0x69af81e73a73b40adf4f3d4223cd9b1ece623074\",\"withdrawal_enabled\":true,\"withdrawal_fee\":1.5}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"ape\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"ape\",\"min_withdrawal_amount\":8.0,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0x4d224452801aced8b2f0aebe155379bb5d594381\",\"withdrawal_enabled\":false,\"withdrawal_fee\":4.0}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"xtz\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":10,\"deposit_enabled\":true,\"id\":\"xtz\",\"min_withdrawal_amount\":0.2,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"tezos\",\"precision\":6,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.1}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"gmt\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":32,\"deposit_enabled\":true,\"id\":\"gmt\",\"min_withdrawal_amount\":20.0,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"solana-spl\",\"precision\":8,\"token_contract_address\":\"7i5KKsX2weiTkry7jA4ZwSuXGhs5eJBEjY8vVxR4pfRx\",\"withdrawal_enabled\":true,\"withdrawal_fee\":10.0}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"gst\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":32,\"deposit_enabled\":true,\"id\":\"gst\",\"min_withdrawal_amount\":200.0,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"solana-spl\",\"precision\":8,\"token_contract_address\":\"AFbX8oGjGpmVFywbVouvhQSRmiW2aR1mohfahi4Y2AdB\",\"withdrawal_enabled\":true,\"withdrawal_fee\":100.0}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"bnb\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":15,\"deposit_enabled\":true,\"id\":\"bnb\",\"min_withdrawal_amount\":0.0003,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"bsc\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.00015}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"ens\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"ens\",\"min_withdrawal_amount\":0.24,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0xC18360217D8F7Ab5e7c516566761Ea12Ce7F9D72\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.12}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"etc\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":500,\"deposit_enabled\":true,\"id\":\"etc\",\"min_withdrawal_amount\":0.008,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereumclassic\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.004}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"arb\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":3360,\"deposit_enabled\":true,\"id\":\"arb\",\"min_withdrawal_amount\":0.06,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"arbitrum-erc20\",\"precision\":8,\"token_contract_address\":\"0x912CE59144191C1204E64559FE8253a0e49E6548\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.03}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"gram\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":2,\"deposit_enabled\":true,\"id\":\"gram\",\"min_withdrawal_amount\":0.064,\"need_memo\":true,\"network_congested\":false,\"network_protocol\":\"ton\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.032}],\"precision\":8,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"avax\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":30,\"deposit_enabled\":true,\"id\":\"avax\",\"min_withdrawal_amount\":0.001,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"Avalanche C-Chain\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.003}],\"precision\":8,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"sui\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":30,\"deposit_enabled\":true,\"id\":\"sui\",\"min_withdrawal_amount\":0.0001,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"sui\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.002}],\"precision\":8,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"paxg\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"paxg\",\"min_withdrawal_amount\":0.0002,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0x45804880de22913dafe09f4980848ece6ecbaf78\",\"withdrawal_enabled\":false,\"withdrawal_fee\":0.0002}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"xaut\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"xaut\",\"min_withdrawal_amount\":0.00001,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":6,\"token_contract_address\":\"0x68749665FF8D2d112Fa859AA293F07A622782F38\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.00001}],\"precision\":6,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"tao\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":5,\"deposit_enabled\":true,\"id\":\"tao\",\"min_withdrawal_amount\":0.00084,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"bittensor\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.0003}],\"precision\":8,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"aave\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"aave\",\"min_withdrawal_amount\":0.001,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0x7fc66500c84a76ad7e9c93437bfc5ac33e2ddae9\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.00001}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"uni\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"uni\",\"min_withdrawal_amount\":0.01,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0x1f9840a85d5af5bf1d1762f925bdaddc4201f984\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.0001}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"xlm\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":1,\"deposit_enabled\":true,\"id\":\"xlm\",\"min_withdrawal_amount\":0.15,\"need_memo\":true,\"network_congested\":false,\"network_protocol\":\"stellar\",\"precision\":7,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.1}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"near\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":1,\"deposit_enabled\":true,\"id\":\"near\",\"min_withdrawal_amount\":0.01,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"near\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.0001}],\"precision\":8,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"ondo\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"ondo\",\"min_withdrawal_amount\":0.001,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0xfAbA6f8e4a5E8Ab82F62fe7C39859FA577269BE3\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.0001}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"hype\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":60,\"deposit_enabled\":true,\"id\":\"hype\",\"min_withdrawal_amount\":0.00003,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"hyperevm\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.000015}],\"precision\":8,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"apt\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":5,\"deposit_enabled\":true,\"id\":\"apt\",\"min_withdrawal_amount\":0.12,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"aptos\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.06}],\"precision\":8,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"render\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":32,\"deposit_enabled\":true,\"id\":\"render\",\"min_withdrawal_amount\":0.72,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"solana-spl\",\"precision\":8,\"token_contract_address\":\"rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.1}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"hbar\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":1,\"deposit_enabled\":true,\"id\":\"hbar\",\"min_withdrawal_amount\":0.14,\"need_memo\":true,\"network_congested\":false,\"network_protocol\":\"hedera\",\"precision\":8,\"token_contract_address\":null,\"withdrawal_enabled\":true,\"withdrawal_fee\":0.07}],\"precision\":8,\"staking\":{\"stake_flag\":true,\"unstake_flag\":true},\"type\":\"crypto\"},{\"currency\":\"ena\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"ena\",\"min_withdrawal_amount\":1.0,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0x57e114B691Db790C35207b2e685D4A43181e6061\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.1}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"wld\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"wld\",\"min_withdrawal_amount\":4.2,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0x163f8c2467924be0ae7b5347228cabf260318753\",\"withdrawal_enabled\":true,\"withdrawal_fee\":2.1}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"qnt\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"qnt\",\"min_withdrawal_amount\":0.01,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0x4a220e6096b25eadb88358cb44068a3248254675\",\"withdrawal_enabled\":true,\"withdrawal_fee\":0.005}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"jup\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":32,\"deposit_enabled\":true,\"id\":\"jup\",\"min_withdrawal_amount\":3.6,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"solana-spl\",\"precision\":6,\"token_contract_address\":\"JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN\",\"withdrawal_enabled\":true,\"withdrawal_fee\":1.8}],\"precision\":6,\"staking\":null,\"type\":\"crypto\"},{\"currency\":\"ethfi\",\"m_wallet_borrowable\":false,\"m_wallet_mortgageable\":false,\"m_wallet_supported\":false,\"min_borrow_amount\":\"\",\"networks\":[{\"deposit_confirmations\":64,\"deposit_enabled\":true,\"id\":\"ethfi\",\"min_withdrawal_amount\":2.8,\"need_memo\":false,\"network_congested\":false,\"network_protocol\":\"ethereum-erc20\",\"precision\":8,\"token_contract_address\":\"0xFe0c30065B384F05761f15d0CC899D4F9F9Cc0eB\",\"withdrawal_enabled\":true,\"withdrawal_fee\":1.4}],\"precision\":8,\"staking\":null,\"type\":\"crypto\"}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:31 GMT"
+        ],
+        "Etag": [
+          "W/\"2b76fe21b0b6ab67e0337d513e6b3b63\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Accept-Encoding",
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c3-7d716eae3f71fbac0de83c1b"
+        ],
+        "X-Runtime": [
+          "0.011232"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:31.881198+08:00"
+  },
+  {
+    "request": {
+      "header": {},
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/ticker?market=btcusdt"
+    },
+    "response": {
+      "body": "{\"at\":1796183491,\"buy\":\"67887.61\",\"buy_vol\":\"337.140549\",\"high\":\"101831.41\",\"last\":\"67887.61\",\"low\":\"67887.61\",\"market\":\"btcusdt\",\"open\":\"71392.02\",\"sell\":\"101831.41\",\"sell_vol\":\"123.920852\",\"vol\":\"211.8363\",\"vol_in_btc\":\"211.8363\",\"vol_in_quote\":\"12665203.64368644850018030581\"}",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "279"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:31 GMT"
+        ],
+        "Etag": [
+          "W/\"a6817ef5be3199ffb341de878398a812\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c3-2dbf578c58540c811be0d922"
+        ],
+        "X-Runtime": [
+          "0.002966"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:31.940547+08:00"
+  },
+  {
+    "request": {
+      "header": {},
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/tickers?markets%5B%5D=btcusdt\u0026markets%5B%5D=ethusdt"
+    },
+    "response": {
+      "body": "[{\"at\":1796183491,\"buy\":\"67887.61\",\"buy_vol\":\"337.140549\",\"high\":\"101831.41\",\"last\":\"67887.61\",\"low\":\"67887.61\",\"market\":\"btcusdt\",\"open\":\"71392.02\",\"sell\":\"101831.41\",\"sell_vol\":\"123.920852\",\"vol\":\"211.8363\",\"vol_in_btc\":\"211.8363\",\"vol_in_quote\":\"12665203.64368644850018030581\"},{\"at\":1796183491,\"buy\":\"1661.05\",\"buy_vol\":\"0.09871\",\"high\":\"1718.74\",\"last\":\"1662.68\",\"low\":\"1653.09\",\"market\":\"ethusdt\",\"open\":\"1659.22\",\"sell\":\"1662.68\",\"sell_vol\":\"0.05208\",\"vol\":\"310.2976\",\"vol_in_btc\":\"8.62612867846251397888\",\"vol_in_quote\":\"515736.33210819688937910016\"}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "559"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:32 GMT"
+        ],
+        "Etag": [
+          "W/\"e803d4e82417032e5e515958934fad9c\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c3-4b0a73de5bd0fe4b18c51c62"
+        ],
+        "X-Runtime": [
+          "0.012807"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:32.009801+08:00"
+  },
+  {
+    "request": {
+      "header": {},
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/depth?limit=5\u0026market=btcusdt"
+    },
+    "response": {
+      "body": "{\"asks\":[[\"135775.22\",\"0.447934\"],[\"115432.55\",\"0.000641\"],[\"107088.78\",\"17.500507\"],[\"107088.03\",\"531.47578\"],[\"101831.41\",\"123.920852\"]],\"bids\":[[\"67887.61\",\"337.140549\"],[\"64966.9\",\"0.000153\"],[\"64915.1\",\"0.000154\"],[\"59736.28\",\"0.008\"],[\"27687.99\",\"0.000244\"]],\"last_update_id\":4,\"last_update_version\":1796180196648,\"timestamp\":1796183492}",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "343"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:32 GMT"
+        ],
+        "Etag": [
+          "W/\"4b8becad48975d797ddcb3515813f6d1\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c4-2252b12119f1825b29653ab6"
+        ],
+        "X-Runtime": [
+          "0.006675"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:32.07129+08:00"
+  },
+  {
+    "request": {
+      "header": {},
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/k?limit=3\u0026market=btcusdt\u0026period=60"
+    },
+    "response": {
+      "body": "[[1796173200,67887.61,67887.61,67887.61,67887.61,1.2843],[1796176800,67887.61,67887.61,67887.61,67887.61,0],[1796180400,67887.61,67887.61,67887.61,67887.61,0]]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "159"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:32 GMT"
+        ],
+        "Etag": [
+          "W/\"be23b1adc97d16257032a0a746503591\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c4-0984d2f6461833337b7852e5"
+        ],
+        "X-Runtime": [
+          "0.005623"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:32.133491+08:00"
+  },
+  {
+    "request": {
+      "header": {},
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/trades?limit=5\u0026market=btcusdt"
+    },
+    "response": {
+      "body": "[{\"created_at\":1796174899246,\"funds\":\"43346.44264783\",\"id\":12615538,\"is_rpi_trade\":false,\"market\":\"btcusdt\",\"price\":\"67887.61\",\"side\":\"bid\",\"volume\":\"0.638503\"},{\"created_at\":1796174268584,\"funds\":\"8.01073798\",\"id\":12615517,\"is_rpi_trade\":false,\"market\":\"btcusdt\",\"price\":\"67887.61\",\"side\":\"bid\",\"volume\":\"0.000118\"},{\"created_at\":1796174259149,\"funds\":\"543.10088\",\"id\":12615516,\"is_rpi_trade\":false,\"market\":\"btcusdt\",\"price\":\"67887.61\",\"side\":\"bid\",\"volume\":\"0.008\"},{\"created_at\":1796174250922,\"funds\":\"42746.31617543\",\"id\":12615507,\"is_rpi_trade\":false,\"market\":\"btcusdt\",\"price\":\"67887.61\",\"side\":\"bid\",\"volume\":\"0.629663\"},{\"created_at\":1796173612863,\"funds\":\"543.10088\",\"id\":12615486,\"is_rpi_trade\":false,\"market\":\"btcusdt\",\"price\":\"67887.61\",\"side\":\"bid\",\"volume\":\"0.008\"}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "781"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:32 GMT"
+        ],
+        "Etag": [
+          "W/\"53eb0fefe121fb66ea792c9657e8463c\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c4-3109511f594dfbba740b0e6f"
+        ],
+        "X-Runtime": [
+          "0.034685"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:32.222817+08:00"
+  }
+]

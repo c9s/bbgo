@@ -1,0 +1,717 @@
+[
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/deposits?limit=5\u0026nonce=1796183493000"
+    },
+    "response": {
+      "body": "[]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "2"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:33 GMT"
+        ],
+        "Etag": [
+          "W/\"4f53cda18c2baa0c0354bb5f9a3ecbe5\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c5-06b4d4b96113eb1273c9fa4a"
+        ],
+        "X-Runtime": [
+          "0.043910"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:33.227331+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/deposit_address?currency_version=trc20usdt\u0026nonce=1796183493001"
+    },
+    "response": {
+      "body": "{\"address\":\"test-address\",\"currency\":\"usdt\",\"currency_version\":\"trc20usdt\",\"network_protocol\":\"tron-trc20\"}",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "129"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:33 GMT"
+        ],
+        "Etag": [
+          "W/\"489a1f268fce3b82ad3a0aa602086015\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c5-2a59c78c297d820b5211d1f4"
+        ],
+        "X-Runtime": [
+          "0.056585"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:33.340915+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/withdrawals?limit=5\u0026nonce=1796183493002"
+    },
+    "response": {
+      "body": "[]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "2"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:33 GMT"
+        ],
+        "Etag": [
+          "W/\"4f53cda18c2baa0c0354bb5f9a3ecbe5\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c5-257a173d586e5ad3521a43d7"
+        ],
+        "X-Runtime": [
+          "0.051327"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:33.449015+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/withdraw_addresses?currency=usdt\u0026nonce=1796183493003"
+    },
+    "response": {
+      "body": "[{\"activated_at\":null,\"address\":\"test-address\",\"created_at\":1671862507827,\"currency\":\"usdt\",\"extra_label\":\"test-label\",\"is_internal\":true,\"network_congested\":false,\"network_protocol\":null,\"uuid\":\"cbd22e7a-9893-40ef-a1e5-bd826c11c6d9\"}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "239"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:33 GMT"
+        ],
+        "Etag": [
+          "W/\"0aec8b919e28b66e33b4f43580c94cf2\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c5-0d0623cc60f0080c06a3c37f"
+        ],
+        "X-Runtime": [
+          "0.072859"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:33.588321+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/internal_transfers?limit=5\u0026nonce=1796183493004\u0026side=in"
+    },
+    "response": {
+      "body": "[{\"amount\":\"2000.0\",\"created_at\":1671863399817,\"currency\":\"usdt\",\"from\":\"user@example.com\",\"state\":\"done\",\"to\":\"user@example.com\",\"uuid\":\"22122406294504157558\"},{\"amount\":\"1000.0\",\"created_at\":1671862395853,\"currency\":\"max\",\"from\":\"user@example.com\",\"state\":\"done\",\"to\":\"user@example.com\",\"uuid\":\"22122406134504122888\"},{\"amount\":\"1000000.0\",\"created_at\":1670315013644,\"currency\":\"max\",\"from\":\"user@example.com\",\"state\":\"done\",\"to\":\"user@example.com\",\"uuid\":\"22120608234413170438\"}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "480"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:33 GMT"
+        ],
+        "Etag": [
+          "W/\"9de5abce5bcf1e2187431e230caa95f6\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c5-4c72fc22174473d61bfb12e9"
+        ],
+        "X-Runtime": [
+          "0.045175"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:33.690382+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/fund_transactions/deposits?limit=5\u0026nonce=1796183493005"
+    },
+    "response": {
+      "body": "[{\"amount\":\"2000.0\",\"created_at\":1671863399817,\"currency\":\"usdt\",\"from\":\"user@example.com\",\"is_internal\":true,\"network_protocol\":null,\"sn\":\"22122406294504157558\",\"state\":\"done\",\"to_address\":null,\"txid\":null},{\"amount\":\"1000.0\",\"created_at\":1671862395853,\"currency\":\"max\",\"from\":\"user@example.com\",\"is_internal\":true,\"network_protocol\":null,\"sn\":\"22122406134504122888\",\"state\":\"done\",\"to_address\":null,\"txid\":null},{\"amount\":\"1000000.0\",\"created_at\":1670315013644,\"currency\":\"max\",\"from\":\"user@example.com\",\"is_internal\":true,\"network_protocol\":null,\"sn\":\"22120608234413170438\",\"state\":\"done\",\"to_address\":null,\"txid\":null}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "621"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:33 GMT"
+        ],
+        "Etag": [
+          "W/\"ef6d8d08482eea4be8c405af79535522\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c5-752172912b483550347a0e4d"
+        ],
+        "X-Runtime": [
+          "0.086617"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:33.833574+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/fund_transactions/deposit?nonce=1796183493006\u0026sn=22122406294504157558"
+    },
+    "response": {
+      "body": "{\"amount\":\"2000.0\",\"created_at\":1671863399817,\"currency\":\"usdt\",\"from\":\"user@example.com\",\"is_internal\":true,\"network_protocol\":null,\"sn\":\"22122406294504157558\",\"state\":\"done\",\"to_address\":null,\"txid\":null}",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "203"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:34 GMT"
+        ],
+        "Etag": [
+          "W/\"ad050b28bfd1a767574a1e01fbf31ef5\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c5-1dcff00317eccf3b0d17d8da"
+        ],
+        "X-Runtime": [
+          "0.118879"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:34.008848+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/fund_transactions/withdrawals?limit=5\u0026nonce=1796183494000"
+    },
+    "response": {
+      "body": "[{\"amount\":\"1000.0\",\"created_at\":1690186502114,\"currency\":\"max\",\"fee\":null,\"fee_currency\":null,\"is_internal\":true,\"label\":null,\"network_protocol\":null,\"sn\":\"23072408156083119151\",\"state\":\"done\",\"to\":\"user@example.com\",\"to_address\":null,\"txid\":null},{\"amount\":\"1.0\",\"created_at\":1680774184403,\"currency\":\"btc\",\"fee\":null,\"fee_currency\":null,\"is_internal\":true,\"label\":null,\"network_protocol\":null,\"sn\":\"23040609435206169093\",\"state\":\"done\",\"to\":\"user@example.com\",\"to_address\":null,\"txid\":null},{\"amount\":\"2027310.46984796\",\"created_at\":1671862598821,\"currency\":\"max\",\"fee\":null,\"fee_currency\":null,\"is_internal\":true,\"label\":null,\"network_protocol\":null,\"sn\":\"22122406164504142932\",\"state\":\"done\",\"to\":\"user@example.com\",\"to_address\":null,\"txid\":null},{\"amount\":\"27724201.98877225\",\"created_at\":1671862534357,\"currency\":\"usdt\",\"fee\":null,\"fee_currency\":null,\"is_internal\":true,\"label\":null,\"network_protocol\":null,\"sn\":\"22122406154504137258\",\"state\":\"processing\",\"to\":\"user@example.com\",\"to_address\":null,\"txid\":null}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "1035"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:34 GMT"
+        ],
+        "Etag": [
+          "W/\"1436b402a817172a35665d16fb6d3c09\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c6-6edb3bff6383e5843a7fd7d5"
+        ],
+        "X-Runtime": [
+          "0.059186"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:34.125934+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/fund_transactions/withdrawal?nonce=1796183494001\u0026sn=23072408156083119151"
+    },
+    "response": {
+      "body": "{\"amount\":\"1000.0\",\"created_at\":1690186502114,\"currency\":\"max\",\"fee\":null,\"fee_currency\":null,\"is_internal\":true,\"label\":null,\"network_protocol\":null,\"sn\":\"23072408156083119151\",\"state\":\"done\",\"to\":\"user@example.com\",\"to_address\":null,\"txid\":null}",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "255"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:34 GMT"
+        ],
+        "Etag": [
+          "W/\"65801e9a2bb5fe8b45d1319d8446156f\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c6-79f3b00143f11620308410de"
+        ],
+        "X-Runtime": [
+          "0.034456"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:34.218287+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/fund_transactions/transfers?limit=5\u0026nonce=1796183494002"
+    },
+    "response": {
+      "body": "[{\"amount\":\"10.0\",\"created_at\":1759306762966,\"currency\":\"usdt\",\"from\":{\"platform\":\"max\",\"sn\":\"s22-idz17c\",\"wallet_type\":\"spot\"},\"sn\":\"251001081915402273771\",\"state\":\"done\",\"to\":{\"platform\":\"max\",\"sn\":\"main\",\"wallet_type\":\"spot\"}},{\"amount\":\"10.0\",\"created_at\":1759306761669,\"currency\":\"usdt\",\"from\":{\"platform\":\"max\",\"sn\":\"main\",\"wallet_type\":\"spot\"},\"sn\":\"251001081915402264151\",\"state\":\"done\",\"to\":{\"platform\":\"max\",\"sn\":\"s22-idz17c\",\"wallet_type\":\"spot\"}},{\"amount\":\"10.0\",\"created_at\":1756730359932,\"currency\":\"usdt\",\"from\":{\"platform\":\"max\",\"sn\":\"s21-iui1xt\",\"wallet_type\":\"spot\"},\"sn\":\"250901123914870622753\",\"state\":\"done\",\"to\":{\"platform\":\"max\",\"sn\":\"main\",\"wallet_type\":\"spot\"}},{\"amount\":\"10.0\",\"created_at\":1756730358639,\"currency\":\"usdt\",\"from\":{\"platform\":\"max\",\"sn\":\"main\",\"wallet_type\":\"spot\"},\"sn\":\"250901123914870616917\",\"state\":\"done\",\"to\":{\"platform\":\"max\",\"sn\":\"s21-iui1xt\",\"wallet_type\":\"spot\"}},{\"amount\":\"10.0\",\"created_at\":1756730054244,\"currency\":\"usdt\",\"from\":{\"platform\":\"max\",\"sn\":\"s20-8jg5zx\",\"wallet_type\":\"spot\"},\"sn\":\"250901123414870604290\",\"state\":\"done\",\"to\":{\"platform\":\"max\",\"sn\":\"main\",\"wallet_type\":\"spot\"}}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "1146"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:34 GMT"
+        ],
+        "Etag": [
+          "W/\"80e7f97e6ecae0ed2f46ebe46cb9854a\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c6-6cda2c9a0917c69d1ae4db8d"
+        ],
+        "X-Runtime": [
+          "0.088857"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:34.364888+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/fund_transactions/transfer?nonce=1796183494003\u0026sn=251001081915402273771"
+    },
+    "response": {
+      "body": "{\"amount\":\"10.0\",\"created_at\":1759306762966,\"currency\":\"usdt\",\"from\":{\"platform\":\"max\",\"sn\":\"s22-idz17c\",\"wallet_type\":\"spot\"},\"sn\":\"251001081915402273771\",\"state\":\"done\",\"to\":{\"platform\":\"max\",\"sn\":\"main\",\"wallet_type\":\"spot\"}}",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "228"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:34 GMT"
+        ],
+        "Etag": [
+          "W/\"0b038c04ab89e93b3ef022c4f2373349\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c6-55a230122303c7a0068c3d43"
+        ],
+        "X-Runtime": [
+          "0.089902"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:34.521567+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/fund_transactions/rewards?limit=5\u0026nonce=1796183494004"
+    },
+    "response": {
+      "body": "[{\"amount\":\"3.45179839\",\"created_at\":1796144753430,\"currency\":\"max\",\"note\":\"2026-12-01 鎖倉獎勵 Holding Reward\",\"sn\":\"261201170521946125992\",\"state\":\"done\",\"to_sn\":\"main\",\"type\":\"holding_reward\"},{\"amount\":\"3.37558636\",\"created_at\":1796058351764,\"currency\":\"max\",\"note\":\"2026-11-30 鎖倉獎勵 Holding Reward\",\"sn\":\"261130170521927701894\",\"state\":\"done\",\"to_sn\":\"main\",\"type\":\"holding_reward\"},{\"amount\":\"2.93249225\",\"created_at\":1795971951431,\"currency\":\"max\",\"note\":\"2026-11-29 鎖倉獎勵 Holding Reward\",\"sn\":\"261129170521886203145\",\"state\":\"done\",\"to_sn\":\"main\",\"type\":\"holding_reward\"},{\"amount\":\"2.25668587\",\"created_at\":1795885566361,\"currency\":\"max\",\"note\":\"2026-11-28 鎖倉獎勵 Holding Reward\",\"sn\":\"261128170621873794820\",\"state\":\"done\",\"to_sn\":\"main\",\"type\":\"holding_reward\"},{\"amount\":\"3.05157496\",\"created_at\":1795799158988,\"currency\":\"max\",\"note\":\"2026-11-27 鎖倉獎勵 Holding Reward\",\"sn\":\"261127170521859582126\",\"state\":\"done\",\"to_sn\":\"main\",\"type\":\"holding_reward\"}]",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "996"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:34 GMT"
+        ],
+        "Etag": [
+          "W/\"bed41c21ea4ee8c01e410078be68093b\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c6-2f00c1c4688a6cba412f40ec"
+        ],
+        "X-Runtime": [
+          "0.054508"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:34.633832+08:00"
+  },
+  {
+    "request": {
+      "header": {
+        "Content-Type": [
+          "application/json"
+        ],
+        "User-Agent": [
+          "bbgo/v1.64.2-d57091c6a-dev"
+        ]
+      },
+      "method": "GET",
+      "url": "https://test-api.com/api/v3/fund_transactions/reward?nonce=1796183494005\u0026sn=261201170521946125992"
+    },
+    "response": {
+      "body": "{\"amount\":\"3.45179839\",\"created_at\":1796144753430,\"currency\":\"max\",\"note\":\"2026-12-01 鎖倉獎勵 Holding Reward\",\"sn\":\"261201170521946125992\",\"state\":\"done\",\"to_sn\":\"main\",\"type\":\"holding_reward\"}",
+      "header": {
+        "Cache-Control": [
+          "max-age=0, private, must-revalidate"
+        ],
+        "Content-Length": [
+          "198"
+        ],
+        "Content-Type": [
+          "application/json"
+        ],
+        "Date": [
+          "Wed, 02 Dec 2026 03:51:34 GMT"
+        ],
+        "Etag": [
+          "W/\"d08f2ea6f80e212c8eacc1914dd04f8e\""
+        ],
+        "Referrer-Policy": [
+          "strict-origin-when-cross-origin"
+        ],
+        "Server": [
+          "nginx"
+        ],
+        "Strict-Transport-Security": [
+          "max-age=63072000; includeSubDomains"
+        ],
+        "Vary": [
+          "Origin"
+        ],
+        "X-Request-Id": [
+          "1-6b0f95c6-45f935b2183fdb0c7d7418c0"
+        ],
+        "X-Runtime": [
+          "0.070365"
+        ]
+      },
+      "status": "200 OK",
+      "status_code": 200
+    },
+    "timestamp": "2026-12-02T11:51:34.762467+08:00"
+  }
+]

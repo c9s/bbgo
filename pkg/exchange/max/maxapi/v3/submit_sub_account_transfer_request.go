@@ -1,5 +1,9 @@
 package v3
 
+//go:generate -command GetRequest requestgen -method GET
+//go:generate -command PostRequest requestgen -method POST
+//go:generate -command DeleteRequest requestgen -method DELETE
+
 import (
 	"github.com/c9s/requestgen"
 
@@ -24,9 +28,6 @@ type SubAccountTransfer struct {
 	} `json:"to_sub_account"`
 }
 
-//go:generate -command GetRequest requestgen -method GET
-//go:generate -command PostRequest requestgen -method POST
-//go:generate -command DeleteRequest requestgen -method DELETE
 //go:generate PostRequest -url "/api/v3/sub_account/transfer" -type SubmitSubAccountTransferRequest -responseType .SubAccountTransfer
 type SubmitSubAccountTransferRequest struct {
 	client requestgen.AuthenticatedAPIClient

@@ -9,7 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	maxapi "github.com/c9s/bbgo/pkg/exchange/max/maxapi"
+	v3 "github.com/c9s/bbgo/pkg/exchange/max/maxapi/v3"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/testing/httptesting"
 	. "github.com/c9s/bbgo/pkg/testing/testhelper"
@@ -265,7 +265,7 @@ func TestExchange_buildTimeRangeOnlyTradesRequest(t *testing.T) {
 		slugParams, err := req.GetSlugParameters()
 		assert.NoError(t, err)
 		// WalletType is a custom type, so compare as string
-		assert.Equal(t, "m", string(slugParams["walletType"].(maxapi.WalletType)))
+		assert.Equal(t, "m", string(slugParams["walletType"].(v3.WalletType)))
 
 		// Check query parameters
 		params, err := req.GetParametersQuery()
@@ -424,7 +424,7 @@ func TestExchange_buildFromIdTradesRequest(t *testing.T) {
 		slugParams, err := req.GetSlugParameters()
 		assert.NoError(t, err)
 		// WalletType is a custom type, so compare as string
-		assert.Equal(t, "m", string(slugParams["walletType"].(maxapi.WalletType)))
+		assert.Equal(t, "m", string(slugParams["walletType"].(v3.WalletType)))
 	})
 }
 

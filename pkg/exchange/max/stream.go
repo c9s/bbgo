@@ -11,6 +11,7 @@ import (
 
 	"github.com/c9s/bbgo/pkg/depth"
 	maxapi "github.com/c9s/bbgo/pkg/exchange/max/maxapi"
+	v3 "github.com/c9s/bbgo/pkg/exchange/max/maxapi/v3"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
 )
@@ -186,7 +187,7 @@ func (s *Stream) handleConnect() {
 			APIKey: apiKey,
 			Nonce:  nonce,
 
-			Signature: maxapi.SignPayload(strconv.FormatInt(nonce, 10), apiSecret),
+			Signature: v3.SignPayload(strconv.FormatInt(nonce, 10), apiSecret),
 
 			ID: uuid.New().String(),
 

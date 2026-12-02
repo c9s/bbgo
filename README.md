@@ -625,8 +625,11 @@ Initialize MAX API:
 key := os.Getenv("MAX_API_KEY")
 secret := os.Getenv("MAX_API_SECRET")
 
-maxRest := maxapi.NewRestClient(maxapi.ProductionAPIURL)
+// import v3 "github.com/c9s/bbgo/pkg/exchange/max/maxapi/v3"
+maxRest := v3.NewClient()
 maxRest.Auth(key, secret)
+
+accounts, err := maxRest.NewGetWalletAccountsRequest(v3.WalletTypeSpot).Do(ctx)
 ```
 
 Creating user data stream to get the order book (depth):

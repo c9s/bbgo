@@ -1,11 +1,8 @@
 package v3
 
 import (
-	"time"
-
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
-	"github.com/c9s/requestgen"
 )
 
 type DepositState string
@@ -30,19 +27,13 @@ type Deposit struct {
 	StateReason     string                     `json:"state_reason"`
 }
 
-//go:generate requestgen -method GET -url "/api/v3/deposits" -type GetDepositHistoryRequest -responseType []Deposit
-type GetDepositHistoryRequest struct {
-	client requestgen.AuthenticatedAPIClient
+// DepositAddress is the deposit address of a currency version.
+type DepositAddress struct {
+	Currency        string `json:"currency"`
+	NetworkProtocol string `json:"network_protocol"`
+	CurrencyVersion string `json:"currency_version"`
 
-	currency  *string    `param:"currency"`
-	timestamp *time.Time `param:"timestamp,milliseconds"`
-
-	order *string `param:"order"`
-	limit *int    `param:"limit"`
-}
-
-func (c *Client) NewGetDepositHistoryRequest() *GetDepositHistoryRequest {
-	return &GetDepositHistoryRequest{
-		client: c,
-	}
+	// Address is empty while it is being generated or when deposits are
+	// suspended; request it again later.
+	Address *string `json:"address"`
 }

@@ -1,63 +1,8 @@
-package maxapi
-
-//go:generate -command GetRequest requestgen -method GET
-//go:generate -command PostRequest requestgen -method POST
+package v3
 
 import (
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
-)
-
-type WalletType string
-
-const (
-	WalletTypeSpot   WalletType = "spot"
-	WalletTypeMargin WalletType = "m"
-)
-
-type OrderByType string
-
-const (
-	OrderByAsc           OrderByType = "asc"
-	OrderByDesc          OrderByType = "desc"
-	OrderByAscUpdatedAt  OrderByType = "asc_updated_at"
-	OrderByDescUpdatedAt OrderByType = "desc_updated_at"
-)
-
-type OrderStateToQuery int
-
-const (
-	All = iota
-	Active
-	Closed
-)
-
-type OrderState string
-
-const (
-	OrderStateDone = OrderState("done")
-
-	OrderStateCancel     = OrderState("cancel")
-	OrderStateWait       = OrderState("wait")
-	OrderStateConvert    = OrderState("convert")
-	OrderStateFinalizing = OrderState("finalizing")
-	OrderStateFailed     = OrderState("failed")
-)
-
-func IsFilledOrderState(state OrderState) bool {
-	return state == OrderStateDone || state == OrderStateFinalizing
-}
-
-type OrderType string
-
-// Order types that the API can return.
-const (
-	OrderTypeMarket     = OrderType("market")
-	OrderTypeLimit      = OrderType("limit")
-	OrderTypePostOnly   = OrderType("post_only")
-	OrderTypeStopLimit  = OrderType("stop_limit")
-	OrderTypeStopMarket = OrderType("stop_market")
-	OrderTypeIOCLimit   = OrderType("ioc_limit")
 )
 
 // Order represents one returned order (POST order/GET order/GET orders) on the max platform.

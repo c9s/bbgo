@@ -6,14 +6,15 @@ import (
 	"os"
 	"time"
 
-	maxapi "github.com/c9s/bbgo/pkg/exchange/max/maxapi"
 	flag "github.com/spf13/pflag"
+
+	v3 "github.com/c9s/bbgo/pkg/exchange/max/maxapi/v3"
 )
 
-func waitWithdrawalsComplete(ctx context.Context, client *maxapi.RestClient, currency string, limit int) error {
-	var lastState maxapi.WithdrawState
+func waitWithdrawalsComplete(ctx context.Context, client *v3.Client, currency string, limit int) error {
+	var lastState v3.WithdrawState
 	for {
-		withdrawals, err := client.WithdrawalService.NewGetWithdrawalHistoryRequest().
+		withdrawals, err := client.NewGetWithdrawalHistoryRequest().
 			Currency(currency).
 			Limit(limit).
 			Do(ctx)
@@ -32,20 +33,10 @@ func waitWithdrawalsComplete(ctx context.Context, client *maxapi.RestClient, cur
 			}
 			lastState = withdrawal.State
 
-			switch withdrawal.State {
-			case "submitting", "submitted", "pending", "processing", "approved":
+			if withdrawal.State == v3.WithdrawStateProcessing {
 				pending = true
-
 				log.Printf("there is a pending withdrawal request, waiting...")
-				break
-
-			case "sent", "confirmed":
-				continue
-
-			case "rejected":
-
 			}
-
 		}
 
 		if !pending {
@@ -73,7 +64,7 @@ func main() {
 	secret := os.Getenv("MAX_API_SECRET")
 
 	if currency == "" {
-		log.Fatal("--targetAddress is required")
+		log.Fatal("--currency is required")
 	}
 
 	if targetAddress == "" {
@@ -86,7 +77,8 @@ func main() {
 
 	ctx := context.Background()
 
-	maxRest := maxapi.NewRestClient(maxapi.ProductionAPIURL)
+	// NewClient uses MAX_API_BASE_URL when it is set, the production API otherwise.
+	maxRest := v3.NewClient()
 	maxRest.Auth(key, secret)
 
 	if err := waitWithdrawalsComplete(ctx, maxRest, currency, 1); err != nil {
@@ -94,7 +86,7 @@ func main() {
 	}
 	log.Printf("all withdrawals are sent, sending new withdrawal request...")
 
-	addresses, err := maxRest.WithdrawalService.NewGetWithdrawalAddressesRequest().
+	addresses, err := maxRest.NewGetWithdrawalAddressesRequest().
 		Currency(currency).Do(ctx)
 	if err != nil {
 		log.Fatal(err)
@@ -104,7 +96,7 @@ func main() {
 		if address.Address == targetAddress {
 			log.Printf("found address: %+v", address)
 			if do {
-				response, err := maxRest.WithdrawalService.NewWithdrawalRequest().
+				response, err := maxRest.NewWithdrawalRequest().
 					Currency(currency).
 					Amount(amount).
 					AddressUUID(address.UUID).

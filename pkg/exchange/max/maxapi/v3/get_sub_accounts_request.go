@@ -1,5 +1,9 @@
 package v3
 
+//go:generate -command GetRequest requestgen -method GET
+//go:generate -command PostRequest requestgen -method POST
+//go:generate -command DeleteRequest requestgen -method DELETE
+
 import (
 	"github.com/c9s/requestgen"
 
@@ -12,9 +16,6 @@ type SubAccount struct {
 	CreatedAt types.MillisecondTimestamp `json:"created_at"`
 }
 
-//go:generate -command GetRequest requestgen -method GET
-//go:generate -command PostRequest requestgen -method POST
-//go:generate -command DeleteRequest requestgen -method DELETE
 //go:generate GetRequest -url "/api/v3/sub_accounts" -type GetSubAccountsRequest -responseType []SubAccount
 type GetSubAccountsRequest struct {
 	client requestgen.AuthenticatedAPIClient
