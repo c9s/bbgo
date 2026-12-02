@@ -108,7 +108,20 @@ func (g *GetWalletOpenOrdersRequest) GetParameters() (map[string]interface{}, er
 		orderBy := *g.orderBy
 
 		// TEMPLATE check-required
+		if len(orderBy) == 0 {
+		}
 		// END TEMPLATE check-required
+
+		// TEMPLATE check-valid-values
+		switch orderBy {
+		case OrderByAsc, OrderByDesc, OrderByAscUpdatedAt, OrderByDescUpdatedAt:
+			params["order_by"] = orderBy
+
+		default:
+			return nil, fmt.Errorf("order_by value %v is invalid", orderBy)
+
+		}
+		// END TEMPLATE check-valid-values
 
 		// assign parameter of orderBy
 		params["order_by"] = orderBy
@@ -168,7 +181,21 @@ func (g *GetWalletOpenOrdersRequest) GetSlugParameters() (map[string]interface{}
 	walletType := g.walletType
 
 	// TEMPLATE check-required
+	if len(walletType) == 0 {
+		return nil, fmt.Errorf("walletType is required, empty string given")
+	}
 	// END TEMPLATE check-required
+
+	// TEMPLATE check-valid-values
+	switch walletType {
+	case WalletTypeSpot, WalletTypeMargin:
+		params["walletType"] = walletType
+
+	default:
+		return nil, fmt.Errorf("walletType value %v is invalid", walletType)
+
+	}
+	// END TEMPLATE check-valid-values
 
 	// assign parameter of walletType
 	params["walletType"] = walletType

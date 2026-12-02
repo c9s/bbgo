@@ -142,6 +142,8 @@ func (c *CreateWalletOrderRequest) GetParameters() (map[string]interface{}, erro
 	orderType := c.orderType
 
 	// TEMPLATE check-required
+	if len(orderType) == 0 {
+	}
 	// END TEMPLATE check-required
 
 	// assign parameter of orderType
@@ -241,7 +243,21 @@ func (c *CreateWalletOrderRequest) GetSlugParameters() (map[string]interface{}, 
 	walletType := c.walletType
 
 	// TEMPLATE check-required
+	if len(walletType) == 0 {
+		return nil, fmt.Errorf("walletType is required, empty string given")
+	}
 	// END TEMPLATE check-required
+
+	// TEMPLATE check-valid-values
+	switch walletType {
+	case WalletTypeSpot, WalletTypeMargin:
+		params["walletType"] = walletType
+
+	default:
+		return nil, fmt.Errorf("walletType value %v is invalid", walletType)
+
+	}
+	// END TEMPLATE check-valid-values
 
 	// assign parameter of walletType
 	params["walletType"] = walletType
