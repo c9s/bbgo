@@ -1,7 +1,6 @@
 package types
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -12,14 +11,38 @@ import (
 
 func newTestStreamBookMonitor() (*StreamBookMonitor, *StreamOrderBook) {
 	m := &StreamBookMonitor{
-		Enabled:        true,
-		StaleThreshold: Duration(5 * time.Second),
+		Enabled:           true,
+		StaleThreshold:    Duration(5 * time.Second),
+		ReconnectCooldown: Duration(time.Minute),
 	}
 
 	book := NewStreamBook("BTCUSDT", ExchangeBinance)
 	m.Bind(book)
 
 	return m, book
+}
+
+// reconnectCountingStream is a Stream whose Reconnect only counts calls.
+type reconnectCountingStream struct {
+	*StandardStream
+	reconnectN int
+}
+
+func (s *reconnectCountingStream) Reconnect() { s.reconnectN++ }
+
+func newTestStreamBookMonitorWithStream() (*StreamBookMonitor, *StreamOrderBook, *reconnectCountingStream) {
+	m := &StreamBookMonitor{
+		Enabled:           true,
+		StaleThreshold:    Duration(5 * time.Second),
+		ReconnectCooldown: Duration(time.Minute),
+	}
+
+	stream := &reconnectCountingStream{StandardStream: &StandardStream{}}
+	book := NewStreamBook("BTCUSDT", ExchangeBinance)
+	book.BindStream(stream)
+	m.Bind(book)
+
+	return m, book, stream
 }
 
 // validOrderBook returns a SliceOrderBook with a non-empty, non-crossed
@@ -37,16 +60,25 @@ func TestStreamBookMonitor_Defaults(t *testing.T) {
 	m := &StreamBookMonitor{Enabled: true}
 	assert.NoError(t, m.Defaults())
 	assert.Equal(t, 5*time.Second, m.StaleThreshold.Duration())
+	assert.Equal(t, time.Minute, m.ReconnectCooldown.Duration())
 }
 
 func TestStreamBookMonitor_Validate(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
-		m := &StreamBookMonitor{Enabled: true, StaleThreshold: Duration(5 * time.Second)}
+		m := &StreamBookMonitor{Enabled: true, StaleThreshold: Duration(5 * time.Second), ReconnectCooldown: Duration(time.Minute)}
 		assert.NoError(t, m.Validate())
 	})
 
+	t.Run("non-positive reconnect cooldown", func(t *testing.T) {
+		m := &StreamBookMonitor{Enabled: true, StaleThreshold: Duration(5 * time.Second)}
+		assert.Error(t, m.Validate())
+
+		m.ReconnectCooldown = Duration(-time.Second)
+		assert.Error(t, m.Validate())
+	})
+
 	t.Run("non-positive threshold", func(t *testing.T) {
-		m := &StreamBookMonitor{Enabled: true}
+		m := &StreamBookMonitor{Enabled: true, ReconnectCooldown: Duration(time.Minute)}
 		assert.Error(t, m.Validate())
 
 		m.StaleThreshold = Duration(-time.Second)
@@ -138,45 +170,34 @@ func TestStreamBookMonitor_recordEvent_ignoresInvalidUpdate(t *testing.T) {
 	})
 }
 
-// fakeDepthQueryService is a minimal ExchangeDepthQueryService test double.
-type fakeDepthQueryService struct {
-	snapshot SliceOrderBook
-	err      error
-}
+func TestStreamBookMonitor_ReconnectIfStale(t *testing.T) {
+	t.Run("fresh book does not reconnect", func(t *testing.T) {
+		m, book, stream := newTestStreamBookMonitorWithStream()
+		now := time.Now()
+		book.EmitUpdate(validOrderBook(book.Symbol, now))
 
-func (f *fakeDepthQueryService) QueryDepth(_ context.Context, _ string) (SliceOrderBook, int64, error) {
-	return f.snapshot, 0, f.err
-}
+		assert.False(t, m.ReconnectIfStale(now.Add(time.Second)))
+		assert.Equal(t, 0, stream.reconnectN)
+	})
 
-func TestStreamBookMonitor_PollUpdate(t *testing.T) {
-	m, book := newTestStreamBookMonitor()
+	t.Run("stale book reconnects, throttled by the cooldown", func(t *testing.T) {
+		m, _, stream := newTestStreamBookMonitorWithStream()
+		now := time.Now()
 
-	snapshotTime := time.Now()
-	query := &fakeDepthQueryService{
-		snapshot: SliceOrderBook{
-			Symbol: book.Symbol,
-			Time:   snapshotTime,
-			Bids:   PriceVolumeSlice{{Price: fixedpoint.NewFromInt(100), Volume: fixedpoint.NewFromInt(1)}},
-			Asks:   PriceVolumeSlice{{Price: fixedpoint.NewFromInt(101), Volume: fixedpoint.NewFromInt(1)}},
-		},
-	}
+		assert.True(t, m.ReconnectIfStale(now), "a book that never received an event is stale")
+		assert.Equal(t, 1, stream.reconnectN)
 
-	err := m.PollUpdate(context.Background(), query)
-	assert.NoError(t, err)
+		// still stale while the stream resyncs, but within the cooldown
+		assert.False(t, m.ReconnectIfStale(now.Add(30*time.Second)))
+		assert.Equal(t, 1, stream.reconnectN)
 
-	bid, ask, ok := book.BestBidAndAsk()
-	assert.True(t, ok)
-	assert.True(t, fixedpoint.NewFromInt(100).Eq(bid.Price))
-	assert.True(t, fixedpoint.NewFromInt(101).Eq(ask.Price))
+		// still stale after the cooldown: reconnect again
+		assert.True(t, m.ReconnectIfStale(now.Add(61*time.Second)))
+		assert.Equal(t, 2, stream.reconnectN)
+	})
 
-	// a poll must not be mistaken for a stream update/snapshot event
-	assert.True(t, m.lastEventTime.IsZero())
-}
-
-func TestStreamBookMonitor_PollUpdate_error(t *testing.T) {
-	m, _ := newTestStreamBookMonitor()
-
-	query := &fakeDepthQueryService{err: assert.AnError}
-	err := m.PollUpdate(context.Background(), query)
-	assert.Error(t, err)
+	t.Run("book without a stream does not panic", func(t *testing.T) {
+		m, _ := newTestStreamBookMonitor()
+		assert.False(t, m.ReconnectIfStale(time.Now()))
+	})
 }

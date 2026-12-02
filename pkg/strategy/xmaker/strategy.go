@@ -161,7 +161,7 @@ type StrategyConfig struct {
 	AdaptiveQuoteInterval *AdaptiveQuoteInterval `json:"adaptiveQuoteInterval,omitempty"`
 
 	// SourceBookUpdateMonitor tracks the source order book's update frequency
-	// and polls a fresh snapshot via REST when it drops too low.
+	// and reconnects its stream (resyncing the book) when it drops too low.
 	SourceBookUpdateMonitor *types.StreamBookMonitor `json:"sourceBookUpdateMonitor,omitempty"`
 
 	EnableSignalMargin bool `json:"enableSignalMargin"`
@@ -1167,13 +1167,8 @@ func (s *Strategy) updateQuote(ctx context.Context) error {
 		}
 
 	} else {
-		if s.SourceBookUpdateMonitor != nil && s.SourceBookUpdateMonitor.Enabled && s.SourceBookUpdateMonitor.IsStale(now) {
-			s.logger.Warnf("source book (%s) is stale, attempting to poll via REST", s.hedgeSession.Name)
-			if depthService, ok := s.hedgeSession.Exchange.(types.ExchangeDepthQueryService); ok {
-				if err := s.SourceBookUpdateMonitor.PollUpdate(ctx, depthService); err != nil {
-					s.logger.WithError(err).Warnf("unable to poll source order book via REST")
-				}
-			}
+		if m := s.SourceBookUpdateMonitor; m != nil && m.Enabled && m.ReconnectIfStale(now) {
+			s.logger.Warnf("source book (%s) is stale, reconnecting its stream", s.hedgeSession.Name)
 		}
 
 		bestBid, bestAsk, hasPrice := s.sourceBook.BestBidAndAsk()
