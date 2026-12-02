@@ -11,6 +11,10 @@ import (
 	"github.com/c9s/bbgo/pkg/types"
 )
 
+// MainAccountSN is the sn of the main account, as a transfer target and in
+// the transfer responses.
+const MainAccountSN = "main"
+
 // SubAccountRef names the account on one side of a sub-account transfer.
 // The main account has an sn of its own, which shows up here as well.
 type SubAccountRef struct {
@@ -41,11 +45,14 @@ type SubmitSubAccountTransferRequest struct {
 
 	amount string `param:"amount,required"`
 
-	// toSN is the sub-account to transfer to, for a transfer from the main account.
-	toSN *string `param:"to_sn"`
+	// toSN is the account to transfer to: a sub-account sn, or
+	// MainAccountSN to transfer back from the sub-account the client is
+	// set to with SetSubAccount.
+	toSN string `param:"to_sn,required"`
 
-	// toMain transfers back to the main account; send it from the
-	// sub-account, with the client's SetSubAccount.
+	// toMain is no longer accepted by MAX, which answers "to_sn is
+	// missing" without to_sn. It is kept so that callers still compile;
+	// use ToSN(MainAccountSN) instead.
 	toMain *bool `param:"to_main"`
 }
 

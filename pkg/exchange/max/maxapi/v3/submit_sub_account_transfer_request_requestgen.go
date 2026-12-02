@@ -29,16 +29,22 @@ func (s *SubmitSubAccountTransferRequest) Amount(amount string) *SubmitSubAccoun
 }
 
 /*
- * ToSN sets
- */
+  - ToSN sets toSN is the account to transfer to: a sub-account sn, or
+
+MainAccountSN to transfer back from the sub-account the client is
+set to with SetSubAccount.
+*/
 func (s *SubmitSubAccountTransferRequest) ToSN(toSN string) *SubmitSubAccountTransferRequest {
-	s.toSN = &toSN
+	s.toSN = toSN
 	return s
 }
 
 /*
- * ToMain sets
- */
+  - ToMain sets toMain is no longer accepted by MAX, which answers "to_sn is
+
+missing" without to_sn. It is kept so that callers still compile;
+use ToSN(MainAccountSN) instead.
+*/
 func (s *SubmitSubAccountTransferRequest) ToMain(toMain bool) *SubmitSubAccountTransferRequest {
 	s.toMain = &toMain
 	return s
@@ -88,18 +94,16 @@ func (s *SubmitSubAccountTransferRequest) GetParameters() (map[string]interface{
 	// assign parameter of amount
 	params["amount"] = amount
 	// check toSN field -> json key to_sn
-	if s.toSN != nil {
-		toSN := *s.toSN
+	toSN := s.toSN
 
-		// TEMPLATE check-required
-		if len(toSN) == 0 {
-		}
-		// END TEMPLATE check-required
-
-		// assign parameter of toSN
-		params["to_sn"] = toSN
-	} else {
+	// TEMPLATE check-required
+	if len(toSN) == 0 {
+		return nil, fmt.Errorf("to_sn is required, empty string given")
 	}
+	// END TEMPLATE check-required
+
+	// assign parameter of toSN
+	params["to_sn"] = toSN
 	// check toMain field -> json key to_main
 	if s.toMain != nil {
 		toMain := *s.toMain
