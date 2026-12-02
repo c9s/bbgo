@@ -664,3 +664,29 @@ func TestSimplePriceMatching_expireOrdersOnGap(t *testing.T) {
 		assert.Len(t, engine.askOrders, 1)
 	})
 }
+
+func TestSimplePriceMatching_CancelStopMarketBuyUnlocksBalance(t *testing.T) {
+	market := getTestMarket()
+	engine := &SimplePriceMatching{
+		account:      getTestAccount(),
+		Market:       market,
+		closedOrders: make(map[uint64]types.Order),
+		lastPrice:    fixedpoint.NewFromFloat(30000.0),
+	}
+
+	order, trade, err := engine.PlaceOrder(types.SubmitOrder{
+		Symbol:    market.Symbol,
+		Side:      types.SideTypeBuy,
+		Type:      types.OrderTypeStopMarket,
+		Quantity:  fixedpoint.NewFromFloat(1.0),
+		StopPrice: fixedpoint.NewFromFloat(31000.0),
+	})
+	assert.NoError(t, err)
+	assert.Nil(t, trade)
+	assert.Equal(t, "31000", engine.account.Balances()["USDT"].Locked.String())
+
+	_, err = engine.CancelOrder(*order)
+	assert.NoError(t, err)
+	assert.Equal(t, "0", engine.account.Balances()["USDT"].Locked.String())
+	assert.Equal(t, "1000000", engine.account.Balances()["USDT"].Available.String())
+}

@@ -138,7 +138,13 @@ func (m *SimplePriceMatching) CancelOrder(o types.Order) (types.Order, error) {
 
 	switch o.Side {
 	case types.SideTypeBuy:
-		if err := m.account.UnlockBalance(m.Market.QuoteCurrency, o.Price.Mul(o.Quantity)); err != nil {
+		// a stop market order has no limit price, PlaceOrder locked the quote balance by its stop price
+		price := o.Price
+		if o.Type == types.OrderTypeStopMarket {
+			price = o.StopPrice
+		}
+
+		if err := m.account.UnlockBalance(m.Market.QuoteCurrency, price.Mul(o.Quantity)); err != nil {
 			return o, err
 		}
 
