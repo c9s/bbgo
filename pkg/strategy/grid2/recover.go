@@ -10,7 +10,7 @@ import (
 
 	"github.com/c9s/bbgo/pkg/bbgo"
 	"github.com/c9s/bbgo/pkg/exchange"
-	maxapi "github.com/c9s/bbgo/pkg/exchange/max/maxapi"
+	v3 "github.com/c9s/bbgo/pkg/exchange/max/maxapi/v3"
 	"github.com/c9s/bbgo/pkg/exchange/retry"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/strategy/grid2/grid2types"
@@ -365,9 +365,9 @@ func syncActiveOrder(
 		return isOrderUpdated, err
 	}
 
-	// maxapi.OrderStateFinalizing does not mean the fee is calculated
+	// v3.OrderStateFinalizing does not mean the fee is calculated
 	// we should only consider order state done for MAX
-	if isMax && updatedOrder.OriginalStatus != string(maxapi.OrderStateDone) {
+	if isMax && updatedOrder.OriginalStatus != string(v3.OrderStateDone) {
 		return isOrderUpdated, nil
 	}
 

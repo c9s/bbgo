@@ -13,7 +13,7 @@ import (
 	"go.uber.org/multierr"
 
 	"github.com/c9s/bbgo/pkg/exchange"
-	maxapi "github.com/c9s/bbgo/pkg/exchange/max/maxapi"
+	v3 "github.com/c9s/bbgo/pkg/exchange/max/maxapi/v3"
 	"github.com/c9s/bbgo/pkg/exchange/retry"
 	"github.com/c9s/bbgo/pkg/sigchan"
 	"github.com/c9s/bbgo/pkg/types"
@@ -655,9 +655,9 @@ func (b *ActiveOrderBook) SyncOrder(
 		return nil, fmt.Errorf("unexpected error, order object (%d) is a nil pointer, please check it", orderID)
 	}
 
-	// maxapi.OrderStateFinalizing does not mean the fee is calculated
+	// v3.OrderStateFinalizing does not mean the fee is calculated
 	// we should only consider order state done for MAX
-	if isMax && updatedOrder.OriginalStatus != string(maxapi.OrderStateDone) {
+	if isMax && updatedOrder.OriginalStatus != string(v3.OrderStateDone) {
 		return nil, nil
 	}
 
