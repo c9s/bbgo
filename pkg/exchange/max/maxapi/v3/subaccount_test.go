@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/c9s/bbgo/pkg/exchange/max/maxapi"
 	"github.com/c9s/bbgo/pkg/testing/httptesting"
 	"github.com/c9s/bbgo/pkg/testutil"
 )
@@ -53,7 +52,7 @@ func TestSubAccount(t *testing.T) {
 			for _, sa := range subAccounts[1:] {
 				client.SetSubAccount(sa.SN)
 
-				bals, err := client.NewGetWalletAccountsRequest(maxapi.WalletTypeSpot).Do(ctx)
+				bals, err := client.NewGetWalletAccountsRequest(WalletTypeSpot).Do(ctx)
 				if assert.NoError(t, err) {
 					for _, b := range bals {
 						if b.Balance.IsZero() {

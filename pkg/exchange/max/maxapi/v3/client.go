@@ -23,7 +23,6 @@ import (
 
 	"github.com/c9s/bbgo/pkg/core"
 	"github.com/c9s/bbgo/pkg/envvar"
-	maxapi "github.com/c9s/bbgo/pkg/exchange/max/maxapi"
 	"github.com/c9s/bbgo/pkg/profile/timeprofile"
 	"github.com/c9s/bbgo/pkg/types"
 	"github.com/c9s/bbgo/pkg/util/apikey"
@@ -62,14 +61,6 @@ var ServerTimestamp = time.Now().Unix()
 var reqCount uint64 = 1
 
 var disableUserAgentHeader = false
-
-// create type alias
-type WalletType = maxapi.WalletType
-type OrderByType = maxapi.OrderByType
-type OrderType = maxapi.OrderType
-
-type Order = maxapi.Order
-type Account = maxapi.Account
 
 func init() {
 	// update the server time offset in the background if API key is set
@@ -238,7 +229,7 @@ func (c *Client) NewAuthenticatedRequest(
 		return nil, err
 	}
 	encoded := base64.StdEncoding.EncodeToString(payloadToSignBytes)
-	signature := signPayload(encoded, apiSecret)
+	signature := SignPayload(encoded, apiSecret)
 
 	// marshal actual request body payload
 	payloadBytes, err := json.Marshal(payload)
@@ -311,24 +302,9 @@ func (c *Client) SetSubAccount(subAccount string) *Client {
 	return c
 }
 
-func castPayload(payload interface{}) ([]byte, error) {
-	if payload == nil {
-		return nil, nil
-	}
-
-	switch v := payload.(type) {
-	case string:
-		return []byte(v), nil
-
-	case []byte:
-		return v, nil
-	}
-
-	body, err := json.Marshal(payload)
-	return body, err
-}
-
-func signPayload(payload string, secret string) string {
+// SignPayload signs the payload with HMAC-SHA256 and returns it hex-encoded,
+// as MAX expects in X-MAX-SIGNATURE and in the WebSocket auth message.
+func SignPayload(payload string, secret string) string {
 	var sig = hmac.New(sha256.New, []byte(secret))
 	_, err := sig.Write([]byte(payload))
 	if err != nil {

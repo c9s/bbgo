@@ -5,10 +5,9 @@ import (
 	"errors"
 	"time"
 
+	v3 "github.com/c9s/bbgo/pkg/exchange/max/maxapi/v3"
 	"github.com/c9s/requestgen"
 	"github.com/cenkalti/backoff/v4"
-
-	maxapi "github.com/c9s/bbgo/pkg/exchange/max/maxapi"
 )
 
 // isMaxNonceError reports whether err is a MAX nonce-gate rejection:
@@ -33,7 +32,7 @@ func isMaxNonceError(err error) bool {
 		return false
 	}
 
-	var maxErr maxapi.ErrorResponse
+	var maxErr v3.ErrorResponse
 	if decodeErr := responseErr.DecodeJSON(&maxErr); decodeErr != nil {
 		return false
 	}

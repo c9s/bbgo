@@ -1,4 +1,4 @@
-package maxapi
+package v3
 
 import (
 	"fmt"
