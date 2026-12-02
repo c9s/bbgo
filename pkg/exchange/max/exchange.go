@@ -1219,7 +1219,7 @@ func (e *Exchange) QueryRewards(ctx context.Context, startTime time.Time) ([]typ
 // QueryKLines returns the klines from the MAX exchange API.
 // The KLine API of the MAX exchange uses inclusive time range
 //
-// https://max-api.maicoin.com/api/v2/k?market=btctwd&limit=10&period=1&timestamp=1620202440
+// https://max-api.maicoin.com/api/v3/k?market=btctwd&limit=10&period=1&timestamp=1620202440
 // The above query will return a kline that starts with 1620202440 (unix timestamp) without endTime.
 // We need to calculate the endTime by ourself.
 func (e *Exchange) QueryKLines(
