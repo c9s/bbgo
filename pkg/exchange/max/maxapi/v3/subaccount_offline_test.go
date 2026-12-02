@@ -34,7 +34,7 @@ func TestGetSubAccountRequest(t *testing.T) {
 func TestSubAccountTransfer_CreatedAtUnits(t *testing.T) {
 	// The transfer response has sent created_at in seconds, while the other
 	// sub-account responses use milliseconds. Both must decode to the same time.
-	const transfer = `{"sn":"250901123914870616917","currency":"usdt","amount":"10.0","state":"processing","created_at":%s,"from_sub_account":{"sn":"5b05ff"},"to_sub_account":{"sn":"iui1xt"}}`
+	const transfer = `{"sn":"250901123914870616917","currency":"usdt","amount":"10.0","state":"processing","created_at":%s,"from_sub_account":{"sn":"main"},"to_sub_account":{"sn":"iui1xt"}}`
 
 	for unit, createdAt := range map[string]string{
 		"seconds":      "1756730358",
@@ -45,7 +45,7 @@ func TestSubAccountTransfer_CreatedAtUnits(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(fmt.Sprintf(transfer, createdAt)), &tr))
 			assert.Equal(t, time.Unix(1756730358, 0), tr.CreatedAt.Time())
 			assert.Equal(t, fixedpoint.NewFromInt(10), tr.Amount)
-			assert.Equal(t, "5b05ff", tr.FromSubAccount.SN)
+			assert.Equal(t, MainAccountSN, tr.FromSubAccount.SN)
 			assert.Equal(t, "iui1xt", tr.ToSubAccount.SN)
 		})
 	}
@@ -55,7 +55,7 @@ func TestSubmitSubAccountTransferRequest(t *testing.T) {
 	client, transport := newMockedClient(t)
 	var got capturedRequest
 	transport.POST("/api/v3/sub_account/transfer", capture(t, &got,
-		`{"sn":"250901123914870616917","currency":"usdt","amount":"10.0","state":"processing","created_at":1756730358,"from_sub_account":{"sn":"5b05ff"},"to_sub_account":{"sn":"iui1xt"}}`))
+		`{"sn":"250901123914870616917","currency":"usdt","amount":"10.0","state":"processing","created_at":1756730358,"from_sub_account":{"sn":"main"},"to_sub_account":{"sn":"iui1xt"}}`))
 
 	_, err := client.SubAccountService.NewSubmitSubAccountTransferRequest().
 		Currency("usdt").
@@ -68,6 +68,15 @@ func TestSubmitSubAccountTransferRequest(t *testing.T) {
 	assert.Equal(t, "10", got.body["amount"])
 	assert.Equal(t, "iui1xt", got.body["to_sn"])
 	assert.NotContains(t, got.body, "to_main")
+}
+
+func TestSubmitSubAccountTransferRequest_RequiresToSN(t *testing.T) {
+	client, _ := newMockedClient(t)
+	_, err := client.SubAccountService.NewSubmitSubAccountTransferRequest().
+		Currency("usdt").
+		Amount("10").
+		Do(context.Background())
+	assert.ErrorContains(t, err, "to_sn is required")
 }
 
 func TestIsSubAccountNotAllowed(t *testing.T) {
