@@ -122,10 +122,6 @@ type Client struct {
 
 	ApiKeyRotator *apikey.RoundTripBalancer
 
-	apiKeyNonce map[string]int64
-
-	mu sync.Mutex
-
 	MarginService     *MarginService
 	SubAccountService *SubAccountService
 }
@@ -149,8 +145,6 @@ func newClient(baseURL string) *Client {
 			HttpClient: core.HttpClient,
 			BaseURL:    u,
 		},
-
-		apiKeyNonce: make(map[string]int64),
 	}
 	client.MarginService = &MarginService{Client: client}
 	client.SubAccountService = &SubAccountService{Client: client}
@@ -276,24 +270,33 @@ func (c *Client) SelectApiKey() (string, string) {
 	return apiKey, apiSecret
 }
 
+// lastNonces holds the last nonce issued for each API key in this process.
+//
+// It is shared by all clients: MAX accepts each nonce once per API key
+// (error 2006 otherwise), and two clients with the same key, such as a spot
+// and a margin session, would otherwise issue the same nonce within a second.
+var lastNonces = struct {
+	sync.Mutex
+	byKey map[string]int64
+}{byKey: make(map[string]int64)}
+
+// GetNonce returns the next nonce for apiKey: the server time in milliseconds,
+// at one-second resolution, bumped to stay above the last nonce issued for the
+// key by any client in this process.
 func (c *Client) GetNonce(apiKey string) int64 {
 	// nonce 是以正整數表示的時間戳記，代表了從 Unix epoch 到當前時間所經過的毫秒數(ms)。
 	// nonce 與伺服器的時間差不得超過正負30秒，每個 nonce 只能使用一次。
-	c.mu.Lock()
-	now := time.Now()
-	seconds := now.Unix()
 	offset := atomic.LoadInt64(&ServerTimeOffset)
-	next := (seconds + offset) * 1000
-	if last, ok := c.apiKeyNonce[apiKey]; ok {
-		if next <= last {
-			next = last + 1
-		}
+	next := (time.Now().Unix() + offset) * 1000
+
+	lastNonces.Lock()
+	defer lastNonces.Unlock()
+
+	if last, ok := lastNonces.byKey[apiKey]; ok && next <= last {
+		next = last + 1
 	}
 
-	c.apiKeyNonce[apiKey] = next
-	c.mu.Unlock()
-
-	// (seconds+offset)*1000 -> convert seconds to milliseconds
+	lastNonces.byKey[apiKey] = next
 	return next
 }
 
