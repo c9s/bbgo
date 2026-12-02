@@ -12,7 +12,9 @@ import (
 type GetTickersRequest struct {
 	client requestgen.APIClient
 
-	markets []string `param:"markets,query"` // list of markets of tickers
+	// markets is required by the server (error 1001 "markets is missing" when
+	// empty); requestgen does not enforce required on slice fields.
+	markets []string `param:"markets,query"`
 }
 
 func (c *Client) NewGetTickersRequest() *GetTickersRequest {
