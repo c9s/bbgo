@@ -51,7 +51,7 @@ Naming: the directory is `<name>api` with package name `<name>api`
 
 ## 2. What requestgen does
 
-`requestgen` (github.com/c9s/requestgen, pinned at v1.6.0 in `go.mod`) reads a struct whose
+`requestgen` (github.com/c9s/requestgen, pinned at v1.7.0 in `go.mod`) reads a struct whose
 unexported fields carry `param:"..."` tags, and generates a fluent request builder:
 
 You write:
@@ -103,7 +103,7 @@ Run generation from the package directory and **commit the output**:
 go generate ./pkg/exchange/<name>/...
 ```
 
-`requestgen` must be on `PATH`: `go install github.com/c9s/requestgen/cmd/requestgen@v1.6.0`.
+`requestgen` must be on `PATH`: `go install github.com/c9s/requestgen/cmd/requestgen@v1.7.0`.
 
 ---
 
@@ -257,7 +257,7 @@ field <type> `param:"<wireName>[,opt...]" validValues:"a,b,c" default:"x" defaul
 Fields must be **unexported**; the setter is the exported name. The `client` field is special
 and carries no tag.
 
-### `param` options (the complete set in v1.6.0)
+### `param` options (the complete set in v1.7.0)
 
 | Option | Effect |
 |---|---|
@@ -496,7 +496,7 @@ needs many cases.
 
 ## 11. Checklist for a new api package
 
-1. `go install github.com/c9s/requestgen/cmd/requestgen@v1.6.0`.
+1. `go install github.com/c9s/requestgen/cmd/requestgen@v1.7.0`.
 2. `client.go`: base URL const(s), `RestClient` embedding `requestgen.BaseAPIClient`,
    `NewClient()`, `Auth()`, `NewAuthenticatedRequest()`, signing helper, response wrapper with
    `Validate()`.

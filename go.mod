@@ -2,19 +2,19 @@
 
 module github.com/c9s/bbgo
 
-go 1.27.3
+go 1.27.4
 
 require (
 	github.com/DATA-DOG/go-sqlmock v1.5.2
 	github.com/Masterminds/squirrel v1.5.4
 	github.com/adshao/go-binance/v2 v2.8.12
 	github.com/c-bata/goptuna v0.9.0
-	github.com/c9s/requestgen v1.6.0
+	github.com/c9s/requestgen v1.7.0
 	github.com/c9s/rockhopper/v2 v2.5.2
-	github.com/ethereum/go-ethereum v1.17.10
 	github.com/cenkalti/backoff/v4 v4.3.0
 	github.com/cheggaaa/pb/v3 v3.2.1
 	github.com/codingconcepts/env v0.0.0-20240618133406-5b0845441187
+	github.com/ethereum/go-ethereum v1.17.10
 	github.com/evanphx/json-patch/v5 v5.9.11
 	github.com/fatih/camelcase v1.0.0
 	github.com/fatih/color v1.19.0
