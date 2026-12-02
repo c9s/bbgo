@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
+	"github.com/slack-go/slack"
 
 	"github.com/c9s/bbgo/pkg/bbgo"
 	"github.com/c9s/bbgo/pkg/exchange/binance"
@@ -101,6 +102,9 @@ type Strategy struct {
 	marginAssetInfo   marginAssetInfoCache
 	logger            logrus.FieldLogger
 
+	// activity holds today's activity note of each asset
+	activity assetActivity
+
 	// postLiveNote posts the activity notes, bbgo.PostLiveNote when nil
 	postLiveNote func(obj livenote.Object, opts ...livenote.Option)
 }
@@ -189,21 +193,19 @@ func (s *Strategy) tryToRepayAnyDebt(ctx context.Context) {
 			continue
 		}
 
+		s.commentAssetActivity(b.Currency, &MarginAction{
+			Exchange:       s.ExchangeSession.ExchangeName,
+			Action:         "Repay",
+			Asset:          b.Currency,
+			Amount:         toRepay,
+			MarginLevel:    curMarginLevel,
+			MinMarginLevel: minMarginLevel,
+		}, nil)
+
 		log.Infof("repaying %f %s", toRepay.Float64(), b.Currency)
-		repayErr := s.marginBorrowRepay.RepayMarginAsset(context.Background(), b.Currency, toRepay)
-		if repayErr != nil {
-			log.WithError(repayErr).Errorf("margin repay error")
+		if err := s.marginBorrowRepay.RepayMarginAsset(context.Background(), b.Currency, toRepay); err != nil {
+			log.WithError(err).Errorf("margin repay error")
 		}
-
-		// the note shows the balance after the repay
-		if accountUpdate, err := s.ExchangeSession.UpdateAccount(ctx); err != nil {
-			log.WithError(err).Errorf("unable to update account")
-		} else {
-			account = accountUpdate
-		}
-
-		s.postAssetActivity(account, b.Currency,
-			marginActionComment("Repay", toRepay, b.Currency, "margin level below the minimum", curMarginLevel, minMarginLevel, repayErr))
 
 		if s.MarginRepayAlert != nil {
 			bbgo.Notify(&RepaidAlert{
@@ -301,10 +303,17 @@ func (s *Strategy) reBalanceDebt(ctx context.Context) {
 
 		log.Infof("%s repay %f", marginAsset.Asset, toRepay.Float64())
 
-		marginLevel := account.MarginLevel
-		repayErr := s.marginBorrowRepay.RepayMarginAsset(context.Background(), b.Currency, toRepay)
-		if repayErr != nil {
-			log.WithError(repayErr).Errorf("margin repay error")
+		s.commentAssetActivity(b.Currency, &MarginAction{
+			Exchange:       s.ExchangeSession.ExchangeName,
+			Action:         fmt.Sprintf("Repay for Debt Ratio %f < Minimal Debt Ratio %f", debtRatio.Float64(), marginAsset.DebtRatio.Float64()),
+			Asset:          b.Currency,
+			Amount:         toRepay,
+			MarginLevel:    account.MarginLevel,
+			MinMarginLevel: minMarginLevel,
+		}, nil)
+
+		if err := s.marginBorrowRepay.RepayMarginAsset(context.Background(), b.Currency, toRepay); err != nil {
+			log.WithError(err).Errorf("margin repay error")
 		}
 
 		if s.MarginRepayAlert != nil {
@@ -321,10 +330,6 @@ func (s *Strategy) reBalanceDebt(ctx context.Context) {
 		} else {
 			account = accountUpdate
 		}
-
-		reason := fmt.Sprintf("debt ratio %f < minimal debt ratio %f", debtRatio.Float64(), marginAsset.DebtRatio.Float64())
-		s.postAssetActivity(account, b.Currency,
-			marginActionComment("Repay", toRepay, b.Currency, reason, marginLevel, minMarginLevel, repayErr))
 	}
 }
 
@@ -333,6 +338,10 @@ func (s *Strategy) reBalanceDebt(ctx context.Context) {
 var repayRetryDelay = 5 * time.Second
 
 func (s *Strategy) checkAndBorrow(ctx context.Context) {
+	// the notes show the balance after all the repays and borrows of the run,
+	// from the account the run queried last
+	defer s.refreshAssetActivity()
+
 	s.reBalanceDebt(ctx)
 
 	if s.MinMarginLevel.IsZero() {
@@ -447,15 +456,12 @@ func (s *Strategy) checkAndBorrow(ctx context.Context) {
 			continue
 		}
 
-		// the borrow is commented with the amount it wanted, when the exchange allowed less
-		reason := ""
 		if toBorrow.Compare(maxBorrowable) > 0 {
-			reason = fmt.Sprintf("wanted %s, more than the max borrowable", toBorrow.String())
-			log.Infof("trying to borrow %f %s, which is greater than the max borrowable amount %f, will adjust borrow amount to %f",
+			s.commentAssetActivity(marginAsset.Asset, fmt.Sprintf("Trying to borrow %f %s, which is greater than the max borrowable amount %f, will adjust borrow amount to %f",
 				toBorrow.Float64(),
 				marginAsset.Asset,
 				maxBorrowable.Float64(),
-				maxBorrowable.Float64())
+				maxBorrowable.Float64()), nil)
 
 			toBorrow = fixedpoint.Min(maxBorrowable, toBorrow)
 		}
@@ -487,12 +493,17 @@ func (s *Strategy) checkAndBorrow(ctx context.Context) {
 			continue
 		}
 
-		marginLevel := account.MarginLevel
+		s.commentAssetActivity(marginAsset.Asset, &MarginAction{
+			Exchange:       s.ExchangeSession.ExchangeName,
+			Action:         "Borrow",
+			Asset:          marginAsset.Asset,
+			Amount:         toBorrow,
+			MarginLevel:    account.MarginLevel,
+			MinMarginLevel: minMarginLevel,
+		}, nil)
 		log.Infof("sending borrow request %f %s", toBorrow.Float64(), marginAsset.Asset)
 		if err := s.marginBorrowRepay.BorrowMarginAsset(ctx, marginAsset.Asset, toBorrow); err != nil {
 			log.WithError(err).Errorf("borrow error")
-			s.postAssetActivity(account, marginAsset.Asset,
-				marginActionComment("Borrow", toBorrow, marginAsset.Asset, reason, marginLevel, minMarginLevel, err))
 			continue
 		}
 
@@ -507,9 +518,6 @@ func (s *Strategy) checkAndBorrow(ctx context.Context) {
 			log.WithError(err).Errorf("can not update account")
 			return
 		}
-
-		s.postAssetActivity(account, marginAsset.Asset,
-			marginActionComment("Borrow", toBorrow, marginAsset.Asset, reason, marginLevel, minMarginLevel, nil))
 	}
 }
 
@@ -598,7 +606,7 @@ func (s *Strategy) handleBalanceUpdate(balances types.BalanceMap) {
 func (s *Strategy) handleBinanceBalanceUpdateEvent(event *binance.BalanceUpdateEvent) {
 	account := s.ExchangeSession.GetAccount()
 
-	s.postAssetActivity(account, event.Asset, balanceDeltaComment(event.Asset, event.Delta, event.ClearTime.Time()))
+	s.commentAssetActivity(event.Asset, event, account)
 
 	delta := event.Delta
 
@@ -630,14 +638,66 @@ func (s *Strategy) handleBinanceBalanceUpdateEvent(event *binance.BalanceUpdateE
 			return
 		}
 
-		repayErr := s.marginBorrowRepay.RepayMarginAsset(context.Background(), event.Asset, toRepay)
-		if repayErr != nil {
-			log.WithError(repayErr).Errorf("margin repay error")
-		}
+		s.commentAssetActivity(b.Currency, &MarginAction{
+			Exchange:       s.ExchangeSession.ExchangeName,
+			Action:         "Repay",
+			Asset:          b.Currency,
+			Amount:         toRepay,
+			MarginLevel:    curMarginLevel,
+			MinMarginLevel: minMarginLevel,
+		}, account)
 
-		// the account is not queried again here: the next update of the note shows the balance after the repay
-		s.postAssetActivity(account, b.Currency,
-			marginActionComment("Repay", toRepay, b.Currency, "deposit while the margin level is below the minimum", curMarginLevel, minMarginLevel, repayErr))
+		if err := s.marginBorrowRepay.RepayMarginAsset(context.Background(), event.Asset, toRepay); err != nil {
+			log.WithError(err).Errorf("margin repay error")
+		}
+	}
+}
+
+type MarginAction struct {
+	Exchange       types.ExchangeName `json:"exchange"`
+	Action         string             `json:"action"`
+	Asset          string             `json:"asset"`
+	Amount         fixedpoint.Value   `json:"amount"`
+	MarginLevel    fixedpoint.Value   `json:"marginLevel"`
+	MinMarginLevel fixedpoint.Value   `json:"minMarginLevel"`
+}
+
+func (a *MarginAction) SlackAttachment() slack.Attachment {
+	return slack.Attachment{
+		Title: fmt.Sprintf("%s %s %s", a.Action, a.Amount, a.Asset),
+		Color: "warning",
+		Fields: []slack.AttachmentField{
+			{
+				Title: "Exchange",
+				Value: a.Exchange.String(),
+				Short: true,
+			},
+			{
+				Title: "Action",
+				Value: a.Action,
+				Short: true,
+			},
+			{
+				Title: "Asset",
+				Value: a.Asset,
+				Short: true,
+			},
+			{
+				Title: "Amount",
+				Value: a.Amount.String(),
+				Short: true,
+			},
+			{
+				Title: "Current Margin Level",
+				Value: a.MarginLevel.String(),
+				Short: true,
+			},
+			{
+				Title: "Min Margin Level",
+				Value: a.MinMarginLevel.String(),
+				Short: true,
+			},
+		},
 	}
 }
 

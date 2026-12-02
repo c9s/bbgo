@@ -59,3 +59,13 @@ func Pin(value bool) *OptionPin {
 		Value: value,
 	}
 }
+
+// OptionCommentObject posts an object in the thread of the note, rendered
+// the way a notification of the object is rendered
+type OptionCommentObject struct {
+	Object any
+}
+
+func CommentObject(obj any) *OptionCommentObject {
+	return &OptionCommentObject{Object: obj}
+}

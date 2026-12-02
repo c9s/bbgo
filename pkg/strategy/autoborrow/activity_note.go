@@ -2,6 +2,8 @@ package autoborrow
 
 import (
 	"fmt"
+	"sort"
+	"sync"
 	"time"
 
 	"github.com/slack-go/slack"
@@ -16,10 +18,9 @@ import (
 const activityNoteTimeLayout = "2006-01-02 15:04:05 UTC"
 
 // AssetActivityNote is the live note of the margin activity of one asset of a
-// session on one UTC day. It is posted on the first borrow, repay or balance
-// delta of the asset that day, and edited in place on each one after: it
-// shows the balance of the asset as of its last update. Each borrow, repay
-// and balance delta is a comment in its thread.
+// session on one UTC day. The borrows, repays and balance deltas of the asset
+// that day are posted in its thread, and the note shows the balance of the
+// asset as of its last update.
 type AssetActivityNote struct {
 	AccountLabel string
 	SessionName  string
@@ -29,7 +30,7 @@ type AssetActivityNote struct {
 	// Date is the start of the UTC day the note covers
 	Date time.Time
 
-	// Balance is the balance of the asset the strategy knew at UpdatedAt
+	// Balance is the balance of the asset in the account the session held at UpdatedAt
 	Balance     types.Balance
 	MarginLevel fixedpoint.Value
 	UpdatedAt   time.Time
@@ -37,6 +38,12 @@ type AssetActivityNote struct {
 
 func (n *AssetActivityNote) ObjectID() string {
 	return fmt.Sprintf("autoborrow-activity-%s-%s-%s", n.SessionName, n.Asset, n.Date.Format(time.DateOnly))
+}
+
+func (n *AssetActivityNote) update(account *types.Account, now time.Time) {
+	n.Balance, _ = account.Balance(n.Asset)
+	n.MarginLevel = account.MarginLevel
+	n.UpdatedAt = now
 }
 
 func (n *AssetActivityNote) SlackAttachment() slack.Attachment {
@@ -65,52 +72,102 @@ func (n *AssetActivityNote) SlackAttachment() slack.Attachment {
 	}
 }
 
-// postAssetActivity updates today's activity note of asset with its balance
-// in account, and adds comment to the thread of the note
-func (s *Strategy) postAssetActivity(account *types.Account, asset, comment string) {
-	now := time.Now().UTC()
-	balance, _ := account.Balance(asset)
+// assetActivity holds today's activity note of each asset. The borrow loop and
+// the user data stream both post to it.
+type assetActivity struct {
+	mu    sync.Mutex
+	notes map[string]*AssetActivityNote
+
+	// stale holds the assets whose note was commented on without a balance update
+	stale map[string]struct{}
+}
+
+func utcDay(t time.Time) time.Time {
+	t = t.UTC()
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// activityNoteLocked returns today's note of asset, a new one on the first activity of the day.
+// The caller holds s.activity.mu.
+func (s *Strategy) activityNoteLocked(asset string, now time.Time) *AssetActivityNote {
+	if s.activity.notes == nil {
+		s.activity.notes = make(map[string]*AssetActivityNote)
+		s.activity.stale = make(map[string]struct{})
+	}
+
+	date := utcDay(now)
+	if note, ok := s.activity.notes[asset]; ok && note.Date.Equal(date) {
+		return note
+	}
 
 	note := &AssetActivityNote{
 		AccountLabel: s.ExchangeSession.GetAccountLabel(),
 		SessionName:  s.ExchangeSession.Name,
 		Exchange:     s.ExchangeSession.ExchangeName,
 		Asset:        asset,
-		Date:         time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC),
-		Balance:      balance,
-		MarginLevel:  account.MarginLevel,
-		UpdatedAt:    now,
+		Date:         date,
 	}
+	note.update(s.ExchangeSession.GetAccount(), now)
+	s.activity.notes[asset] = note
+	return note
+}
 
+func (s *Strategy) postActivityNote(note *AssetActivityNote, opts ...livenote.Option) {
 	post := s.postLiveNote
 	if post == nil {
 		post = bbgo.PostLiveNote
 	}
-
-	post(note, livenote.Comment(comment))
+	post(note, opts...)
 }
 
-// marginActionComment describes a borrow or a repay for the thread of the activity note.
-// reason is optional and says why the action was taken.
-func marginActionComment(action string, amount fixedpoint.Value, asset, reason string, marginLevel, minMarginLevel fixedpoint.Value, err error) string {
-	details := fmt.Sprintf("margin level %s (min %s)", marginLevel.String(), minMarginLevel.String())
-	if reason != "" {
-		details = reason + ", " + details
+// commentAssetActivity posts obj in the thread of today's note of asset. With
+// an account the note shows the balance in it; without one the note keeps the
+// balance it shows until refreshAssetActivity.
+func (s *Strategy) commentAssetActivity(asset string, obj any, account *types.Account) {
+	s.activity.mu.Lock()
+	defer s.activity.mu.Unlock()
+
+	now := time.Now()
+	note := s.activityNoteLocked(asset, now)
+	if account != nil {
+		note.update(account, now)
+		delete(s.activity.stale, asset)
+	} else {
+		s.activity.stale[asset] = struct{}{}
 	}
 
-	if err != nil {
-		return fmt.Sprintf("❌ %s %s %s failed: %v. %s", action, amount.String(), asset, err, details)
-	}
-
-	return fmt.Sprintf("✅ %s %s %s. %s", action, amount.String(), asset, details)
+	s.postActivityNote(note, livenote.CommentObject(obj))
 }
 
-// balanceDeltaComment describes a balance delta for the thread of the activity note
-func balanceDeltaComment(asset string, delta fixedpoint.Value, clearTime time.Time) string {
-	sign := ""
-	if delta.Sign() > 0 {
-		sign = "+"
+// refreshAssetActivity updates the balance of every note commented on without
+// one, from the account the session holds: it queries nothing. The borrow loop
+// calls it once at its end, after its repays and borrows.
+func (s *Strategy) refreshAssetActivity() {
+	s.activity.mu.Lock()
+	defer s.activity.mu.Unlock()
+
+	if len(s.activity.stale) == 0 {
+		return
 	}
 
-	return fmt.Sprintf("Balance delta %s%s %s, cleared at %s", sign, delta.String(), asset, clearTime.UTC().Format(activityNoteTimeLayout))
+	assets := make([]string, 0, len(s.activity.stale))
+	for asset := range s.activity.stale {
+		assets = append(assets, asset)
+	}
+	sort.Strings(assets)
+
+	now := time.Now()
+	account := s.ExchangeSession.GetAccount()
+	for _, asset := range assets {
+		delete(s.activity.stale, asset)
+
+		// a note of a past day keeps its last state
+		note := s.activity.notes[asset]
+		if !note.Date.Equal(utcDay(now)) {
+			continue
+		}
+
+		note.update(account, now)
+		s.postActivityNote(note)
+	}
 }

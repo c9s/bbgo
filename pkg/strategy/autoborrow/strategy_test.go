@@ -27,7 +27,6 @@ type fakeMarginBorrowRepayService struct {
 	assetInfo     map[string]types.MarginAssetInfo
 	assetInfoErr  error
 	bulkInfoErr   error
-	borrowErr     error
 
 	singleInfoCalls int
 	bulkInfoCalls   int
@@ -75,9 +74,6 @@ func (f *fakeMarginBorrowRepayService) RepayMarginAsset(_ context.Context, asset
 }
 
 func (f *fakeMarginBorrowRepayService) BorrowMarginAsset(_ context.Context, asset string, amount fixedpoint.Value) error {
-	if f.borrowErr != nil {
-		return f.borrowErr
-	}
 	f.borrowed[asset] = amount
 	return nil
 }

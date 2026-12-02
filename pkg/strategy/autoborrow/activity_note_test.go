@@ -2,7 +2,6 @@ package autoborrow
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -17,8 +16,9 @@ import (
 )
 
 type postedNote struct {
-	note     *AssetActivityNote
-	comments []string
+	id       string
+	balance  fixedpoint.Value
+	comments []any
 }
 
 // recordActivityNotes makes s record the activity notes it posts instead of posting them
@@ -28,10 +28,10 @@ func recordActivityNotes(t *testing.T, s *Strategy) *[]postedNote {
 		note, ok := obj.(*AssetActivityNote)
 		require.True(t, ok, "unexpected live note %T", obj)
 
-		p := postedNote{note: note}
+		p := postedNote{id: note.ObjectID(), balance: note.Balance.Available}
 		for _, opt := range opts {
-			if c, ok := opt.(*livenote.OptionComment); ok {
-				p.comments = append(p.comments, c.Text)
+			if c, ok := opt.(*livenote.OptionCommentObject); ok {
+				p.comments = append(p.comments, c.Object)
 			}
 		}
 		posted = append(posted, p)
@@ -39,9 +39,9 @@ func recordActivityNotes(t *testing.T, s *Strategy) *[]postedNote {
 	return &posted
 }
 
-func TestActivityNote_BorrowAndDeltaShareTheThreadOfTheAssetAndDay(t *testing.T) {
+func TestActivityNote_ThreadPerAssetAndDay(t *testing.T) {
 	service := newFakeMarginBorrowRepayService(map[string]fixedpoint.Value{"XYZ": Number(10000), "ABC": Number(10000)})
-	account := newTestAccount(Number(10), Balance("USDT", Number(100)), debtBalance("XYZ", Number(20), Number(5)))
+	account := newTestAccount(Number(10), Balance("USDT", Number(100)), Balance("XYZ", Number(20)))
 	s := newTestStrategy(t, account, service,
 		MarginAssetConfig{Asset: "XYZ", Low: Number(100)},
 		MarginAssetConfig{Asset: "ABC", Low: Number(50)})
@@ -49,35 +49,34 @@ func TestActivityNote_BorrowAndDeltaShareTheThreadOfTheAssetAndDay(t *testing.T)
 	posted := recordActivityNotes(t, s)
 
 	s.checkAndBorrow(context.Background())
-	s.handleBinanceBalanceUpdateEvent(&binance.BalanceUpdateEvent{
-		Asset: "XYZ", Delta: Number(80), ClearTime: types.MillisecondTimestamp(time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)),
-	})
-
-	require.Len(t, *posted, 3)
-	first, second, delta := (*posted)[0], (*posted)[1], (*posted)[2]
 
 	today := time.Now().UTC().Format(time.DateOnly)
-	assert.Equal(t, "autoborrow-activity-binance-XYZ-"+today, first.note.ObjectID())
-	assert.Equal(t, first.note.ObjectID(), delta.note.ObjectID(), "the delta goes to the thread of the borrow")
-	assert.NotEqual(t, first.note.ObjectID(), second.note.ObjectID(), "each asset has its own note")
+	xyz, abc := "autoborrow-activity-binance-XYZ-"+today, "autoborrow-activity-binance-ABC-"+today
 
-	assert.Equal(t, Number(20), first.note.Balance.Available)
-	assert.Equal(t, Number(5), first.note.Balance.Borrowed)
-	assert.Equal(t, []string{"✅ Borrow 80 XYZ. margin level 10 (min 1.5)"}, first.comments)
-	assert.Equal(t, []string{"Balance delta +80 XYZ, cleared at 2024-01-02 03:04:05 UTC"}, delta.comments)
-}
+	require.Len(t, *posted, 4)
+	borrowXYZ, borrowABC := (*posted)[0], (*posted)[1]
+	assert.Equal(t, xyz, borrowXYZ.id)
+	assert.Equal(t, abc, borrowABC.id)
 
-func TestActivityNote_FailedBorrow(t *testing.T) {
-	service := newFakeMarginBorrowRepayService(map[string]fixedpoint.Value{"XYZ": Number(30)})
-	service.borrowErr = errors.New("insufficient collateral")
-	account := newTestAccount(Number(10), Balance("USDT", Number(100)))
-	s := newTestStrategy(t, account, service, MarginAssetConfig{Asset: "XYZ", Low: Number(100)})
-	posted := recordActivityNotes(t, s)
+	// the borrows keep their notification, in the thread of the asset
+	require.Len(t, borrowXYZ.comments, 1)
+	action, ok := borrowXYZ.comments[0].(*MarginAction)
+	require.True(t, ok)
+	assert.Equal(t, "Borrow", action.Action)
+	assert.Equal(t, Number(80), action.Amount)
 
-	s.checkAndBorrow(context.Background())
+	// then each note is updated once, when the run is done
+	assert.Equal(t, []string{abc, xyz}, []string{(*posted)[2].id, (*posted)[3].id})
+	assert.Empty(t, (*posted)[2].comments)
+	assert.Empty(t, (*posted)[3].comments)
 
-	require.Len(t, *posted, 1)
-	assert.Equal(t,
-		[]string{"❌ Borrow 30 XYZ failed: insufficient collateral. wanted 100, more than the max borrowable, margin level 10 (min 1.5)"},
-		(*posted)[0].comments)
+	// a balance delta of the stream goes to the same thread, with the balance the session holds
+	account.UpdateBalances(map[string]types.Balance{"XYZ": Balance("XYZ", Number(100))})
+	event := &binance.BalanceUpdateEvent{Asset: "XYZ", Delta: Number(80)}
+	s.handleBinanceBalanceUpdateEvent(event)
+
+	delta := (*posted)[len(*posted)-1]
+	assert.Equal(t, xyz, delta.id)
+	assert.Equal(t, []any{event}, delta.comments)
+	assert.Equal(t, Number(100), delta.balance)
 }
