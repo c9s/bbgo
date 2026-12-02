@@ -592,3 +592,75 @@ func TestSimplePriceMatching_LimitTakerOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestSimplePriceMatching_expireOrdersOnGap(t *testing.T) {
+	market := getTestMarket()
+	t1 := time.Date(2021, 7, 1, 13, 44, 0, 0, time.UTC)
+
+	newKLine := func(start time.Time, price float64) types.KLine {
+		p := fixedpoint.NewFromFloat(price)
+		return types.KLine{
+			Symbol:    market.Symbol,
+			Interval:  types.Interval1m,
+			StartTime: types.Time(start),
+			EndTime:   types.Time(start.Add(time.Minute - time.Millisecond)),
+			Open:      p, High: p, Low: p, Close: p,
+		}
+	}
+
+	run := func(expireOrdersOnGap time.Duration, nextStart time.Time) (*SimplePriceMatching, []types.Order) {
+		engine := &SimplePriceMatching{
+			account:           getTestAccount(),
+			Market:            market,
+			currentTime:       t1,
+			closedOrders:      make(map[uint64]types.Order),
+			lastPrice:         fixedpoint.NewFromFloat(30000.0),
+			expireOrdersOnGap: expireOrdersOnGap,
+		}
+
+		var canceled []types.Order
+		engine.OnOrderUpdate(func(order types.Order) {
+			if order.Status == types.OrderStatusCanceled {
+				canceled = append(canceled, order)
+			}
+		})
+
+		engine.processKLine(newKLine(t1, 30000.0))
+
+		_, _, err := engine.PlaceOrder(newLimitOrder(market.Symbol, types.SideTypeBuy, 29000.0, 1.0))
+		assert.NoError(t, err)
+		_, _, err = engine.PlaceOrder(newLimitOrder(market.Symbol, types.SideTypeSell, 31000.0, 1.0))
+		assert.NoError(t, err)
+
+		// the next kline opens through both limit prices
+		engine.processKLine(newKLine(nextStart, 28000.0))
+		return engine, canceled
+	}
+
+	t.Run("disabled by default, resting orders are matched across the gap", func(t *testing.T) {
+		engine, canceled := run(0, t1.Add(76*time.Minute))
+		assert.Empty(t, canceled)
+		assert.Empty(t, engine.bidOrders, "the buy order should be filled by the gap down")
+		assert.Len(t, engine.askOrders, 1)
+	})
+
+	t.Run("orders are canceled and balances unlocked when the gap exceeds the duration", func(t *testing.T) {
+		engine, canceled := run(15*time.Minute, t1.Add(76*time.Minute))
+		assert.Len(t, canceled, 2)
+		assert.Empty(t, engine.bidOrders)
+		assert.Empty(t, engine.askOrders)
+
+		balances := engine.account.Balances()
+		assert.Equal(t, "1000000", balances["USDT"].Available.String())
+		assert.Equal(t, "0", balances["USDT"].Locked.String())
+		assert.Equal(t, "100", balances["BTC"].Available.String())
+		assert.Equal(t, "0", balances["BTC"].Locked.String())
+	})
+
+	t.Run("consecutive klines do not expire orders", func(t *testing.T) {
+		engine, canceled := run(15*time.Minute, t1.Add(time.Minute))
+		assert.Empty(t, canceled)
+		assert.Empty(t, engine.bidOrders, "the buy order should be filled")
+		assert.Len(t, engine.askOrders, 1)
+	})
+}

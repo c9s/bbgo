@@ -70,6 +70,10 @@ type SimplePriceMatching struct {
 
 	pessimisticMakerFill bool
 
+	// expireOrdersOnGap cancels the resting orders when the gap between two klines exceeds it,
+	// zero means disabled
+	expireOrdersOnGap time.Duration
+
 	account *types.Account
 
 	tradeUpdateCallbacks   []func(trade types.Trade)
@@ -660,7 +664,34 @@ func (m *SimplePriceMatching) getOrder(orderID uint64) (types.Order, bool) {
 	return types.Order{}, false
 }
 
+// expireOrdersOnKLineGap cancels all resting orders if the given kline starts more than
+// expireOrdersOnGap after the previous kline ended, i.e. the market was closed in between.
+func (m *SimplePriceMatching) expireOrdersOnKLineGap(kline types.KLine) {
+	if m.expireOrdersOnGap <= 0 || m.lastKLine.EndTime.Time().IsZero() {
+		return
+	}
+
+	if kline.StartTime.Time().Sub(m.lastKLine.EndTime.Time()) <= m.expireOrdersOnGap {
+		return
+	}
+
+	m.mu.Lock()
+	orders := make([]types.Order, 0, len(m.bidOrders)+len(m.askOrders))
+	orders = append(orders, m.bidOrders...)
+	orders = append(orders, m.askOrders...)
+	m.mu.Unlock()
+
+	for _, o := range orders {
+		if _, err := m.CancelOrder(o); err != nil {
+			klineMatchingLogger.WithError(err).Errorf("unable to expire order %d on kline gap", o.OrderID)
+		}
+	}
+}
+
 func (m *SimplePriceMatching) processKLine(kline types.KLine) {
+	// the orders expire at the previous session close, so they are canceled before the clock moves
+	m.expireOrdersOnKLineGap(kline)
+
 	m.currentTime = kline.EndTime.Time()
 
 	if m.lastPrice.IsZero() {
