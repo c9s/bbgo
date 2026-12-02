@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
 )
 
@@ -90,6 +91,62 @@ func Test_GHFilterEstimationAccurate(t *testing.T) {
 		assert.LessOrEqual(t, math.Sqrt(filterDiff2Sum/(numEstimations*4)), math.Sqrt(ewmaDiff2Sum/(numEstimations*4)), "window %d", window)
 		assert.LessOrEqual(t, math.Sqrt(filterCloseDiff2Sum/numEstimations), math.Sqrt(ewmaCloseDiff2Sum/numEstimations), "window %d", window)
 	}
+}
+
+// Test_GHFilterFlatMarketKeepsFinite verifies that candles with zero range
+// (high == low) do not poison the filter with NaN during zero-volatility
+// periods, and that the filter recovers once the market moves again.
+func Test_GHFilterFlatMarketKeepsFinite(t *testing.T) {
+	stream := &types.StandardStream{}
+	kLines := KLines(stream, "", "")
+	filter := GHFilter(kLines, 5)
+
+	flat := fixedpoint.NewFromFloat(100)
+	for i := 0; i < 20; i++ {
+		stream.EmitKLineClosed(types.KLine{High: flat, Low: flat, Close: flat})
+	}
+
+	assert.False(t, math.IsNaN(filter.Last(0)), "G-H filter must stay finite on flat candles")
+	assert.False(t, math.IsInf(filter.Last(0), 0), "G-H filter must stay finite on flat candles")
+	assert.Equal(t, 100.0, filter.Last(0))
+
+	for i := 1; i <= 40; i++ {
+		c := float64(100 + i)
+		stream.EmitKLineClosed(types.KLine{
+			High:  fixedpoint.NewFromFloat(c + 1),
+			Low:   fixedpoint.NewFromFloat(c - 1),
+			Close: fixedpoint.NewFromFloat(c),
+		})
+	}
+
+	val := filter.Last(0)
+	assert.False(t, math.IsNaN(val), "G-H filter must recover after flat candles")
+	assert.False(t, math.IsInf(val, 0), "G-H filter must recover after flat candles")
+	assert.Greater(t, val, 100.0)
+}
+
+// Test_GHFilterFromPricesFlatMarketKeepsFinite verifies the same zero-volatility
+// guard on the float64 price source variant, where the uncertainty input is the
+// absolute change between measurements.
+func Test_GHFilterFromPricesFlatMarketKeepsFinite(t *testing.T) {
+	source := types.NewFloat64Series()
+	filter := GHFilterFromPrices(source, 5)
+
+	for i := 0; i < 20; i++ {
+		source.PushAndEmit(100)
+	}
+
+	assert.False(t, math.IsNaN(filter.Last(0)), "G-H filter must stay finite on flat prices")
+	assert.Equal(t, 100.0, filter.Last(0))
+
+	for i := 1; i <= 40; i++ {
+		source.PushAndEmit(float64(100 + i))
+	}
+
+	val := filter.Last(0)
+	assert.False(t, math.IsNaN(val), "G-H filter must recover after flat prices")
+	assert.False(t, math.IsInf(val, 0), "G-H filter must recover after flat prices")
+	assert.Greater(t, val, 100.0)
 }
 
 func Test_GHFilterFromPrices(t *testing.T) {
