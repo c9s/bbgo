@@ -26,3 +26,14 @@ type Deposit struct {
 	State           DepositState               `json:"state"`
 	StateReason     string                     `json:"state_reason"`
 }
+
+// DepositAddress is the deposit address of a currency version.
+type DepositAddress struct {
+	Currency        string `json:"currency"`
+	NetworkProtocol string `json:"network_protocol"`
+	CurrencyVersion string `json:"currency_version"`
+
+	// Address is empty while it is being generated or when deposits are
+	// suspended; request it again later.
+	Address *string `json:"address"`
+}
