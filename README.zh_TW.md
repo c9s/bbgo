@@ -540,8 +540,11 @@ type Strategy struct {
 key := os.Getenv("MAX_API_KEY")
 secret := os.Getenv("MAX_API_SECRET")
 
-maxRest := maxapi.NewRestClient(maxapi.ProductionAPIURL)
+// import v3 "github.com/c9s/bbgo/pkg/exchange/max/maxapi/v3"
+maxRest := v3.NewClient()
 maxRest.Auth(key, secret)
+
+accounts, err := maxRest.NewGetWalletAccountsRequest(v3.WalletTypeSpot).Do(ctx)
 ```
 
 創建用戶資料流以獲取訂單簿（深度）
