@@ -36,7 +36,7 @@ var log = logrus.WithFields(logrus.Fields{
 })
 
 const (
-	// ProductionAPIURL is the official MAX API v2 Endpoint
+	// ProductionAPIURL is the official MAX API v3 endpoint
 	ProductionAPIURL = "https://max-api.maicoin.com/api/v3"
 
 	UserAgent = "bbgo/" + version.Version

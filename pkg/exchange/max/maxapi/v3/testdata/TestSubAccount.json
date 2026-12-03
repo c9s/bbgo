@@ -10,7 +10,7 @@
         ]
       },
       "method": "GET",
-      "url": "https://test-api.com/api/v3/sub_accounts?nonce=1796228782000"
+      "url": "https://test-api.com/api/v3/sub_accounts?nonce=1796314392000"
     },
     "response": {
       "body": "[{\"created_at\":1756730007991,\"name\":\"40722169-1903-4d14-8479-f852998746b5\",\"sn\":\"s19-6dikjo\"}]",
@@ -25,7 +25,7 @@
           "application/json"
         ],
         "Date": [
-          "Wed, 02 Dec 2026 16:26:23 GMT"
+          "Thu, 03 Dec 2026 16:13:12 GMT"
         ],
         "Etag": [
           "W/\"0c8bc5e380ea168b00cb65a6f09798d8\""
@@ -43,16 +43,16 @@
           "Origin"
         ],
         "X-Request-Id": [
-          "1-6b1046af-7e20815b5abff1e3379e5e5e"
+          "1-6b119518-685fe0c96a2406155edc0601"
         ],
         "X-Runtime": [
-          "0.062088"
+          "0.047455"
         ]
       },
       "status": "200 OK",
       "status_code": 200
     },
-    "timestamp": "2026-12-03T00:26:23.169909+08:00"
+    "timestamp": "2026-12-04T00:13:12.596632+08:00"
   },
   {
     "request": {
@@ -65,10 +65,10 @@
         ]
       },
       "method": "POST",
-      "url": "https://test-api.com/api/v3/sub_accounts?nonce=1796228783000"
+      "url": "https://test-api.com/api/v3/sub_accounts?nonce=1796314392001"
     },
     "response": {
-      "body": "{\"created_at\":1796228783377,\"name\":\"bbgo-test-1f2874c1-5833-4212-9245-fa9590481d73\",\"sn\":\"s24-jz86lt\"}",
+      "body": "{\"created_at\":1796314392791,\"name\":\"bbgo-test-ba109a0c-d506-4569-8eee-fa4b1c418766\",\"sn\":\"s25-asuyr7\"}",
       "header": {
         "Cache-Control": [
           "max-age=0, private, must-revalidate"
@@ -80,10 +80,10 @@
           "application/json"
         ],
         "Date": [
-          "Wed, 02 Dec 2026 16:26:23 GMT"
+          "Thu, 03 Dec 2026 16:13:12 GMT"
         ],
         "Etag": [
-          "W/\"bf75799eeb33a599dda11659f0b5492c\""
+          "W/\"10f160c686bd27e2be33cc2e78044869\""
         ],
         "Referrer-Policy": [
           "strict-origin-when-cross-origin"
@@ -98,16 +98,16 @@
           "Origin"
         ],
         "X-Request-Id": [
-          "1-6b1046af-0d01eeb81ec2a6d96c356cb2"
+          "1-6b119518-48e1da052d0d173a271df853"
         ],
         "X-Runtime": [
-          "0.111527"
+          "0.158569"
         ]
       },
       "status": "201 Created",
       "status_code": 201
     },
-    "timestamp": "2026-12-03T00:26:23.34224+08:00"
+    "timestamp": "2026-12-04T00:13:12.810621+08:00"
   },
   {
     "request": {
@@ -120,10 +120,10 @@
         ]
       },
       "method": "GET",
-      "url": "https://test-api.com/api/v3/sub_account?nonce=1796228783001\u0026sn=s24-jz86lt"
+      "url": "https://test-api.com/api/v3/sub_account?nonce=1796314392002\u0026sn=s25-asuyr7"
     },
     "response": {
-      "body": "{\"created_at\":1796228783377,\"name\":\"bbgo-test-1f2874c1-5833-4212-9245-fa9590481d73\",\"sn\":\"s24-jz86lt\"}",
+      "body": "{\"created_at\":1796314392791,\"name\":\"bbgo-test-ba109a0c-d506-4569-8eee-fa4b1c418766\",\"sn\":\"s25-asuyr7\"}",
       "header": {
         "Cache-Control": [
           "max-age=0, private, must-revalidate"
@@ -135,10 +135,10 @@
           "application/json"
         ],
         "Date": [
-          "Wed, 02 Dec 2026 16:26:23 GMT"
+          "Thu, 03 Dec 2026 16:13:12 GMT"
         ],
         "Etag": [
-          "W/\"bf75799eeb33a599dda11659f0b5492c\""
+          "W/\"10f160c686bd27e2be33cc2e78044869\""
         ],
         "Referrer-Policy": [
           "strict-origin-when-cross-origin"
@@ -153,16 +153,16 @@
           "Origin"
         ],
         "X-Request-Id": [
-          "1-6b1046af-5180a09e537b134e29c6f22b"
+          "1-6b119518-73b1e4e073f796a24e8d937a"
         ],
         "X-Runtime": [
-          "0.031766"
+          "0.063249"
         ]
       },
       "status": "200 OK",
       "status_code": 200
     },
-    "timestamp": "2026-12-03T00:26:23.439106+08:00"
+    "timestamp": "2026-12-04T00:13:12.931646+08:00"
   },
   {
     "request": {
@@ -175,10 +175,10 @@
         ]
       },
       "method": "POST",
-      "url": "https://test-api.com/api/v3/sub_account/transfer?nonce=1796228783002"
+      "url": "https://test-api.com/api/v3/sub_account/transfer?nonce=1796314392003"
     },
     "response": {
-      "body": "{\"amount\":\"10.0\",\"created_at\":1796228783,\"currency\":\"usdt\",\"from_sub_account\":{\"sn\":\"main\"},\"sn\":\"261202162621962386603\",\"state\":\"processing\",\"to_sub_account\":{\"sn\":\"s24-jz86lt\"}}",
+      "body": "{\"amount\":\"10.0\",\"created_at\":1796314393,\"currency\":\"usdt\",\"from_sub_account\":{\"sn\":\"main\"},\"sn\":\"261203161321982914610\",\"state\":\"processing\",\"to_sub_account\":{\"sn\":\"s25-asuyr7\"}}",
       "header": {
         "Cache-Control": [
           "max-age=0, private, must-revalidate"
@@ -190,10 +190,10 @@
           "application/json"
         ],
         "Date": [
-          "Wed, 02 Dec 2026 16:26:23 GMT"
+          "Thu, 03 Dec 2026 16:13:13 GMT"
         ],
         "Etag": [
-          "W/\"8c728076adaa564024421c3b8ce5ba5d\""
+          "W/\"9fd16a2bb3a6592042aacb9b8b895588\""
         ],
         "Referrer-Policy": [
           "strict-origin-when-cross-origin"
@@ -208,16 +208,16 @@
           "Origin"
         ],
         "X-Request-Id": [
-          "1-6b1046af-556592cf363bfd4e35dfd292"
+          "1-6b119519-4a3645270321b55a50757f57"
         ],
         "X-Runtime": [
-          "0.142063"
+          "0.266687"
         ]
       },
       "status": "201 Created",
       "status_code": 201
     },
-    "timestamp": "2026-12-03T00:26:23.643957+08:00"
+    "timestamp": "2026-12-04T00:13:13.255322+08:00"
   },
   {
     "request": {
@@ -230,7 +230,7 @@
         ]
       },
       "method": "GET",
-      "url": "https://test-api.com/api/v3/wallet/spot/accounts?nonce=1796228785000"
+      "url": "https://test-api.com/api/v3/wallet/spot/accounts?nonce=1796314395000"
     },
     "response": {
       "body": "[{\"balance\":\"10.0\",\"currency\":\"usdt\",\"locked\":\"0.0\",\"staked\":null}]",
@@ -245,7 +245,7 @@
           "application/json"
         ],
         "Date": [
-          "Wed, 02 Dec 2026 16:26:25 GMT"
+          "Thu, 03 Dec 2026 16:13:15 GMT"
         ],
         "Etag": [
           "W/\"176bfa61e55985bb90868a044dc7735b\""
@@ -263,16 +263,16 @@
           "Origin"
         ],
         "X-Request-Id": [
-          "1-6b1046b1-673d94a0772c762c66c1720b"
+          "1-6b11951b-123faaf076fde5dc6282d4b8"
         ],
         "X-Runtime": [
-          "0.057626"
+          "0.078076"
         ]
       },
       "status": "200 OK",
       "status_code": 200
     },
-    "timestamp": "2026-12-03T00:26:25.77143+08:00"
+    "timestamp": "2026-12-04T00:13:15.392745+08:00"
   },
   {
     "request": {
@@ -285,7 +285,7 @@
         ]
       },
       "method": "GET",
-      "url": "https://test-api.com/api/v3/internal_transfers?nonce=1796228785001\u0026side=in"
+      "url": "https://test-api.com/api/v3/internal_transfers?nonce=1796314395001\u0026side=in"
     },
     "response": {
       "body": "{\"error\":{\"code\":2069,\"message\":\"The sub account is not allowed.\"},\"success\":false}",
@@ -300,7 +300,7 @@
           "application/json"
         ],
         "Date": [
-          "Wed, 02 Dec 2026 16:26:25 GMT"
+          "Thu, 03 Dec 2026 16:13:15 GMT"
         ],
         "Server": [
           "nginx"
@@ -312,16 +312,16 @@
           "Origin"
         ],
         "X-Request-Id": [
-          "1-6b1046b1-44d61b532af1359824559789"
+          "1-6b11951b-2b1648c54cb9b31f7c41c0df"
         ],
         "X-Runtime": [
-          "0.024490"
+          "0.041632"
         ]
       },
       "status": "401 Unauthorized",
       "status_code": 401
     },
-    "timestamp": "2026-12-03T00:26:25.856828+08:00"
+    "timestamp": "2026-12-04T00:13:15.489008+08:00"
   },
   {
     "request": {
@@ -334,10 +334,10 @@
         ]
       },
       "method": "POST",
-      "url": "https://test-api.com/api/v3/sub_account/transfer?nonce=1796228785002"
+      "url": "https://test-api.com/api/v3/sub_account/transfer?nonce=1796314395002"
     },
     "response": {
-      "body": "{\"amount\":\"10.0\",\"created_at\":1796228786,\"currency\":\"usdt\",\"from_sub_account\":{\"sn\":\"s24-jz86lt\"},\"sn\":\"261202162621962399786\",\"state\":\"processing\",\"to_sub_account\":{\"sn\":\"main\"}}",
+      "body": "{\"amount\":\"10.0\",\"created_at\":1796314395,\"currency\":\"usdt\",\"from_sub_account\":{\"sn\":\"s25-asuyr7\"},\"sn\":\"261203161321982924558\",\"state\":\"processing\",\"to_sub_account\":{\"sn\":\"main\"}}",
       "header": {
         "Cache-Control": [
           "max-age=0, private, must-revalidate"
@@ -349,10 +349,10 @@
           "application/json"
         ],
         "Date": [
-          "Wed, 02 Dec 2026 16:26:26 GMT"
+          "Thu, 03 Dec 2026 16:13:15 GMT"
         ],
         "Etag": [
-          "W/\"487d6dbe6b0bf5eff8c914a640ba20ea\""
+          "W/\"c315708bbbc97b3bcb57a8e6fbda64af\""
         ],
         "Referrer-Policy": [
           "strict-origin-when-cross-origin"
@@ -367,16 +367,16 @@
           "Origin"
         ],
         "X-Request-Id": [
-          "1-6b1046b1-3b01e4dd6b27a95c47392b02"
+          "1-6b11951b-51d7b1535713387f7525fd37"
         ],
         "X-Runtime": [
-          "0.100347"
+          "0.205662"
         ]
       },
       "status": "201 Created",
       "status_code": 201
     },
-    "timestamp": "2026-12-03T00:26:26.019271+08:00"
+    "timestamp": "2026-12-04T00:13:15.754146+08:00"
   },
   {
     "request": {
@@ -389,10 +389,10 @@
         ]
       },
       "method": "DELETE",
-      "url": "https://test-api.com/api/v3/sub_account?nonce=1796228788000"
+      "url": "https://test-api.com/api/v3/sub_account?nonce=1796314397000"
     },
     "response": {
-      "body": "{\"created_at\":1796228783377,\"name\":\"bbgo-test-1f2874c1-5833-4212-9245-fa9590481d73\",\"sn\":\"s24-jz86lt\"}",
+      "body": "{\"created_at\":1796314392791,\"name\":\"bbgo-test-ba109a0c-d506-4569-8eee-fa4b1c418766\",\"sn\":\"s25-asuyr7\"}",
       "header": {
         "Cache-Control": [
           "max-age=0, private, must-revalidate"
@@ -404,10 +404,10 @@
           "application/json"
         ],
         "Date": [
-          "Wed, 02 Dec 2026 16:26:28 GMT"
+          "Thu, 03 Dec 2026 16:13:18 GMT"
         ],
         "Etag": [
-          "W/\"bf75799eeb33a599dda11659f0b5492c\""
+          "W/\"10f160c686bd27e2be33cc2e78044869\""
         ],
         "Referrer-Policy": [
           "strict-origin-when-cross-origin"
@@ -422,15 +422,15 @@
           "Origin"
         ],
         "X-Request-Id": [
-          "1-6b1046b4-5b6e5fd572749bc153cef093"
+          "1-6b11951d-0d19e4763cddd8ae649b04f2"
         ],
         "X-Runtime": [
-          "0.066793"
+          "0.192734"
         ]
       },
       "status": "200 OK",
       "status_code": 200
     },
-    "timestamp": "2026-12-03T00:26:28.147259+08:00"
+    "timestamp": "2026-12-04T00:13:18.003601+08:00"
   }
 ]
