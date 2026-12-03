@@ -161,6 +161,7 @@ func (c *HedgeMarketConfig) ResolveQuotingDepthInBase(latestPrice fixedpoint.Val
 func InitializeHedgeMarketFromConfig(
 	c *HedgeMarketConfig,
 	sessions map[string]*bbgo.ExchangeSession,
+	strategy *Strategy,
 ) (*HedgeMarket, error) {
 	session, market, err := parseSymbolSelector(c.SymbolSelector, sessions)
 	if err != nil {
@@ -175,7 +176,7 @@ func InitializeHedgeMarketFromConfig(
 		return nil, fmt.Errorf("failed to set defaults for hedge market %s: %w", c.SymbolSelector, err)
 	}
 
-	return NewHedgeMarket(c, session, market), nil
+	return NewHedgeMarket(c, session, market, strategy), nil
 }
 
 // HedgeMarket represents a market used for hedging the main strategy's position.
@@ -243,6 +244,7 @@ func NewHedgeMarket(
 	config *HedgeMarketConfig,
 	session *bbgo.ExchangeSession,
 	market types.Market,
+	strategy *Strategy,
 ) *HedgeMarket {
 	symbol := market.Symbol
 	stream := session.Exchange.NewStream()
@@ -287,6 +289,7 @@ func NewHedgeMarket(
 	// SplitHedge), so the metrics label needs the session name to stay unique.
 	orderTimingTracker := types.NewOrderTimingTracker(
 		types.OttWithSymbol(strings.Join([]string{session.Name, symbol}, "-")),
+		types.OttWithStrategy(ID, strategy.InstanceID()),
 	)
 
 	session.UserDataStream.OnOrderUpdate(types.OrderWith(symbol, func(order types.Order) {

@@ -149,7 +149,7 @@ func (s *SyntheticHedge) InitializeAndBind(sessions map[string]*bbgo.ExchangeSes
 
 	if !isSplitSource {
 		// the ordinary source market initialization for synthetic hedge
-		s.sourceMarket, err = InitializeHedgeMarketFromConfig(s.Source, sessions)
+		s.sourceMarket, err = InitializeHedgeMarketFromConfig(s.Source, sessions, strategy)
 		if err != nil {
 			return err
 		}
@@ -177,7 +177,7 @@ func (s *SyntheticHedge) InitializeAndBind(sessions map[string]*bbgo.ExchangeSes
 		return fmt.Errorf("syntheticHedge: no source market is initialized")
 	}
 
-	s.fiatMarket, err = InitializeHedgeMarketFromConfig(s.Fiat, sessions)
+	s.fiatMarket, err = InitializeHedgeMarketFromConfig(s.Fiat, sessions, strategy)
 	if err != nil {
 		return err
 	}

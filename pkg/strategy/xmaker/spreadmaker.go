@@ -237,14 +237,17 @@ func (c *SpreadMaker) placeOrder(ctx context.Context, submitOrder *types.SubmitO
 	return createdOrder, nil
 }
 
-func (c *SpreadMaker) Bind(ctx context.Context, session *bbgo.ExchangeSession, symbol string) error {
+func (c *SpreadMaker) Bind(ctx context.Context, session *bbgo.ExchangeSession, symbol, strategyID string) error {
 	c.symbol = symbol
 	c.orderStore = core.NewOrderStore(symbol)
 	c.session = session
 	c.market, _ = c.session.Market(symbol)
 	c.orderQueryService = c.session.Exchange.(types.ExchangeOrderQueryService)
 
-	c.orderTimingTracker = types.NewOrderTimingTracker(types.OttWithSymbol(symbol))
+	c.orderTimingTracker = types.NewOrderTimingTracker(
+		types.OttWithSymbol(symbol),
+		types.OttWithStrategy(ID, strategyID),
+	)
 	c.orderTimingTracker.StartPruning(ctx, 0)
 	return nil
 }
