@@ -68,6 +68,10 @@ type SimplePriceMatching struct {
 
 	feeModeFunction FeeModeFunction
 
+	// makerFeePerUnit and takerFeePerUnit are fixed quote-currency fees per unit of base quantity
+	makerFeePerUnit fixedpoint.Value
+	takerFeePerUnit fixedpoint.Value
+
 	pessimisticMakerFill bool
 
 	// expireOrdersOnGap cancels the resting orders when the gap between two klines exceeds it,
@@ -144,7 +148,7 @@ func (m *SimplePriceMatching) CancelOrder(o types.Order) (types.Order, error) {
 			price = o.StopPrice
 		}
 
-		if err := m.account.UnlockBalance(m.Market.QuoteCurrency, price.Mul(o.Quantity)); err != nil {
+		if err := m.account.UnlockBalance(m.Market.QuoteCurrency, price.Mul(o.Quantity).Add(m.buyFeeReserve(o.Quantity))); err != nil {
 			return o, err
 		}
 
@@ -200,7 +204,8 @@ func (m *SimplePriceMatching) PlaceOrder(o types.SubmitOrder) (*types.Order, *ty
 
 	switch o.Side {
 	case types.SideTypeBuy:
-		if err := m.account.LockBalance(m.Market.QuoteCurrency, quoteQuantity); err != nil {
+		// the fee per unit is paid in the quote currency, reserve it so that the fill can not overdraw the balance
+		if err := m.account.LockBalance(m.Market.QuoteCurrency, quoteQuantity.Add(m.buyFeeReserve(o.Quantity))); err != nil {
 			return nil, nil, err
 		}
 
@@ -310,6 +315,11 @@ func (m *SimplePriceMatching) executeTrade(trade types.Trade) {
 	if trade.IsBuyer {
 		err = m.account.UseLockedBalance(m.Market.QuoteCurrency, trade.QuoteQuantity)
 
+		// release the fee reserve of the buy order, the fee itself is deducted below
+		if reserve := m.buyFeeReserve(trade.Quantity); err == nil && reserve.Sign() > 0 {
+			err = m.account.UnlockBalance(m.Market.QuoteCurrency, reserve)
+		}
+
 		// all-in buy trade, we can only deduct the fee from the quote quantity and re-calculate the base quantity
 		switch trade.FeeCurrency {
 		case m.Market.QuoteCurrency:
@@ -343,6 +353,58 @@ func (m *SimplePriceMatching) executeTrade(trade types.Trade) {
 	m.EmitBalanceUpdate(m.account.Balances())
 }
 
+// settleStopMarketBuyLock replaces the locked quote balance of a triggered stop market buy order, which PlaceOrder
+// locked by its stop price, with the balance for the price it fills at. It returns false if the balance can not
+// cover the fill price; the balance of the order is released in that case, a later triggered order may need it.
+func (m *SimplePriceMatching) settleStopMarketBuyLock(o types.Order, price fixedpoint.Value) bool {
+	if price.Compare(o.StopPrice) == 0 {
+		return true
+	}
+
+	// unlock and lock the whole amounts instead of moving the difference: the fill uses exactly
+	// price * quantity, and a difference of two products does not add up to it in every fixedpoint implementation
+	m.unlockStopMarketBuy(o)
+	if err := m.account.LockBalance(m.Market.QuoteCurrency, price.Mul(o.Quantity).Add(m.buyFeeReserve(o.Quantity))); err != nil {
+		klineMatchingLogger.WithError(err).Warnf("stop market buy order %d is rejected at the triggered price %s", o.OrderID, price.String())
+		return false
+	}
+
+	return true
+}
+
+// unlockStopMarketBuy releases the quote balance PlaceOrder locked for a stop market buy order
+func (m *SimplePriceMatching) unlockStopMarketBuy(o types.Order) {
+	if err := m.account.UnlockBalance(m.Market.QuoteCurrency, o.StopPrice.Mul(o.Quantity).Add(m.buyFeeReserve(o.Quantity))); err != nil {
+		panic(errors.Wrapf(err, "unable to unlock the balance of stop market order %d", o.OrderID))
+	}
+}
+
+// storeRejectedStopMarketBuyOrders closes the triggered stop market buy orders that the balance can not pay for at
+// the triggered price, like an exchange rejects a market order with insufficient balance. The orders are already
+// removed from the order book and their balances unlocked. They are stored before any update of the price move is
+// emitted, so that they are queryable from every update callback; emitRejectedStopMarketBuyOrders emits their updates.
+func (m *SimplePriceMatching) storeRejectedStopMarketBuyOrders(orders []types.Order) {
+	for i := range orders {
+		orders[i].Status = types.OrderStatusRejected
+		orders[i].IsWorking = false
+		orders[i].UpdateTime = types.Time(m.currentTime)
+		m.closedOrders[orders[i].OrderID] = orders[i]
+	}
+}
+
+func (m *SimplePriceMatching) emitRejectedStopMarketBuyOrders(orders []types.Order) {
+	for _, o := range orders {
+		m.EmitOrderUpdate(o)
+		m.EmitBalanceUpdate(m.account.Balances())
+	}
+}
+
+// buyFeeReserve returns the quote balance a buy order reserves for its fee per unit.
+// Whether the order fills as a maker or as a taker is not known when it is placed, so the higher fee is reserved.
+func (m *SimplePriceMatching) buyFeeReserve(quantity fixedpoint.Value) fixedpoint.Value {
+	return quantity.Mul(fixedpoint.Max(m.makerFeePerUnit, m.takerFeePerUnit))
+}
+
 func (m *SimplePriceMatching) getFeeRate(isMaker bool) (feeRate fixedpoint.Value) {
 	// BINANCE uses 0.1% for both maker and taker
 	// MAX uses 0.050% for maker and 0.15% for taker
@@ -368,6 +430,11 @@ func (m *SimplePriceMatching) newTradeFromOrder(order *types.Order, isMaker bool
 		fee, feeCurrency = feeModeFunctionQuote(order, &m.Market, feeRate)
 	}
 
+	// the fixed fee is denominated in the quote currency, NewExchange rejects the other fee modes
+	if feeCurrency == m.Market.QuoteCurrency {
+		fee = fee.Add(feePerUnit(order, isMaker, m.makerFeePerUnit, m.takerFeePerUnit))
+	}
+
 	// update order time
 	order.UpdateTime = types.Time(m.currentTime)
 
@@ -391,6 +458,7 @@ func (m *SimplePriceMatching) newTradeFromOrder(order *types.Order, isMaker bool
 
 // buyToPrice means price go up and the limit sell should be triggered
 func (m *SimplePriceMatching) buyToPrice(price fixedpoint.Value) (closedOrders []types.Order, trades []types.Trade) {
+	var rejectedOrders []types.Order
 	klineMatchingLogger.Debugf("kline buy to price %s", price.String())
 
 	var bidOrders []types.Order
@@ -400,6 +468,11 @@ func (m *SimplePriceMatching) buyToPrice(price fixedpoint.Value) (closedOrders [
 		case types.OrderTypeStopMarket:
 			// if the stop price is higher than last price, and the current price is higher than stop price
 			if o.StopPrice.Compare(m.lastPrice) > 0 && o.StopPrice.Compare(price) <= 0 {
+				if !m.settleStopMarketBuyLock(o, price) {
+					rejectedOrders = append(rejectedOrders, o)
+					break
+				}
+
 				o.Type = types.OrderTypeMarket
 				o.ExecutedQuantity = o.Quantity
 				o.Price = price
@@ -501,6 +574,8 @@ func (m *SimplePriceMatching) buyToPrice(price fixedpoint.Value) (closedOrders [
 	m.askOrders = askOrders
 	m.lastPrice = price
 
+	m.storeRejectedStopMarketBuyOrders(rejectedOrders)
+
 	for i := range closedOrders {
 		o := closedOrders[i]
 		executedPrice := o.Price
@@ -508,7 +583,7 @@ func (m *SimplePriceMatching) buyToPrice(price fixedpoint.Value) (closedOrders [
 			executedPrice = o.AveragePrice
 		}
 
-		trade := m.newTradeFromOrder(&o, !isTakerOrder(o), executedPrice)
+		trade := m.newTradeFromOrder(&o, !isTriggeredMarketOrder(o) && !isTakerOrder(o), executedPrice)
 		m.executeTrade(trade)
 		closedOrders[i] = o
 
@@ -519,12 +594,15 @@ func (m *SimplePriceMatching) buyToPrice(price fixedpoint.Value) (closedOrders [
 		m.closedOrders[o.OrderID] = o
 	}
 
+	m.emitRejectedStopMarketBuyOrders(rejectedOrders)
+
 	return closedOrders, trades
 }
 
 // sellToPrice simulates the price trend in down direction.
 // When price goes down, buy orders should be executed, and the stop orders should be triggered.
 func (m *SimplePriceMatching) sellToPrice(price fixedpoint.Value) (closedOrders []types.Order, trades []types.Trade) {
+	var rejectedOrders []types.Order
 	klineMatchingLogger.Debugf("kline sell to price %s", price.String())
 
 	// in this section we handle --- the price goes lower, and we trigger the stop sell
@@ -581,6 +659,11 @@ func (m *SimplePriceMatching) sellToPrice(price fixedpoint.Value) (closedOrders 
 			// or the stop price is not touched
 			// then we should skip this order
 			if o.StopPrice.Compare(m.lastPrice) < 0 && o.StopPrice.Compare(price) >= 0 {
+				if !m.settleStopMarketBuyLock(o, price) {
+					rejectedOrders = append(rejectedOrders, o)
+					break
+				}
+
 				o.Type = types.OrderTypeMarket
 				o.ExecutedQuantity = o.Quantity
 				o.Price = price
@@ -629,6 +712,8 @@ func (m *SimplePriceMatching) sellToPrice(price fixedpoint.Value) (closedOrders 
 	m.bidOrders = bidOrders
 	m.lastPrice = price
 
+	m.storeRejectedStopMarketBuyOrders(rejectedOrders)
+
 	for i := range closedOrders {
 		o := closedOrders[i]
 		executedPrice := o.Price
@@ -636,7 +721,7 @@ func (m *SimplePriceMatching) sellToPrice(price fixedpoint.Value) (closedOrders 
 			executedPrice = o.AveragePrice
 		}
 
-		trade := m.newTradeFromOrder(&o, !isTakerOrder(o), executedPrice)
+		trade := m.newTradeFromOrder(&o, !isTriggeredMarketOrder(o) && !isTakerOrder(o), executedPrice)
 		m.executeTrade(trade)
 		closedOrders[i] = o
 
@@ -646,6 +731,8 @@ func (m *SimplePriceMatching) sellToPrice(price fixedpoint.Value) (closedOrders 
 
 		m.closedOrders[o.OrderID] = o
 	}
+
+	m.emitRejectedStopMarketBuyOrders(rejectedOrders)
 
 	return closedOrders, trades
 }
@@ -778,6 +865,12 @@ func (m *SimplePriceMatching) newOrder(o types.SubmitOrder, orderID uint64) type
 		CreationTime:     types.Time(m.currentTime),
 		UpdateTime:       types.Time(m.currentTime),
 	}
+}
+
+// isTriggeredMarketOrder reports whether the closed order is a stop market order that was triggered.
+// buyToPrice and sellToPrice convert it into a market order, which takes liquidity.
+func isTriggeredMarketOrder(o types.Order) bool {
+	return o.Type == types.OrderTypeMarket
 }
 
 func isTakerOrder(o types.Order) bool {
