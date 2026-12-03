@@ -37,28 +37,28 @@ var orderAckLatencyMetrics = promauto.NewHistogramVec(
 		Name:    "bbgo_order_ack_latency_milliseconds",
 		Help:    "latency from sending an order to the exchange order creation timestamp in milliseconds, not corrected for the clock offset",
 		Buckets: prometheus.ExponentialBuckets(5, 2.0, 11),
-	}, []string{"symbol"})
+	}, []string{"strategy_type", "strategy_id", "symbol"})
 
 var orderAckLatencyAdjustedMetrics = promauto.NewHistogramVec(
 	prometheus.HistogramOpts{
 		Name:    "bbgo_order_ack_latency_adjusted_milliseconds",
 		Help:    "latency from sending an order to the exchange order creation timestamp in milliseconds, corrected for the estimated clock offset",
 		Buckets: prometheus.ExponentialBuckets(5, 2.0, 11),
-	}, []string{"symbol"})
+	}, []string{"strategy_type", "strategy_id", "symbol"})
 
 var orderCancelAckLatencyMetrics = promauto.NewHistogramVec(
 	prometheus.HistogramOpts{
 		Name:    "bbgo_order_cancel_ack_latency_milliseconds",
 		Help:    "latency from sending a cancel request to the exchange cancellation timestamp in milliseconds, not corrected for the clock offset",
 		Buckets: prometheus.ExponentialBuckets(5, 2.0, 11),
-	}, []string{"symbol"})
+	}, []string{"strategy_type", "strategy_id", "symbol"})
 
 var orderCancelAckLatencyAdjustedMetrics = promauto.NewHistogramVec(
 	prometheus.HistogramOpts{
 		Name:    "bbgo_order_cancel_ack_latency_adjusted_milliseconds",
 		Help:    "latency from sending a cancel request to the exchange cancellation timestamp in milliseconds, corrected for the estimated clock offset",
 		Buckets: prometheus.ExponentialBuckets(5, 2.0, 11),
-	}, []string{"symbol"})
+	}, []string{"strategy_type", "strategy_id", "symbol"})
 
 // orderCancelOutcomeMetrics counts how each cancel request finished: "cancelled" when the
 // order came back cancelled with no further fill, "raced" when the order filled further
@@ -67,7 +67,7 @@ var orderCancelOutcomeMetrics = promauto.NewCounterVec(
 	prometheus.CounterOpts{
 		Name: "bbgo_order_cancel_outcome_total",
 		Help: "number of finished cancel requests by outcome",
-	}, []string{"symbol", "outcome"})
+	}, []string{"strategy_type", "strategy_id", "symbol", "outcome"})
 
 // orderCancelRaceFilledVolumeMetrics counts the volume filled between sending a cancel
 // request and the exchange acting on it, which is the volume the cancel failed to pull.
@@ -75,7 +75,7 @@ var orderCancelRaceFilledVolumeMetrics = promauto.NewCounterVec(
 	prometheus.CounterOpts{
 		Name: "bbgo_order_cancel_race_filled_volume_total",
 		Help: "volume filled after a cancel request was sent but before the exchange cancelled the order",
-	}, []string{"symbol"})
+	}, []string{"strategy_type", "strategy_id", "symbol"})
 
 // orderTimingRecordsMetrics tracks how many orders OrderTimingTracker currently holds, to
 // detect records that are never pruned.
@@ -83,7 +83,7 @@ var orderTimingRecordsMetrics = promauto.NewGaugeVec(
 	prometheus.GaugeOpts{
 		Name: "bbgo_order_timing_records",
 		Help: "number of orders currently held by the order timing tracker",
-	}, []string{"symbol"})
+	}, []string{"strategy_type", "strategy_id", "symbol"})
 
 // orderTimingRejectedMetrics counts the latency observations that were dropped instead of
 // reported, by latency kind ("ack", "cancel") and reason. A persistently non-zero
@@ -94,7 +94,7 @@ var orderTimingRejectedMetrics = promauto.NewCounterVec(
 	prometheus.CounterOpts{
 		Name: "bbgo_order_timing_rejected_total",
 		Help: "number of order timing latency observations dropped instead of reported, by kind and reason",
-	}, []string{"symbol", "kind", "reason"})
+	}, []string{"strategy_type", "strategy_id", "symbol", "kind", "reason"})
 
 // orderTimingClockOffsetMetrics reports the estimated exchange clock minus the local clock
 // in milliseconds, per symbol. Watch it for drift: a step change means one of the two
@@ -103,7 +103,7 @@ var orderTimingClockOffsetMetrics = promauto.NewGaugeVec(
 	prometheus.GaugeOpts{
 		Name: "bbgo_order_timing_clock_offset_milliseconds",
 		Help: "estimated exchange clock minus the local clock in milliseconds",
-	}, []string{"symbol"})
+	}, []string{"strategy_type", "strategy_id", "symbol"})
 
 // hasExchangeTimestamp reports whether t is a timestamp the exchange really sent. A missing
 // millisecond timestamp converts to the unix epoch rather than the zero time, so IsZero alone
@@ -118,7 +118,11 @@ func (s *OrderTimingTracker) reporting() bool {
 }
 
 func (s *OrderTimingTracker) symbolLabels() prometheus.Labels {
-	return prometheus.Labels{"symbol": s.symbol}
+	return prometheus.Labels{
+		"strategy_type": s.strategyType,
+		"strategy_id":   s.strategyID,
+		"symbol":        s.symbol,
+	}
 }
 
 // observeClockSample feeds one exchange timestamp and the local time it arrived to the clock
@@ -202,7 +206,7 @@ func (s *OrderTimingTracker) reportCancelOutcome(record *OrderTimingRecord) {
 	if record.CancelWorked() {
 		outcome = cancelOutcomeCancelled
 	}
-	orderCancelOutcomeMetrics.WithLabelValues(s.symbol, outcome).Inc()
+	orderCancelOutcomeMetrics.WithLabelValues(s.strategyType, s.strategyID, s.symbol, outcome).Inc()
 
 	if additional := record.AdditionalFilledVolume(); additional.Sign() > 0 {
 		orderCancelRaceFilledVolumeMetrics.With(s.symbolLabels()).Add(additional.Float64())
@@ -223,7 +227,7 @@ func (s *OrderTimingTracker) reportLatency(
 	labels := s.symbolLabels()
 
 	if latency < 0 {
-		orderTimingRejectedMetrics.WithLabelValues(s.symbol, kind, reasonNegativeRaw).Inc()
+		orderTimingRejectedMetrics.WithLabelValues(s.strategyType, s.strategyID, s.symbol, kind, reasonNegativeRaw).Inc()
 	} else {
 		raw.With(labels).Observe(float64(latency.Milliseconds()))
 	}
@@ -231,7 +235,7 @@ func (s *OrderTimingTracker) reportLatency(
 	offset, ok := s.clockOffset()
 	if !ok {
 		if s.clock != nil {
-			orderTimingRejectedMetrics.WithLabelValues(s.symbol, kind, reasonNoClockOffset).Inc()
+			orderTimingRejectedMetrics.WithLabelValues(s.strategyType, s.strategyID, s.symbol, kind, reasonNoClockOffset).Inc()
 		}
 		return
 	}
@@ -239,7 +243,7 @@ func (s *OrderTimingTracker) reportLatency(
 	// The exchange end of the latency reads offset higher than the local end would, so the
 	// offset comes back out of the measured duration.
 	if corrected := latency - offset; corrected < 0 {
-		orderTimingRejectedMetrics.WithLabelValues(s.symbol, kind, reasonNegativeAdjusted).Inc()
+		orderTimingRejectedMetrics.WithLabelValues(s.strategyType, s.strategyID, s.symbol, kind, reasonNegativeAdjusted).Inc()
 	} else {
 		adjusted.With(labels).Observe(float64(corrected.Milliseconds()))
 	}

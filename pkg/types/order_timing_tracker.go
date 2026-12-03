@@ -279,6 +279,15 @@ func OttWithSymbol(symbol string) OrderTimingTrackerOption {
 	}
 }
 
+// OttWithStrategy sets the strategy type and instance id the tracker reports its metrics
+// under, as the strategy_type and strategy_id labels.
+func OttWithStrategy(strategyType, strategyID string) OrderTimingTrackerOption {
+	return func(s *OrderTimingTracker) {
+		s.strategyType = strategyType
+		s.strategyID = strategyID
+	}
+}
+
 // OttWithClockOffsetEstimator sets the estimator used to correct the latencies that run
 // from a local timestamp to an exchange timestamp. Without it only the uncorrected
 // latencies are reported.
@@ -339,6 +348,10 @@ type OrderTimingTracker struct {
 
 	// symbol labels the reported metrics, empty disables reporting them.
 	symbol string
+
+	// strategyType and strategyID label the reported metrics.
+	strategyType string
+	strategyID   string
 
 	// clock corrects the latencies that span the local and the exchange clock, nil reports
 	// only the uncorrected ones.
