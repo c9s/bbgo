@@ -31,7 +31,8 @@ func TestRBTree_ConcurrentIndependence(t *testing.T) {
 					volumeI := rand.Int63n(8)
 					tree.Upsert(fixedpoint.NewFromInt(priceI), fixedpoint.NewFromInt(volumeI))
 				default:
-					t.Fatal("impossible")
+					t.Error("impossible")
+					return
 				}
 			}
 		}()

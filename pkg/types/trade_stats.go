@@ -34,7 +34,7 @@ type IntervalProfitCollector struct {
 	Profits      floats.Slice    `json:"profits"`
 	TimeInMarket []time.Duration `json:"timeInMarket"`
 	Timestamp    floats.Slice    `json:"timestamp"`
-	tmpTime      time.Time       `json:"tmpTime"`
+	tmpTime      time.Time
 }
 
 func NewIntervalProfitCollector(i Interval, startTime time.Time) *IntervalProfitCollector {

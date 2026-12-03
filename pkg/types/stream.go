@@ -507,6 +507,7 @@ func (s *StandardStream) DialAndConnect(ctx context.Context) error {
 	connCtx, connCancel := context.WithCancel(ctx)
 	conn, err := s.Dial(connCtx)
 	if err != nil {
+		connCancel()
 		return err
 	}
 
