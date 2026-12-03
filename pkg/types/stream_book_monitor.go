@@ -6,7 +6,12 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"golang.org/x/time/rate"
 )
+
+// invalidBookLogInterval is the minimum time between two log messages about
+// invalid order book updates from the same monitor.
+const invalidBookLogInterval = time.Minute
 
 var streamBookStaleMetrics = prometheus.NewGaugeVec(
 	prometheus.GaugeOpts{
@@ -62,6 +67,10 @@ type StreamBookMonitor struct {
 
 	lastReconnectTime time.Time
 
+	// invalidBookLogLimiter throttles the log message recordEvent emits for an
+	// invalid update/snapshot, which can otherwise arrive on every event.
+	invalidBookLogLimiter *rate.Limiter
+
 	// staleMetric mirrors bbgo_connection_status: 1 = stale, 0 = fresh.
 	staleMetric prometheus.Gauge
 
@@ -113,6 +122,7 @@ func (m *StreamBookMonitor) Bind(book *StreamOrderBook) {
 	}
 	m.staleMetric = streamBookStaleMetrics.With(labels)
 	m.reconnectMetric = streamBookReconnectMetrics.With(labels)
+	m.invalidBookLogLimiter = rate.NewLimiter(rate.Every(invalidBookLogInterval), 1)
 
 	book.OnUpdate(func(update SliceOrderBook) { m.recordEvent(update) })
 	book.OnSnapshot(func(snapshot SliceOrderBook) { m.recordEvent(snapshot) })
@@ -121,13 +131,17 @@ func (m *StreamBookMonitor) Bind(book *StreamOrderBook) {
 // recordEvent updates lastEventTime to book.Time (falls back to time.Now if
 // the exchange doesn't report one), but only if book.IsValid() — an
 // update/snapshot with an empty side or a crossed bid/ask does not advance
-// lastEventTime. Either way, the stale metric is refreshed from the
-// resulting staleness state, via the same check IsStale uses.
+// lastEventTime, and is logged at most once per invalidBookLogInterval.
+// Either way, the stale metric is refreshed from the resulting staleness
+// state, via the same check IsStale uses.
 func (m *StreamBookMonitor) recordEvent(book SliceOrderBook) {
-	if ok, _ := book.IsValid(); ok {
+	if ok, err := book.IsValid(); ok {
 		m.mu.Lock()
 		m.lastEventTime = defaultTime(book.Time, time.Now)
 		m.mu.Unlock()
+	} else if m.invalidBookLogLimiter != nil && m.invalidBookLogLimiter.Allow() {
+		logger.WithError(err).Warnf("%s %s order book event is invalid, not counting it as a fresh update",
+			m.book.Exchange, book.Symbol)
 	}
 
 	if m.isStale(time.Now()) {

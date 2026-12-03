@@ -1,11 +1,14 @@
 package types
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
+	"github.com/sirupsen/logrus"
+	logrustest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/c9s/bbgo/pkg/fixedpoint"
@@ -170,6 +173,33 @@ func TestStreamBookMonitor_recordEvent_ignoresInvalidUpdate(t *testing.T) {
 		book.EmitUpdate(validOrderBook(book.Symbol, time.Now()))
 		assert.False(t, m.lastEventTime.IsZero())
 	})
+}
+
+func TestStreamBookMonitor_recordEvent_rateLimitsInvalidUpdateLog(t *testing.T) {
+	hook := logrustest.NewLocal(logger.Logger)
+	defer hook.Reset()
+
+	_, book := newTestStreamBookMonitor()
+
+	countInvalidLogs := func() int {
+		n := 0
+		for _, e := range hook.AllEntries() {
+			if e.Level == logrus.WarnLevel && e.Data[logrus.ErrorKey] != nil &&
+				strings.Contains(e.Message, "order book event is invalid") {
+				n++
+			}
+		}
+		return n
+	}
+
+	for i := 0; i < 5; i++ {
+		book.EmitUpdate(SliceOrderBook{Symbol: book.Symbol, Time: time.Now()})
+	}
+	assert.Equal(t, 1, countInvalidLogs(), "repeated invalid updates must be logged at most once per interval")
+
+	// valid updates are never logged
+	book.EmitUpdate(validOrderBook(book.Symbol, time.Now()))
+	assert.Equal(t, 1, countInvalidLogs())
 }
 
 func TestStreamBookMonitor_ReconnectIfStale(t *testing.T) {
