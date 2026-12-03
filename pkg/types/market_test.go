@@ -270,8 +270,8 @@ func TestMarket_AdjustQuantityByMinNotional(t *testing.T) {
 func TestMarket_AdjustQuantityToContractSize(t *testing.T) {
 	market := Market{
 		Symbol:          "BTCUSDT",
-		StepSize:        fixedpoint.NewFromFloat(0.01), // step size is 0.01 BTC
-		ContractValue:   fixedpoint.NewFromFloat(0.01), // 1 contract = 0.01 BTC
+		StepSize:        number("0.01"), // step size is 0.01 BTC
+		ContractValue:   number("0.01"), // 1 contract = 0.01 BTC
 		VolumePrecision: 8,
 	}
 
@@ -282,18 +282,18 @@ func TestMarket_AdjustQuantityToContractSize(t *testing.T) {
 	}{
 		{
 			name:     "exact contract size",
-			quantity: fixedpoint.NewFromFloat(0.01), // 1 contract
-			expect:   fixedpoint.NewFromFloat(1.0),
+			quantity: number("0.01"), // 1 contract
+			expect:   number("1"),
 		},
 		{
 			name:     "multiple contracts",
-			quantity: fixedpoint.NewFromFloat(0.05), // 5 contracts
-			expect:   fixedpoint.NewFromFloat(5.0),
+			quantity: number("0.05"), // 5 contracts
+			expect:   number("5"),
 		},
 		{
 			name:     "round up to step size",
-			quantity: fixedpoint.NewFromFloat(0.024), // 2.4 contracts
-			expect:   fixedpoint.NewFromFloat(2.4),
+			quantity: number("0.024"), // 2.4 contracts
+			expect:   number("2.4"),
 		},
 		{
 			name:     "zero quantity",
@@ -302,13 +302,13 @@ func TestMarket_AdjustQuantityToContractSize(t *testing.T) {
 		},
 		{
 			name:     "small quantity",
-			quantity: fixedpoint.NewFromFloat(0.005), // 0.5 contracts
-			expect:   fixedpoint.NewFromFloat(0.5),
+			quantity: number("0.005"), // 0.5 contracts
+			expect:   number("0.5"),
 		},
 		{
 			name:     "large quantity",
-			quantity: fixedpoint.NewFromFloat(1.0), // 100 contracts
-			expect:   fixedpoint.NewFromFloat(100.0),
+			quantity: number("1"), // 100 contracts
+			expect:   number("100"),
 		},
 	}
 
