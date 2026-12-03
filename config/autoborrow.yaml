@@ -30,6 +30,10 @@ exchangeStrategies:
     interestEstimate:
       interval: 5m
       syncInterval: 1h
+      # startupSyncTimeout bounds the first sync after a start (30m by default). Later syncs are bounded by
+      # interval. The first estimate comes after this sync. With persistence (redis) configured, a restart
+      # resumes each asset from its last sync; otherwise it fetches the history of every asset again.
+      startupSyncTimeout: 30m
       # charged: value realized interest at the price when it was charged (default)
       # current: value it at the current price
       realizedPriceMode: charged

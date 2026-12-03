@@ -50,10 +50,12 @@ type syncCall struct {
 }
 
 type fakeHistoryStore struct {
-	syncs    []syncCall
-	syncErr  map[string]error
-	values   []syncCall
-	valueErr error
+	syncs   []syncCall
+	syncErr map[string]error
+	// syncTimeouts is how long each SyncInterests call was given
+	syncTimeouts []time.Duration
+	values       []syncCall
+	valueErr     error
 	// valueTimeouts is how long each ValueInterests call was given
 	valueTimeouts []time.Duration
 	queries       []service.QueryMarginInterestValuationOptions
@@ -61,8 +63,9 @@ type fakeHistoryStore struct {
 	queryErr      error
 }
 
-func (f *fakeHistoryStore) SyncInterests(_ context.Context, _ types.Exchange, session, asset string, start time.Time) error {
+func (f *fakeHistoryStore) SyncInterests(ctx context.Context, _ types.Exchange, session, asset string, start time.Time) error {
 	f.syncs = append(f.syncs, syncCall{session, asset, start})
+	f.syncTimeouts = append(f.syncTimeouts, timeLeft(ctx))
 	return f.syncErr[asset]
 }
 
@@ -399,6 +402,30 @@ func TestInterestEstimate_SyncCadenceAndFailure(t *testing.T) {
 	assert.True(t, est.Complete)
 	assert.True(t, est.Assets["USDT"].Complete())
 	assert.Equal(t, 1.0, assetSeries(t, w, "autoborrow_interest_asset_estimate_complete")["USDT"])
+}
+
+func TestInterestEstimate_StartupSyncHasItsOwnTimeout(t *testing.T) {
+	account := newTestAccount(Number(10), debtBalance("USDT", fixedpoint.Zero, Number(1000)))
+	rates := &fakeRateService{rates: map[string]string{"USDT": "0.00000417"}}
+	history := &fakeHistoryStore{}
+	w := newTestInterestWorker(t, account, rates, history, configured("USDT")...)
+	w.config.StartupSyncTimeout = types.Duration(20 * time.Minute)
+
+	// the first sync fetches every asset from scratch: it gets the startup timeout
+	w.tick(context.Background())
+	require.Len(t, history.syncTimeouts, 2)
+	for _, left := range history.syncTimeouts {
+		assert.InDelta(t, (20 * time.Minute).Seconds(), left.Seconds(), 5)
+	}
+
+	// later syncs are bounded by the interval
+	now := testNow.Add(time.Hour)
+	w.now = func() time.Time { return now }
+	w.tick(context.Background())
+	require.Len(t, history.syncTimeouts, 4)
+	for _, left := range history.syncTimeouts[2:] {
+		assert.InDelta(t, w.config.Interval.Duration().Seconds(), left.Seconds(), 5)
+	}
 }
 
 func TestInterestEstimate_SyncFailedAssetWithoutDebtIsListed(t *testing.T) {
@@ -969,6 +996,34 @@ func TestInterestEstimate_SyncResumesFromTheLastSuccessfulSync(t *testing.T) {
 	n = len(history.syncs)
 	w.tick(context.Background())
 	assert.Equal(t, later.Add(-2*time.Hour), syncStarts(history, n)["BTC"])
+}
+
+func TestInterestEstimate_RestartResumesFromTheStoredSync(t *testing.T) {
+	account := newTestAccount(Number(10))
+	since := time.Date(2025, 11, 15, 0, 0, 0, 0, time.UTC)
+	store := service.NewMemoryService().NewStore(syncedStoreNamespace, "test")
+
+	history := &fakeHistoryStore{syncErr: map[string]error{"BTC": errors.New("timeout")}}
+	w := newTestInterestWorker(t, account, &fakeRateService{}, history, configured("BTC", "USDT")...)
+	w.syncSince = since
+	w.syncedStore = store
+	w.loadSynced()
+	w.tick(context.Background())
+
+	// a restart: a new worker on the same store
+	later := testNow.Add(10 * time.Minute)
+	restarted := &fakeHistoryStore{}
+	w = newTestInterestWorker(t, account, &fakeRateService{}, restarted, configured("BTC", "USDT")...)
+	w.syncSince = since
+	w.syncedStore = store
+	w.now = func() time.Time { return later }
+	w.loadSynced()
+	w.tick(context.Background())
+
+	// BTC never synced, so it still scans from syncSince
+	assert.Equal(t, map[string]time.Time{
+		"BNB": testNow.Add(-time.Hour), "BTC": since, "USDT": testNow.Add(-time.Hour),
+	}, syncStarts(restarted, 0))
 }
 
 func TestInterestEstimate_RollingCompleteInTheLastHourOfTheMonth(t *testing.T) {
