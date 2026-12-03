@@ -3167,6 +3167,7 @@ func (s *Strategy) CrossRun(
 	s.depthSourceBook = types.NewDepthBook(s.sourceBook)
 
 	if s.SourceBookUpdateMonitor != nil && s.SourceBookUpdateMonitor.Enabled {
+		s.SourceBookUpdateMonitor.SetStrategy(s)
 		s.SourceBookUpdateMonitor.Bind(s.sourceBook)
 	}
 

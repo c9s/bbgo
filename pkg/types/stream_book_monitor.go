@@ -6,19 +6,24 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"golang.org/x/time/rate"
 )
+
+// invalidBookLogInterval is the minimum time between two log messages about
+// invalid order book updates from the same monitor.
+const invalidBookLogInterval = time.Minute
 
 var streamBookStaleMetrics = prometheus.NewGaugeVec(
 	prometheus.GaugeOpts{
 		Name: "bbgo_stream_order_book_stale",
 		Help: "whether a stream order book's update frequency is too low (stale): 1 = stale, 0 = fresh",
-	}, []string{"symbol", "exchange"})
+	}, []string{"strategy_type", "strategy_id", "symbol", "exchange"})
 
 var streamBookReconnectMetrics = prometheus.NewCounterVec(
 	prometheus.CounterOpts{
 		Name: "bbgo_stream_order_book_reconnect_total",
 		Help: "number of times a stale stream order book triggered a reconnect of its websocket stream",
-	}, []string{"symbol", "exchange"})
+	}, []string{"strategy_type", "strategy_id", "symbol", "exchange"})
 
 func init() {
 	prometheus.MustRegister(streamBookStaleMetrics, streamBookReconnectMetrics)
@@ -52,10 +57,19 @@ type StreamBookMonitor struct {
 
 	book *StreamOrderBook
 
+	// strategyType and strategyID label the metrics; set via SetStrategy,
+	// they default to "".
+	strategyType string
+	strategyID   string
+
 	mu            sync.Mutex
 	lastEventTime time.Time
 
 	lastReconnectTime time.Time
+
+	// invalidBookLogLimiter throttles the log message recordEvent emits for an
+	// invalid update/snapshot, which can otherwise arrive on every event.
+	invalidBookLogLimiter *rate.Limiter
 
 	// staleMetric mirrors bbgo_connection_status: 1 = stale, 0 = fresh.
 	staleMetric prometheus.Gauge
@@ -87,17 +101,28 @@ func (m *StreamBookMonitor) Validate() error {
 	return nil
 }
 
+// SetStrategy sets the strategy_type (s.ID()) and strategy_id
+// (s.InstanceID()) metric labels. Call before Bind; the labels default to "".
+func (m *StreamBookMonitor) SetStrategy(s StrategyIDProvider) {
+	m.strategyType = s.ID()
+	m.strategyID = s.InstanceID()
+}
+
 // Bind attaches the monitor to book's OnUpdate/OnSnapshot callbacks and binds
-// the Prometheus metric using the book's symbol/exchange labels. Call after
+// the Prometheus metrics using the book's symbol/exchange labels and the
+// strategy labels set by SetStrategy (read at Bind time). Call after
 // book.BindStream.
 func (m *StreamBookMonitor) Bind(book *StreamOrderBook) {
 	m.book = book
 	labels := prometheus.Labels{
-		"symbol":   book.Symbol,
-		"exchange": string(book.Exchange),
+		"strategy_type": m.strategyType,
+		"strategy_id":   m.strategyID,
+		"symbol":        book.Symbol,
+		"exchange":      string(book.Exchange),
 	}
 	m.staleMetric = streamBookStaleMetrics.With(labels)
 	m.reconnectMetric = streamBookReconnectMetrics.With(labels)
+	m.invalidBookLogLimiter = rate.NewLimiter(rate.Every(invalidBookLogInterval), 1)
 
 	book.OnUpdate(func(update SliceOrderBook) { m.recordEvent(update) })
 	book.OnSnapshot(func(snapshot SliceOrderBook) { m.recordEvent(snapshot) })
@@ -106,13 +131,17 @@ func (m *StreamBookMonitor) Bind(book *StreamOrderBook) {
 // recordEvent updates lastEventTime to book.Time (falls back to time.Now if
 // the exchange doesn't report one), but only if book.IsValid() — an
 // update/snapshot with an empty side or a crossed bid/ask does not advance
-// lastEventTime. Either way, the stale metric is refreshed from the
-// resulting staleness state, via the same check IsStale uses.
+// lastEventTime, and is logged at most once per invalidBookLogInterval.
+// Either way, the stale metric is refreshed from the resulting staleness
+// state, via the same check IsStale uses.
 func (m *StreamBookMonitor) recordEvent(book SliceOrderBook) {
-	if ok, _ := book.IsValid(); ok {
+	if ok, err := book.IsValid(); ok {
 		m.mu.Lock()
 		m.lastEventTime = defaultTime(book.Time, time.Now)
 		m.mu.Unlock()
+	} else if m.invalidBookLogLimiter != nil && m.invalidBookLogLimiter.Allow() {
+		logger.WithError(err).Warnf("%s %s order book event is invalid, not counting it as a fresh update",
+			m.book.Exchange, book.Symbol)
 	}
 
 	if m.isStale(time.Now()) {
