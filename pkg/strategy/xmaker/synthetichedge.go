@@ -162,7 +162,9 @@ func (s *SyntheticHedge) InitializeAndBind(sessions map[string]*bbgo.ExchangeSes
 		s.sourceMarket.positionExposure.OnClose(strategy.positionExposure.Close)
 
 		if strategy.SourceBookUpdateMonitor != nil && strategy.SourceBookUpdateMonitor.Enabled {
-			s.sourceMarket.BindBookUpdateMonitor(cloneBookUpdateMonitor(strategy.SourceBookUpdateMonitor))
+			monitor := cloneBookUpdateMonitor(strategy.SourceBookUpdateMonitor)
+			monitor.SetStrategy(strategy)
+			s.sourceMarket.BindBookUpdateMonitor(monitor)
 		}
 	} else {
 		// the split hedge binds the position exposure and the redispatch callbacks to the strategy,
@@ -187,7 +189,9 @@ func (s *SyntheticHedge) InitializeAndBind(sessions map[string]*bbgo.ExchangeSes
 	s.fiatMarket.Position.StrategyInstanceID = strategy.InstanceID()
 
 	if strategy.SourceBookUpdateMonitor != nil && strategy.SourceBookUpdateMonitor.Enabled {
-		s.fiatMarket.BindBookUpdateMonitor(cloneBookUpdateMonitor(strategy.SourceBookUpdateMonitor))
+		monitor := cloneBookUpdateMonitor(strategy.SourceBookUpdateMonitor)
+		monitor.SetStrategy(strategy)
+		s.fiatMarket.BindBookUpdateMonitor(monitor)
 	}
 
 	if err := s.initialize(strategy); err != nil {
