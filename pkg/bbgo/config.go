@@ -195,6 +195,12 @@ type BacktestAccount struct {
 	MakerFeeRate fixedpoint.Value `json:"makerFeeRate,omitempty" yaml:"makerFeeRate,omitempty"`
 	TakerFeeRate fixedpoint.Value `json:"takerFeeRate,omitempty" yaml:"takerFeeRate,omitempty"`
 
+	// MakerFeePerUnit and TakerFeePerUnit are fixed fees in the quote currency, charged per unit of
+	// the filled base quantity on top of the rate-based fee. They model per-contract (per-lot)
+	// commissions, and are only supported with the quote fee mode.
+	MakerFeePerUnit fixedpoint.Value `json:"makerFeePerUnit,omitempty" yaml:"makerFeePerUnit,omitempty"`
+	TakerFeePerUnit fixedpoint.Value `json:"takerFeePerUnit,omitempty" yaml:"takerFeePerUnit,omitempty"`
+
 	PessimisticMakerFill bool `json:"pessimisticMakerFill,omitempty" yaml:"pessimisticMakerFill,omitempty"`
 
 	// ExpireOrdersOnGap cancels all resting orders when the time between two consecutive klines of

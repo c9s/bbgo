@@ -68,6 +68,10 @@ type SimplePriceMatching struct {
 
 	feeModeFunction FeeModeFunction
 
+	// makerFeePerUnit and takerFeePerUnit are fixed quote-currency fees per unit of base quantity
+	makerFeePerUnit fixedpoint.Value
+	takerFeePerUnit fixedpoint.Value
+
 	pessimisticMakerFill bool
 
 	// expireOrdersOnGap cancels the resting orders when the gap between two klines exceeds it,
@@ -144,7 +148,7 @@ func (m *SimplePriceMatching) CancelOrder(o types.Order) (types.Order, error) {
 			price = o.StopPrice
 		}
 
-		if err := m.account.UnlockBalance(m.Market.QuoteCurrency, price.Mul(o.Quantity)); err != nil {
+		if err := m.account.UnlockBalance(m.Market.QuoteCurrency, price.Mul(o.Quantity).Add(m.buyFeeReserve(o.Quantity))); err != nil {
 			return o, err
 		}
 
@@ -200,7 +204,8 @@ func (m *SimplePriceMatching) PlaceOrder(o types.SubmitOrder) (*types.Order, *ty
 
 	switch o.Side {
 	case types.SideTypeBuy:
-		if err := m.account.LockBalance(m.Market.QuoteCurrency, quoteQuantity); err != nil {
+		// the fee per unit is paid in the quote currency, reserve it so that the fill can not overdraw the balance
+		if err := m.account.LockBalance(m.Market.QuoteCurrency, quoteQuantity.Add(m.buyFeeReserve(o.Quantity))); err != nil {
 			return nil, nil, err
 		}
 
@@ -310,6 +315,11 @@ func (m *SimplePriceMatching) executeTrade(trade types.Trade) {
 	if trade.IsBuyer {
 		err = m.account.UseLockedBalance(m.Market.QuoteCurrency, trade.QuoteQuantity)
 
+		// release the fee reserve of the buy order, the fee itself is deducted below
+		if reserve := m.buyFeeReserve(trade.Quantity); err == nil && reserve.Sign() > 0 {
+			err = m.account.UnlockBalance(m.Market.QuoteCurrency, reserve)
+		}
+
 		// all-in buy trade, we can only deduct the fee from the quote quantity and re-calculate the base quantity
 		switch trade.FeeCurrency {
 		case m.Market.QuoteCurrency:
@@ -343,6 +353,12 @@ func (m *SimplePriceMatching) executeTrade(trade types.Trade) {
 	m.EmitBalanceUpdate(m.account.Balances())
 }
 
+// buyFeeReserve returns the quote balance a buy order reserves for its fee per unit.
+// Whether the order fills as a maker or as a taker is not known when it is placed, so the higher fee is reserved.
+func (m *SimplePriceMatching) buyFeeReserve(quantity fixedpoint.Value) fixedpoint.Value {
+	return quantity.Mul(fixedpoint.Max(m.makerFeePerUnit, m.takerFeePerUnit))
+}
+
 func (m *SimplePriceMatching) getFeeRate(isMaker bool) (feeRate fixedpoint.Value) {
 	// BINANCE uses 0.1% for both maker and taker
 	// MAX uses 0.050% for maker and 0.15% for taker
@@ -366,6 +382,11 @@ func (m *SimplePriceMatching) newTradeFromOrder(order *types.Order, isMaker bool
 		fee, feeCurrency = m.feeModeFunction(order, &m.Market, feeRate)
 	} else {
 		fee, feeCurrency = feeModeFunctionQuote(order, &m.Market, feeRate)
+	}
+
+	// the fixed fee is denominated in the quote currency, NewExchange rejects the other fee modes
+	if feeCurrency == m.Market.QuoteCurrency {
+		fee = fee.Add(feePerUnit(order, isMaker, m.makerFeePerUnit, m.takerFeePerUnit))
 	}
 
 	// update order time
@@ -508,7 +529,7 @@ func (m *SimplePriceMatching) buyToPrice(price fixedpoint.Value) (closedOrders [
 			executedPrice = o.AveragePrice
 		}
 
-		trade := m.newTradeFromOrder(&o, !isTakerOrder(o), executedPrice)
+		trade := m.newTradeFromOrder(&o, !isTriggeredMarketOrder(o) && !isTakerOrder(o), executedPrice)
 		m.executeTrade(trade)
 		closedOrders[i] = o
 
@@ -636,7 +657,7 @@ func (m *SimplePriceMatching) sellToPrice(price fixedpoint.Value) (closedOrders 
 			executedPrice = o.AveragePrice
 		}
 
-		trade := m.newTradeFromOrder(&o, !isTakerOrder(o), executedPrice)
+		trade := m.newTradeFromOrder(&o, !isTriggeredMarketOrder(o) && !isTakerOrder(o), executedPrice)
 		m.executeTrade(trade)
 		closedOrders[i] = o
 
@@ -778,6 +799,12 @@ func (m *SimplePriceMatching) newOrder(o types.SubmitOrder, orderID uint64) type
 		CreationTime:     types.Time(m.currentTime),
 		UpdateTime:       types.Time(m.currentTime),
 	}
+}
+
+// isTriggeredMarketOrder reports whether the closed order is a stop market order that was triggered.
+// buyToPrice and sellToPrice convert it into a market order, which takes liquidity.
+func isTriggeredMarketOrder(o types.Order) bool {
+	return o.Type == types.OrderTypeMarket
 }
 
 func isTakerOrder(o types.Order) bool {
