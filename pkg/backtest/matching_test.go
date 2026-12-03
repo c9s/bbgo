@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/c9s/bbgo/pkg/bbgo"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
 )
@@ -650,6 +651,13 @@ func TestSimplePriceMatching_expireOrdersOnGap(t *testing.T) {
 		assert.Empty(t, engine.bidOrders)
 		assert.Empty(t, engine.askOrders)
 
+		// the expired orders can still be queried
+		for _, o := range canceled {
+			queried, ok := engine.getOrder(o.OrderID)
+			assert.True(t, ok)
+			assert.Equal(t, types.OrderStatusCanceled, queried.Status)
+		}
+
 		balances := engine.account.Balances()
 		assert.Equal(t, "1000000", balances["USDT"].Available.String())
 		assert.Equal(t, "0", balances["USDT"].Locked.String())
@@ -689,4 +697,167 @@ func TestSimplePriceMatching_CancelStopMarketBuyUnlocksBalance(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, "0", engine.account.Balances()["USDT"].Locked.String())
 	assert.Equal(t, "1000000", engine.account.Balances()["USDT"].Available.String())
+}
+
+func TestSimplePriceMatching_expireOrdersOnGapBoundary(t *testing.T) {
+	market := getTestMarket()
+	t1 := time.Date(2021, 7, 1, 13, 44, 0, 0, time.UTC)
+	lastEnd := t1.Add(time.Minute - time.Millisecond)
+
+	newKLine := func(start time.Time) types.KLine {
+		p := fixedpoint.NewFromFloat(30000.0)
+		return types.KLine{
+			Symbol: market.Symbol, Interval: types.Interval1m,
+			StartTime: types.Time(start), EndTime: types.Time(start.Add(time.Minute - time.Millisecond)),
+			Open: p, High: p, Low: p, Close: p,
+		}
+	}
+
+	run := func(nextStart time.Time) int {
+		engine := &SimplePriceMatching{
+			account:           getTestAccount(),
+			Market:            market,
+			closedOrders:      make(map[uint64]types.Order),
+			lastPrice:         fixedpoint.NewFromFloat(30000.0),
+			expireOrdersOnGap: 15 * time.Minute,
+		}
+		engine.processKLine(newKLine(t1))
+		_, _, err := engine.PlaceOrder(newLimitOrder(market.Symbol, types.SideTypeBuy, 29000.0, 1.0))
+		assert.NoError(t, err)
+		engine.processKLine(newKLine(nextStart))
+		return len(engine.bidOrders)
+	}
+
+	// the gap is measured from the end of the previous kline to the start of the next one
+	assert.Equal(t, 1, run(lastEnd.Add(15*time.Minute)), "a gap equal to the duration keeps the order")
+	assert.Equal(t, 0, run(lastEnd.Add(15*time.Minute+time.Millisecond)), "a gap longer than the duration expires the order")
+}
+
+func TestSimplePriceMatching_expireOrdersOnGapFirstKLine(t *testing.T) {
+	market := getTestMarket()
+	engine := &SimplePriceMatching{
+		account:           getTestAccount(),
+		Market:            market,
+		closedOrders:      make(map[uint64]types.Order),
+		lastPrice:         fixedpoint.NewFromFloat(30000.0),
+		expireOrdersOnGap: 15 * time.Minute,
+	}
+
+	// no kline was processed yet, so there is no gap to measure
+	_, _, err := engine.PlaceOrder(newLimitOrder(market.Symbol, types.SideTypeBuy, 29000.0, 1.0))
+	assert.NoError(t, err)
+
+	p := fixedpoint.NewFromFloat(30000.0)
+	start := time.Date(2021, 7, 1, 8, 45, 0, 0, time.UTC)
+	engine.processKLine(types.KLine{
+		Symbol: market.Symbol, Interval: types.Interval1m,
+		StartTime: types.Time(start), EndTime: types.Time(start.Add(time.Minute - time.Millisecond)),
+		Open: p, High: p, Low: p, Close: p,
+	})
+	assert.Len(t, engine.bidOrders, 1)
+}
+
+func TestSimplePriceMatching_expireOrdersOnGapStopOrders(t *testing.T) {
+	market := getTestMarket()
+	t1 := time.Date(2021, 7, 1, 13, 44, 0, 0, time.UTC)
+	newKLine := func(start time.Time, low, high float64) types.KLine {
+		return types.KLine{
+			Symbol: market.Symbol, Interval: types.Interval1m,
+			StartTime: types.Time(start), EndTime: types.Time(start.Add(time.Minute - time.Millisecond)),
+			Open: fixedpoint.NewFromFloat(low), Low: fixedpoint.NewFromFloat(low),
+			High: fixedpoint.NewFromFloat(high), Close: fixedpoint.NewFromFloat(high),
+		}
+	}
+
+	engine := &SimplePriceMatching{
+		account:           getTestAccount(),
+		Market:            market,
+		closedOrders:      make(map[uint64]types.Order),
+		lastPrice:         fixedpoint.NewFromFloat(30000.0),
+		expireOrdersOnGap: 15 * time.Minute,
+	}
+	var trades []types.Trade
+	engine.OnTradeUpdate(func(trade types.Trade) { trades = append(trades, trade) })
+
+	engine.processKLine(newKLine(t1, 30000.0, 30000.0))
+
+	_, _, err := engine.PlaceOrder(types.SubmitOrder{
+		Symbol: market.Symbol, Side: types.SideTypeBuy, Type: types.OrderTypeStopMarket,
+		Quantity: fixedpoint.NewFromFloat(1.0), StopPrice: fixedpoint.NewFromFloat(31000.0),
+	})
+	assert.NoError(t, err)
+	_, _, err = engine.PlaceOrder(types.SubmitOrder{
+		Symbol: market.Symbol, Side: types.SideTypeSell, Type: types.OrderTypeStopLimit,
+		Quantity: fixedpoint.NewFromFloat(1.0), StopPrice: fixedpoint.NewFromFloat(29000.0), Price: fixedpoint.NewFromFloat(28900.0),
+		TimeInForce: types.TimeInForceGTC,
+	})
+	assert.NoError(t, err)
+	assert.Len(t, engine.bidOrders, 1)
+	assert.Len(t, engine.askOrders, 1)
+
+	// the kline after the gap crosses both stop prices
+	engine.processKLine(newKLine(t1.Add(76*time.Minute), 28000.0, 32000.0))
+
+	assert.Empty(t, trades)
+	assert.Empty(t, engine.bidOrders)
+	assert.Empty(t, engine.askOrders)
+	balances := engine.account.Balances()
+	assert.Equal(t, "0", balances["USDT"].Locked.String())
+	assert.Equal(t, "1000000", balances["USDT"].Available.String())
+	assert.Equal(t, "0", balances["BTC"].Locked.String())
+	assert.Equal(t, "100", balances["BTC"].Available.String())
+}
+
+func TestSimplePriceMatching_CancelStopLimitBuyUnlocksBalance(t *testing.T) {
+	market := getTestMarket()
+	engine := &SimplePriceMatching{
+		account:      getTestAccount(),
+		Market:       market,
+		closedOrders: make(map[uint64]types.Order),
+		lastPrice:    fixedpoint.NewFromFloat(30000.0),
+	}
+
+	// a stop limit order is locked by its limit price, not by its stop price
+	order, trade, err := engine.PlaceOrder(types.SubmitOrder{
+		Symbol: market.Symbol, Side: types.SideTypeBuy, Type: types.OrderTypeStopLimit,
+		Quantity: fixedpoint.NewFromFloat(1.0), StopPrice: fixedpoint.NewFromFloat(31000.0), Price: fixedpoint.NewFromFloat(31500.0),
+		TimeInForce: types.TimeInForceGTC,
+	})
+	assert.NoError(t, err)
+	assert.Nil(t, trade)
+	assert.Equal(t, "31500", engine.account.Balances()["USDT"].Locked.String())
+
+	_, err = engine.CancelOrder(*order)
+	assert.NoError(t, err)
+	assert.Equal(t, "0", engine.account.Balances()["USDT"].Locked.String())
+	assert.Equal(t, "1000000", engine.account.Balances()["USDT"].Available.String())
+}
+
+func TestExchange_expireOrdersOnGapConfig(t *testing.T) {
+	market := getTestMarket()
+	gap := types.Duration(15 * time.Minute)
+	newExchange := func(account bbgo.BacktestAccount) *Exchange {
+		return &Exchange{
+			sourceName:    types.ExchangeBinance,
+			account:       getTestAccount(),
+			config:        &bbgo.Backtest{Accounts: map[string]bbgo.BacktestAccount{"binance": account}},
+			matchingBooks: make(map[string]*SimplePriceMatching),
+		}
+	}
+
+	e := newExchange(bbgo.BacktestAccount{ExpireOrdersOnGap: &gap})
+	e._addMatchingBook(market.Symbol, market)
+	assert.Equal(t, 15*time.Minute, e.matchingBooks[market.Symbol].expireOrdersOnGap)
+
+	e = newExchange(bbgo.BacktestAccount{})
+	e._addMatchingBook(market.Symbol, market)
+	assert.Equal(t, time.Duration(0), e.matchingBooks[market.Symbol].expireOrdersOnGap)
+
+	// a negative duration is rejected before the markets are loaded, so no exchange is needed
+	negative := types.Duration(-time.Minute)
+	ex, err := NewExchange(types.ExchangeBinance, nil, nil, &bbgo.Backtest{
+		Accounts: map[string]bbgo.BacktestAccount{"binance": {ExpireOrdersOnGap: &negative}},
+	})
+	assert.Error(t, err)
+	assert.Nil(t, ex)
 }
