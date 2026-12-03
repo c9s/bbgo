@@ -70,6 +70,10 @@ type SimplePriceMatching struct {
 
 	pessimisticMakerFill bool
 
+	// expireOrdersOnGap cancels the resting orders when the gap between two klines exceeds it,
+	// zero means disabled
+	expireOrdersOnGap time.Duration
+
 	account *types.Account
 
 	tradeUpdateCallbacks   []func(trade types.Trade)
@@ -134,7 +138,13 @@ func (m *SimplePriceMatching) CancelOrder(o types.Order) (types.Order, error) {
 
 	switch o.Side {
 	case types.SideTypeBuy:
-		if err := m.account.UnlockBalance(m.Market.QuoteCurrency, o.Price.Mul(o.Quantity)); err != nil {
+		// a stop market order has no limit price, PlaceOrder locked the quote balance by its stop price
+		price := o.Price
+		if o.Type == types.OrderTypeStopMarket {
+			price = o.StopPrice
+		}
+
+		if err := m.account.UnlockBalance(m.Market.QuoteCurrency, price.Mul(o.Quantity)); err != nil {
 			return o, err
 		}
 
@@ -660,7 +670,41 @@ func (m *SimplePriceMatching) getOrder(orderID uint64) (types.Order, bool) {
 	return types.Order{}, false
 }
 
+// expireOrdersOnKLineGap cancels all resting orders if the given kline starts more than
+// expireOrdersOnGap after the previous kline ended, i.e. the market was closed in between.
+func (m *SimplePriceMatching) expireOrdersOnKLineGap(kline types.KLine) {
+	if m.expireOrdersOnGap <= 0 || m.lastKLine.EndTime.Time().IsZero() {
+		return
+	}
+
+	if kline.StartTime.Time().Sub(m.lastKLine.EndTime.Time()) <= m.expireOrdersOnGap {
+		return
+	}
+
+	m.mu.Lock()
+	orders := make([]types.Order, 0, len(m.bidOrders)+len(m.askOrders))
+	orders = append(orders, m.bidOrders...)
+	orders = append(orders, m.askOrders...)
+	m.mu.Unlock()
+
+	for _, o := range orders {
+		// keep the expired order, so that the strategy can still query its status.
+		// it is stored before CancelOrder emits the order update, so that it is queryable from the update callback.
+		expiredOrder := o
+		expiredOrder.Status = types.OrderStatusCanceled
+		m.closedOrders[o.OrderID] = expiredOrder
+
+		if _, err := m.CancelOrder(o); err != nil {
+			// the order was resting a moment ago, so this is a locked balance inconsistency, same as in executeTrade
+			panic(errors.Wrapf(err, "unable to expire order %d on kline gap", o.OrderID))
+		}
+	}
+}
+
 func (m *SimplePriceMatching) processKLine(kline types.KLine) {
+	// the orders expire at the previous session close, so they are canceled before the clock moves
+	m.expireOrdersOnKLineGap(kline)
+
 	m.currentTime = kline.EndTime.Time()
 
 	if m.lastPrice.IsZero() {

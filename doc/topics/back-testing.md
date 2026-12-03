@@ -35,6 +35,12 @@ backtest:
   accounts:
     # the initial account balance you want to start with
     binance: # exchange name
+      # expireOrdersOnGap is optional. when the time between two consecutive klines exceeds
+      # this duration, all resting orders are canceled before the next kline is matched.
+      # use it for markets with trading sessions, where open orders expire at the session close.
+      # the gap is measured from the end time of a kline (e.g. 13:44:59.999) to the start time of the next one,
+      # so set it below the shortest session break, not equal to it.
+      # expireOrdersOnGap: 15m
       balances:
         BTC: 0.0
         USDT: 10000.0

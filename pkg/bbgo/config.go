@@ -197,6 +197,12 @@ type BacktestAccount struct {
 
 	PessimisticMakerFill bool `json:"pessimisticMakerFill,omitempty" yaml:"pessimisticMakerFill,omitempty"`
 
+	// ExpireOrdersOnGap cancels all resting orders when the time between two consecutive klines of
+	// the matching interval exceeds the given duration, before the kline after the gap is matched.
+	// It models day orders on markets with trading sessions: an order that is still open at the
+	// session close does not carry over to the next session. Unset (default) disables it.
+	ExpireOrdersOnGap *types.Duration `json:"expireOrdersOnGap,omitempty" yaml:"expireOrdersOnGap,omitempty"`
+
 	Balances BacktestAccountBalanceMap `json:"balances" yaml:"balances"`
 }
 
