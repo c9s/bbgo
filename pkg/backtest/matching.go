@@ -688,14 +688,16 @@ func (m *SimplePriceMatching) expireOrdersOnKLineGap(kline types.KLine) {
 	m.mu.Unlock()
 
 	for _, o := range orders {
-		canceledOrder, err := m.CancelOrder(o)
-		if err != nil {
-			klineMatchingLogger.WithError(err).Errorf("unable to expire order %d on kline gap", o.OrderID)
-			continue
-		}
+		// keep the expired order, so that the strategy can still query its status.
+		// it is stored before CancelOrder emits the order update, so that it is queryable from the update callback.
+		expiredOrder := o
+		expiredOrder.Status = types.OrderStatusCanceled
+		m.closedOrders[o.OrderID] = expiredOrder
 
-		// keep the expired order, so that the strategy can still query its status
-		m.closedOrders[canceledOrder.OrderID] = canceledOrder
+		if _, err := m.CancelOrder(o); err != nil {
+			// the order was resting a moment ago, so this is a locked balance inconsistency, same as in executeTrade
+			panic(errors.Wrapf(err, "unable to expire order %d on kline gap", o.OrderID))
+		}
 	}
 }
 

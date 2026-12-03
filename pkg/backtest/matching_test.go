@@ -861,3 +861,76 @@ func TestExchange_expireOrdersOnGapConfig(t *testing.T) {
 	assert.Error(t, err)
 	assert.Nil(t, ex)
 }
+
+func TestSimplePriceMatching_expireOrdersOnGapQueryableInCallback(t *testing.T) {
+	market := getTestMarket()
+	t1 := time.Date(2021, 7, 1, 13, 44, 0, 0, time.UTC)
+	p := fixedpoint.NewFromFloat(30000.0)
+	newKLine := func(start time.Time) types.KLine {
+		return types.KLine{
+			Symbol: market.Symbol, Interval: types.Interval1m,
+			StartTime: types.Time(start), EndTime: types.Time(start.Add(time.Minute - time.Millisecond)),
+			Open: p, High: p, Low: p, Close: p,
+		}
+	}
+
+	engine := &SimplePriceMatching{
+		account:           getTestAccount(),
+		Market:            market,
+		closedOrders:      make(map[uint64]types.Order),
+		lastPrice:         p,
+		expireOrdersOnGap: 15 * time.Minute,
+	}
+	engine.processKLine(newKLine(t1))
+
+	order, _, err := engine.PlaceOrder(newLimitOrder(market.Symbol, types.SideTypeBuy, 29000.0, 1.0))
+	assert.NoError(t, err)
+
+	queried := 0
+	engine.OnOrderUpdate(func(o types.Order) {
+		if o.Status != types.OrderStatusCanceled {
+			return
+		}
+		got, ok := engine.getOrder(o.OrderID)
+		assert.True(t, ok)
+		assert.Equal(t, types.OrderStatusCanceled, got.Status)
+		queried++
+	})
+
+	engine.processKLine(newKLine(t1.Add(76 * time.Minute)))
+	assert.Equal(t, 1, queried)
+
+	// a failed unlock is a balance inconsistency, it must not be swallowed
+	order, _, err = engine.PlaceOrder(newLimitOrder(market.Symbol, types.SideTypeBuy, 29000.0, 1.0))
+	assert.NoError(t, err)
+	assert.NoError(t, engine.account.UseLockedBalance("USDT", order.Price.Mul(order.Quantity)))
+	assert.Panics(t, func() { engine.processKLine(newKLine(t1.Add(200 * time.Minute))) })
+}
+
+func TestSimplePriceMatching_expireOrdersOnGapZeroDisabled(t *testing.T) {
+	market := getTestMarket()
+	zero := types.Duration(0)
+	e := &Exchange{
+		sourceName:    types.ExchangeBinance,
+		account:       getTestAccount(),
+		config:        &bbgo.Backtest{Accounts: map[string]bbgo.BacktestAccount{"binance": {ExpireOrdersOnGap: &zero}}},
+		matchingBooks: make(map[string]*SimplePriceMatching),
+	}
+	e._addMatchingBook(market.Symbol, market)
+	engine := e.matchingBooks[market.Symbol]
+
+	t1 := time.Date(2021, 7, 1, 13, 44, 0, 0, time.UTC)
+	p := fixedpoint.NewFromFloat(30000.0)
+	for _, start := range []time.Time{t1, t1.Add(76 * time.Minute)} {
+		if start != t1 {
+			_, _, err := engine.PlaceOrder(newLimitOrder(market.Symbol, types.SideTypeBuy, 29000.0, 1.0))
+			assert.NoError(t, err)
+		}
+		engine.processKLine(types.KLine{
+			Symbol: market.Symbol, Interval: types.Interval1m,
+			StartTime: types.Time(start), EndTime: types.Time(start.Add(time.Minute - time.Millisecond)),
+			Open: p, High: p, Low: p, Close: p,
+		})
+	}
+	assert.Len(t, engine.bidOrders, 1)
+}
