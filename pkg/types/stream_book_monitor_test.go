@@ -144,38 +144,71 @@ func TestStreamBookMonitor_recordEvent_fallsBackToNowWhenServerTimeIsZero(t *tes
 	assert.False(t, m.lastEventTime.After(after))
 }
 
-func TestStreamBookMonitor_recordEvent_ignoresInvalidUpdate(t *testing.T) {
-	t.Run("empty sides", func(t *testing.T) {
+func TestStreamBookMonitor_recordUpdate(t *testing.T) {
+	pv := func(price int64) PriceVolumeSlice {
+		return PriceVolumeSlice{{Price: fixedpoint.NewFromInt(price), Volume: fixedpoint.NewFromInt(1)}}
+	}
+
+	t.Run("empty sides are ignored", func(t *testing.T) {
 		m, book := newTestStreamBookMonitor()
 
 		book.EmitUpdate(SliceOrderBook{Symbol: book.Symbol, Time: time.Now()})
 		assert.True(t, m.lastEventTime.IsZero(), "an update with no bids/asks must not count as a fresh event")
 	})
 
-	t.Run("crossed book", func(t *testing.T) {
+	t.Run("bid-only update records", func(t *testing.T) {
 		m, book := newTestStreamBookMonitor()
 
-		book.EmitUpdate(SliceOrderBook{
-			Symbol: book.Symbol,
-			Time:   time.Now(),
-			Bids:   PriceVolumeSlice{{Price: fixedpoint.NewFromInt(200), Volume: fixedpoint.NewFromInt(1)}},
-			Asks:   PriceVolumeSlice{{Price: fixedpoint.NewFromInt(100), Volume: fixedpoint.NewFromInt(1)}},
-		})
-		assert.True(t, m.lastEventTime.IsZero(), "a crossed bid/ask must not count as a fresh event")
+		book.EmitUpdate(SliceOrderBook{Symbol: book.Symbol, Time: time.Now(), Bids: pv(100)})
+		assert.False(t, m.lastEventTime.IsZero())
 	})
 
-	t.Run("valid update following an invalid one still records", func(t *testing.T) {
+	t.Run("ask-only update records", func(t *testing.T) {
 		m, book := newTestStreamBookMonitor()
 
-		book.EmitUpdate(SliceOrderBook{Symbol: book.Symbol, Time: time.Now()})
+		book.EmitUpdate(SliceOrderBook{Symbol: book.Symbol, Time: time.Now(), Asks: pv(101)})
+		assert.False(t, m.lastEventTime.IsZero())
+	})
+
+	t.Run("crossed update records", func(t *testing.T) {
+		m, book := newTestStreamBookMonitor()
+
+		book.EmitUpdate(SliceOrderBook{Symbol: book.Symbol, Time: time.Now(), Bids: pv(200), Asks: pv(100)})
+		assert.False(t, m.lastEventTime.IsZero(), "an update is a diff and is not checked for a crossed bid/ask")
+	})
+}
+
+func TestStreamBookMonitor_recordSnapshot(t *testing.T) {
+	pv := func(price int64) PriceVolumeSlice {
+		return PriceVolumeSlice{{Price: fixedpoint.NewFromInt(price), Volume: fixedpoint.NewFromInt(1)}}
+	}
+
+	t.Run("empty side is ignored", func(t *testing.T) {
+		m, book := newTestStreamBookMonitor()
+
+		book.EmitSnapshot(SliceOrderBook{Symbol: book.Symbol, Time: time.Now(), Bids: pv(100)})
+		assert.True(t, m.lastEventTime.IsZero(), "a snapshot with an empty side must not count as a fresh event")
+	})
+
+	t.Run("crossed snapshot is ignored", func(t *testing.T) {
+		m, book := newTestStreamBookMonitor()
+
+		book.EmitSnapshot(SliceOrderBook{Symbol: book.Symbol, Time: time.Now(), Bids: pv(200), Asks: pv(100)})
+		assert.True(t, m.lastEventTime.IsZero(), "a crossed snapshot must not count as a fresh event")
+	})
+
+	t.Run("valid snapshot following an invalid one records", func(t *testing.T) {
+		m, book := newTestStreamBookMonitor()
+
+		book.EmitSnapshot(SliceOrderBook{Symbol: book.Symbol, Time: time.Now()})
 		assert.True(t, m.lastEventTime.IsZero())
 
-		book.EmitUpdate(validOrderBook(book.Symbol, time.Now()))
+		book.EmitSnapshot(validOrderBook(book.Symbol, time.Now()))
 		assert.False(t, m.lastEventTime.IsZero())
 	})
 }
 
-func TestStreamBookMonitor_recordEvent_rateLimitsInvalidUpdateLog(t *testing.T) {
+func TestStreamBookMonitor_recordSnapshot_rateLimitsInvalidSnapshotLog(t *testing.T) {
 	hook := logrustest.NewLocal(logger.Logger)
 	defer hook.Reset()
 
@@ -185,7 +218,7 @@ func TestStreamBookMonitor_recordEvent_rateLimitsInvalidUpdateLog(t *testing.T) 
 		n := 0
 		for _, e := range hook.AllEntries() {
 			if e.Level == logrus.WarnLevel && e.Data[logrus.ErrorKey] != nil &&
-				strings.Contains(e.Message, "order book event is invalid") {
+				strings.Contains(e.Message, "order book snapshot is invalid") {
 				n++
 			}
 		}
@@ -193,12 +226,13 @@ func TestStreamBookMonitor_recordEvent_rateLimitsInvalidUpdateLog(t *testing.T) 
 	}
 
 	for i := 0; i < 5; i++ {
-		book.EmitUpdate(SliceOrderBook{Symbol: book.Symbol, Time: time.Now()})
+		book.EmitSnapshot(SliceOrderBook{Symbol: book.Symbol, Time: time.Now()})
 	}
-	assert.Equal(t, 1, countInvalidLogs(), "repeated invalid updates must be logged at most once per interval")
+	assert.Equal(t, 1, countInvalidLogs(), "repeated invalid snapshots must be logged at most once per interval")
 
-	// valid updates are never logged
-	book.EmitUpdate(validOrderBook(book.Symbol, time.Now()))
+	// valid snapshots and empty updates are never logged
+	book.EmitSnapshot(validOrderBook(book.Symbol, time.Now()))
+	book.EmitUpdate(SliceOrderBook{Symbol: book.Symbol, Time: time.Now()})
 	assert.Equal(t, 1, countInvalidLogs())
 }
 
