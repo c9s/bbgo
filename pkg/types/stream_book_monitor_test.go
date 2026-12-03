@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/c9s/bbgo/pkg/fixedpoint"
@@ -200,4 +202,63 @@ func TestStreamBookMonitor_ReconnectIfStale(t *testing.T) {
 		m, _ := newTestStreamBookMonitor()
 		assert.False(t, m.ReconnectIfStale(time.Now()))
 	})
+}
+
+func gaugeValue(t *testing.T, g prometheus.Gauge) float64 {
+	t.Helper()
+	var metric dto.Metric
+	if err := g.Write(&metric); err != nil {
+		t.Fatalf("write gauge: %v", err)
+	}
+	return metric.GetGauge().GetValue()
+}
+
+type stubStrategyIDProvider struct{ id, instanceID string }
+
+func (s stubStrategyIDProvider) ID() string         { return s.id }
+func (s stubStrategyIDProvider) InstanceID() string { return s.instanceID }
+
+func TestStreamBookMonitor_SetStrategy_labelsMetrics(t *testing.T) {
+	m := &StreamBookMonitor{
+		Enabled:           true,
+		StaleThreshold:    Duration(5 * time.Second),
+		ReconnectCooldown: Duration(time.Minute),
+	}
+	m.SetStrategy(stubStrategyIDProvider{id: "xmaker", instanceID: "xmaker:ETHUSDT-test"})
+
+	book := NewStreamBook("ETHUSDT", ExchangeBinance)
+	m.Bind(book)
+
+	labels := prometheus.Labels{
+		"strategy_type": "xmaker",
+		"strategy_id":   "xmaker:ETHUSDT-test",
+		"symbol":        "ETHUSDT",
+		"exchange":      string(ExchangeBinance),
+	}
+
+	// no event observed yet: stale
+	assert.True(t, m.IsStale(time.Now()))
+	assert.Equal(t, 1.0, gaugeValue(t, streamBookStaleMetrics.With(labels)))
+
+	book.EmitUpdate(validOrderBook("ETHUSDT", time.Now()))
+	assert.Equal(t, 0.0, gaugeValue(t, streamBookStaleMetrics.With(labels)))
+}
+
+func TestStreamBookMonitor_withoutSetStrategy_usesEmptyLabels(t *testing.T) {
+	m := &StreamBookMonitor{
+		Enabled:           true,
+		StaleThreshold:    Duration(5 * time.Second),
+		ReconnectCooldown: Duration(time.Minute),
+	}
+	book := NewStreamBook("USDCUSDT", ExchangeBinance)
+	assert.NotPanics(t, func() { m.Bind(book) })
+
+	assert.True(t, m.IsStale(time.Now()))
+	labels := prometheus.Labels{
+		"strategy_type": "",
+		"strategy_id":   "",
+		"symbol":        "USDCUSDT",
+		"exchange":      string(ExchangeBinance),
+	}
+	assert.Equal(t, 1.0, gaugeValue(t, streamBookStaleMetrics.With(labels)))
 }

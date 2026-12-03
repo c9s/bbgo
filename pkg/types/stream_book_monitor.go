@@ -12,13 +12,13 @@ var streamBookStaleMetrics = prometheus.NewGaugeVec(
 	prometheus.GaugeOpts{
 		Name: "bbgo_stream_order_book_stale",
 		Help: "whether a stream order book's update frequency is too low (stale): 1 = stale, 0 = fresh",
-	}, []string{"symbol", "exchange"})
+	}, []string{"strategy_type", "strategy_id", "symbol", "exchange"})
 
 var streamBookReconnectMetrics = prometheus.NewCounterVec(
 	prometheus.CounterOpts{
 		Name: "bbgo_stream_order_book_reconnect_total",
 		Help: "number of times a stale stream order book triggered a reconnect of its websocket stream",
-	}, []string{"symbol", "exchange"})
+	}, []string{"strategy_type", "strategy_id", "symbol", "exchange"})
 
 func init() {
 	prometheus.MustRegister(streamBookStaleMetrics, streamBookReconnectMetrics)
@@ -51,6 +51,11 @@ type StreamBookMonitor struct {
 	ReconnectCooldown Duration `json:"reconnectCooldown"`
 
 	book *StreamOrderBook
+
+	// strategyType and strategyID label the metrics; set via SetStrategy,
+	// they default to "".
+	strategyType string
+	strategyID   string
 
 	mu            sync.Mutex
 	lastEventTime time.Time
@@ -87,14 +92,24 @@ func (m *StreamBookMonitor) Validate() error {
 	return nil
 }
 
+// SetStrategy sets the strategy_type (s.ID()) and strategy_id
+// (s.InstanceID()) metric labels. Call before Bind; the labels default to "".
+func (m *StreamBookMonitor) SetStrategy(s StrategyIDProvider) {
+	m.strategyType = s.ID()
+	m.strategyID = s.InstanceID()
+}
+
 // Bind attaches the monitor to book's OnUpdate/OnSnapshot callbacks and binds
-// the Prometheus metric using the book's symbol/exchange labels. Call after
+// the Prometheus metrics using the book's symbol/exchange labels and the
+// strategy labels set by SetStrategy (read at Bind time). Call after
 // book.BindStream.
 func (m *StreamBookMonitor) Bind(book *StreamOrderBook) {
 	m.book = book
 	labels := prometheus.Labels{
-		"symbol":   book.Symbol,
-		"exchange": string(book.Exchange),
+		"strategy_type": m.strategyType,
+		"strategy_id":   m.strategyID,
+		"symbol":        book.Symbol,
+		"exchange":      string(book.Exchange),
 	}
 	m.staleMetric = streamBookStaleMetrics.With(labels)
 	m.reconnectMetric = streamBookReconnectMetrics.With(labels)

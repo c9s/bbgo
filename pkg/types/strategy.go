@@ -19,3 +19,10 @@ package types
 type StrategyID interface {
 	ID() string
 }
+
+// StrategyIDProvider identifies a running strategy instance: ID() is the
+// strategy type (e.g. "xmaker"), InstanceID() the instance id.
+type StrategyIDProvider interface {
+	StrategyID
+	InstanceIDProvider
+}
