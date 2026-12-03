@@ -285,6 +285,7 @@ func (n *Notifier) PostLiveNote(obj livenote.Object, opts ...livenote.Option) er
 	var firstTimeHandles []string
 	var commentHandles []string
 	var comments []string
+	var commentObjects []any
 	var shouldCompare bool
 	var shouldPin bool
 	var ttl time.Duration = 0
@@ -299,6 +300,8 @@ func (n *Notifier) PostLiveNote(obj livenote.Object, opts ...livenote.Option) er
 		case *livenote.OptionComment:
 			comments = append(comments, val.Text)
 			commentHandles = append(commentHandles, val.Users...)
+		case *livenote.OptionCommentObject:
+			commentObjects = append(commentObjects, val.Object)
 		case *livenote.OptionCompare:
 			shouldCompare = val.Value
 		case *livenote.OptionPin:
@@ -387,6 +390,8 @@ func (n *Notifier) PostLiveNote(obj livenote.Object, opts ...livenote.Option) er
 			}, 100*time.Millisecond)
 		}
 
+		n.queueThreadObjects(context.Background(), respCh, respTs, commentObjects)
+
 	} else {
 		respCh, respTs, err := n.client.PostMessageContext(ctx, channel, slackOpts...)
 		if err != nil {
@@ -438,9 +443,33 @@ func (n *Notifier) PostLiveNote(obj livenote.Object, opts ...livenote.Option) er
 				},
 			}, 100*time.Millisecond)
 		}
+
+		n.queueThreadObjects(n.ctx, respCh, respTs, commentObjects)
 	}
 
 	return nil
+}
+
+// queueThreadObjects posts each object in the thread threadTs, rendered as Notify renders it
+func (n *Notifier) queueThreadObjects(ctx context.Context, channel, threadTs string, objs []any) {
+	for _, obj := range objs {
+		var opts []slack.MsgOption
+		switch a := obj.(type) {
+		case string:
+			opts = append(opts, slack.MsgOptionText(a, true))
+		case SlackAttachmentCreator:
+			opts = append(opts, slack.MsgOptionAttachments(a.SlackAttachment()))
+		default:
+			log.Errorf("slack thread message conversion error, unsupported object: %T %+v", a, a)
+			continue
+		}
+
+		n.queueTask(ctx, notifyTask{
+			channel:  channel,
+			threadTs: threadTs,
+			opts:     append(opts, slack.MsgOptionTS(threadTs)),
+		}, 100*time.Millisecond)
+	}
 }
 
 func (n *Notifier) Notify(obj interface{}, args ...interface{}) {

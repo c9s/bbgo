@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"gopkg.in/yaml.v3"
@@ -164,6 +165,11 @@ func TestLoadConfig(t *testing.T) {
 				assert.NotNil(t, config.Backtest.Accounts)
 				assert.NotNil(t, config.Backtest.Accounts["binance"].Balances)
 				assert.Len(t, config.Backtest.Accounts["binance"].Balances, 2)
+				assert.Equal(t, "0.4", config.Backtest.Accounts["binance"].MakerFeePerUnit.String())
+				assert.Equal(t, "0.5", config.Backtest.Accounts["binance"].TakerFeePerUnit.String())
+				if gap := config.Backtest.Accounts["binance"].ExpireOrdersOnGap; assert.NotNil(t, gap) {
+					assert.Equal(t, 15*time.Minute, gap.Duration())
+				}
 			},
 		},
 	}

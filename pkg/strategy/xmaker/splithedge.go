@@ -200,7 +200,7 @@ func (h *SplitHedge) initializeHedgeMarkets(sessions map[string]*bbgo.ExchangeSe
 	}
 
 	for name, config := range h.HedgeMarkets {
-		hedgeMarket, err := InitializeHedgeMarketFromConfig(config, sessions)
+		hedgeMarket, err := InitializeHedgeMarketFromConfig(config, sessions, strategy)
 		if err != nil {
 			return err
 		}
@@ -217,7 +217,9 @@ func (h *SplitHedge) initializeHedgeMarkets(sessions map[string]*bbgo.ExchangeSe
 		h.hedgeMarketInstances[name] = hedgeMarket
 
 		if strategy.SourceBookUpdateMonitor != nil && strategy.SourceBookUpdateMonitor.Enabled {
-			hedgeMarket.BindBookUpdateMonitor(cloneBookUpdateMonitor(strategy.SourceBookUpdateMonitor))
+			monitor := cloneBookUpdateMonitor(strategy.SourceBookUpdateMonitor)
+			monitor.SetStrategy(strategy)
+			hedgeMarket.BindBookUpdateMonitor(monitor)
 		}
 
 		hedgeMarket.Position.StrategyInstanceID = strategy.InstanceID()

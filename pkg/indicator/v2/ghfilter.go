@@ -66,9 +66,17 @@ func (s *GHFilterStream) update(value, uncertainty float64) float64 {
 	multiplier := 2.0 / float64(1+s.window) // EMA multiplier
 	s.a = multiplier*(value-s.lastMeasurement) + (1-multiplier)*s.a
 	s.b = multiplier*uncertainty/2 + (1-multiplier)*s.b
-	lambda := s.a / s.b
-	lambda2 := lambda * lambda
-	alpha := (-lambda2 + math.Sqrt(lambda2*lambda2+16*lambda2)) / 8
+
+	// When the measurement uncertainty stays zero (e.g. flat klines with
+	// high == low), s.b decays to zero and s.a / s.b would be NaN or Inf,
+	// poisoning the output. With no measurement uncertainty the filter holds
+	// the previous value (alpha == 0).
+	alpha := 0.0
+	if s.b != 0 {
+		lambda := s.a / s.b
+		lambda2 := lambda * lambda
+		alpha = (-lambda2 + math.Sqrt(lambda2*lambda2+16*lambda2)) / 8
+	}
 	filtered := alpha*value + (1-alpha)*s.Slice.Last(0)
 	s.lastMeasurement = value
 	return filtered

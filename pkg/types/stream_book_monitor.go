@@ -6,19 +6,24 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"golang.org/x/time/rate"
 )
+
+// invalidBookLogInterval is the minimum time between two log messages about
+// invalid order book updates from the same monitor.
+const invalidBookLogInterval = time.Minute
 
 var streamBookStaleMetrics = prometheus.NewGaugeVec(
 	prometheus.GaugeOpts{
 		Name: "bbgo_stream_order_book_stale",
 		Help: "whether a stream order book's update frequency is too low (stale): 1 = stale, 0 = fresh",
-	}, []string{"symbol", "exchange"})
+	}, []string{"strategy_type", "strategy_id", "symbol", "exchange"})
 
 var streamBookReconnectMetrics = prometheus.NewCounterVec(
 	prometheus.CounterOpts{
 		Name: "bbgo_stream_order_book_reconnect_total",
 		Help: "number of times a stale stream order book triggered a reconnect of its websocket stream",
-	}, []string{"symbol", "exchange"})
+	}, []string{"strategy_type", "strategy_id", "symbol", "exchange"})
 
 func init() {
 	prometheus.MustRegister(streamBookStaleMetrics, streamBookReconnectMetrics)
@@ -52,10 +57,19 @@ type StreamBookMonitor struct {
 
 	book *StreamOrderBook
 
+	// strategyType and strategyID label the metrics; set via SetStrategy,
+	// they default to "".
+	strategyType string
+	strategyID   string
+
 	mu            sync.Mutex
 	lastEventTime time.Time
 
 	lastReconnectTime time.Time
+
+	// invalidBookLogLimiter throttles the log message recordSnapshot emits for an
+	// invalid snapshot, which can otherwise arrive on every event.
+	invalidBookLogLimiter *rate.Limiter
 
 	// staleMetric mirrors bbgo_connection_status: 1 = stale, 0 = fresh.
 	staleMetric prometheus.Gauge
@@ -87,34 +101,71 @@ func (m *StreamBookMonitor) Validate() error {
 	return nil
 }
 
+// SetStrategy sets the strategy_type (s.ID()) and strategy_id
+// (s.InstanceID()) metric labels. Call before Bind; the labels default to "".
+func (m *StreamBookMonitor) SetStrategy(s StrategyIDProvider) {
+	m.strategyType = s.ID()
+	m.strategyID = s.InstanceID()
+}
+
 // Bind attaches the monitor to book's OnUpdate/OnSnapshot callbacks and binds
-// the Prometheus metric using the book's symbol/exchange labels. Call after
+// the Prometheus metrics using the book's symbol/exchange labels and the
+// strategy labels set by SetStrategy (read at Bind time). Call after
 // book.BindStream.
 func (m *StreamBookMonitor) Bind(book *StreamOrderBook) {
 	m.book = book
 	labels := prometheus.Labels{
-		"symbol":   book.Symbol,
-		"exchange": string(book.Exchange),
+		"strategy_type": m.strategyType,
+		"strategy_id":   m.strategyID,
+		"symbol":        book.Symbol,
+		"exchange":      string(book.Exchange),
 	}
 	m.staleMetric = streamBookStaleMetrics.With(labels)
 	m.reconnectMetric = streamBookReconnectMetrics.With(labels)
+	m.invalidBookLogLimiter = rate.NewLimiter(rate.Every(invalidBookLogInterval), 1)
 
-	book.OnUpdate(func(update SliceOrderBook) { m.recordEvent(update) })
-	book.OnSnapshot(func(snapshot SliceOrderBook) { m.recordEvent(snapshot) })
+	book.OnUpdate(func(update SliceOrderBook) { m.recordUpdate(update) })
+	book.OnSnapshot(func(snapshot SliceOrderBook) { m.recordSnapshot(snapshot) })
 }
 
-// recordEvent updates lastEventTime to book.Time (falls back to time.Now if
-// the exchange doesn't report one), but only if book.IsValid() — an
-// update/snapshot with an empty side or a crossed bid/ask does not advance
-// lastEventTime. Either way, the stale metric is refreshed from the
-// resulting staleness state, via the same check IsStale uses.
-func (m *StreamBookMonitor) recordEvent(book SliceOrderBook) {
-	if ok, _ := book.IsValid(); ok {
-		m.mu.Lock()
-		m.lastEventTime = defaultTime(book.Time, time.Now)
-		m.mu.Unlock()
+// recordSnapshot marks the book fresh only if snapshot.IsValid() — a snapshot
+// with an empty side or a crossed bid/ask does not advance lastEventTime, and
+// is logged at most once per invalidBookLogInterval. Either way, the stale
+// metric is refreshed.
+func (m *StreamBookMonitor) recordSnapshot(snapshot SliceOrderBook) {
+	if ok, err := snapshot.IsValid(); ok {
+		m.markFresh(snapshot.Time)
+	} else if m.invalidBookLogLimiter != nil && m.invalidBookLogLimiter.Allow() {
+		logger.WithError(err).Warnf("%s %s order book snapshot is invalid, not counting it as a fresh update: %s",
+			m.book.Exchange, snapshot.Symbol, err.Error())
 	}
 
+	m.refreshStaleMetric()
+}
+
+// recordUpdate marks the book fresh if the update carries at least one price
+// level on either side. An update is a diff, so it may legitimately touch
+// only one side and is not checked for a crossed bid/ask; an update with both
+// sides empty is ignored. Either way, the stale metric is refreshed.
+func (m *StreamBookMonitor) recordUpdate(update SliceOrderBook) {
+	if len(update.Bids) > 0 || len(update.Asks) > 0 {
+		m.markFresh(update.Time)
+	}
+
+	m.refreshStaleMetric()
+}
+
+// markFresh sets lastEventTime to t, falling back to time.Now if the
+// exchange doesn't report an event time.
+func (m *StreamBookMonitor) markFresh(t time.Time) {
+	m.mu.Lock()
+	m.lastEventTime = defaultTime(t, time.Now)
+	m.mu.Unlock()
+}
+
+// refreshStaleMetric sets the stale metric from the current staleness state,
+// via the same check IsStale uses.
+func (m *StreamBookMonitor) refreshStaleMetric() {
 	if m.isStale(time.Now()) {
 		m.staleMetric.Set(1)
 	} else {
@@ -124,7 +175,7 @@ func (m *StreamBookMonitor) recordEvent(book SliceOrderBook) {
 
 // isStale reports whether lastEventTime is zero (no event observed yet) or
 // now has moved more than StaleThreshold past it. Pure state read, with no
-// metric side effect — IsStale and recordEvent both use it and handle
+// metric side effect — IsStale and refreshStaleMetric both use it and handle
 // updating the stale metric themselves.
 func (m *StreamBookMonitor) isStale(now time.Time) bool {
 	m.mu.Lock()

@@ -46,7 +46,7 @@ func TestHedgeMarket_isAvailable(t *testing.T) {
 		session, _, _ := newMockSession(mockCtrl, ctx, market.Symbol)
 		hm := NewHedgeMarket(&HedgeMarketConfig{
 			SymbolSelector: market.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: depth,
-		}, session, market)
+		}, session, market, &Strategy{})
 		assert.NoError(t, hm.stream.Connect(ctx))
 
 		assert.True(t, hm.isAvailable())
@@ -57,7 +57,7 @@ func TestHedgeMarket_isAvailable(t *testing.T) {
 		session.Maintenance = newMaintenanceWindow(time.Now())
 		hm := NewHedgeMarket(&HedgeMarketConfig{
 			SymbolSelector: market.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: depth,
-		}, session, market)
+		}, session, market, &Strategy{})
 		assert.NoError(t, hm.stream.Connect(ctx))
 
 		assert.False(t, hm.isAvailable())
@@ -68,7 +68,7 @@ func TestHedgeMarket_isAvailable(t *testing.T) {
 		session.Connectivity = newDisconnectedConnectivityGroup()
 		hm := NewHedgeMarket(&HedgeMarketConfig{
 			SymbolSelector: market.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: depth,
-		}, session, market)
+		}, session, market, &Strategy{})
 		assert.NoError(t, hm.stream.Connect(ctx))
 
 		assert.False(t, hm.isAvailable())
@@ -79,7 +79,7 @@ func TestHedgeMarket_isAvailable(t *testing.T) {
 		session.Connectivity = newConnectedConnectivityGroup()
 		hm := NewHedgeMarket(&HedgeMarketConfig{
 			SymbolSelector: market.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: depth,
-		}, session, market)
+		}, session, market, &Strategy{})
 		assert.NoError(t, hm.stream.Connect(ctx))
 
 		assert.True(t, hm.isAvailable())
@@ -112,7 +112,7 @@ func TestHedgeMarket_submitOrder_MaintenanceSkip(t *testing.T) {
 
 		hm := NewHedgeMarket(&HedgeMarketConfig{
 			SymbolSelector: market.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: depth,
-		}, session, market)
+		}, session, market, &Strategy{})
 		assert.NoError(t, hm.stream.Connect(ctx))
 
 		_, err := hm.submitOrder(ctx, order)
@@ -126,7 +126,7 @@ func TestHedgeMarket_submitOrder_MaintenanceSkip(t *testing.T) {
 
 		hm := NewHedgeMarket(&HedgeMarketConfig{
 			SymbolSelector: market.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: depth,
-		}, session, market)
+		}, session, market, &Strategy{})
 		assert.NoError(t, hm.stream.Connect(ctx))
 
 		_, err := hm.submitOrder(ctx, order)
@@ -150,7 +150,7 @@ func TestSplitHedge_HasAvailableMarket(t *testing.T) {
 		}
 		hm := NewHedgeMarket(&HedgeMarketConfig{
 			SymbolSelector: market.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: depth,
-		}, session, market)
+		}, session, market, &Strategy{})
 		if err := hm.stream.Connect(ctx); err != nil {
 			t.Fatalf("failed to connect hedge market stream: %v", err)
 		}

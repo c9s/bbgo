@@ -149,7 +149,7 @@ func (s *SyntheticHedge) InitializeAndBind(sessions map[string]*bbgo.ExchangeSes
 
 	if !isSplitSource {
 		// the ordinary source market initialization for synthetic hedge
-		s.sourceMarket, err = InitializeHedgeMarketFromConfig(s.Source, sessions)
+		s.sourceMarket, err = InitializeHedgeMarketFromConfig(s.Source, sessions, strategy)
 		if err != nil {
 			return err
 		}
@@ -162,7 +162,9 @@ func (s *SyntheticHedge) InitializeAndBind(sessions map[string]*bbgo.ExchangeSes
 		s.sourceMarket.positionExposure.OnClose(strategy.positionExposure.Close)
 
 		if strategy.SourceBookUpdateMonitor != nil && strategy.SourceBookUpdateMonitor.Enabled {
-			s.sourceMarket.BindBookUpdateMonitor(cloneBookUpdateMonitor(strategy.SourceBookUpdateMonitor))
+			monitor := cloneBookUpdateMonitor(strategy.SourceBookUpdateMonitor)
+			monitor.SetStrategy(strategy)
+			s.sourceMarket.BindBookUpdateMonitor(monitor)
 		}
 	} else {
 		// the split hedge binds the position exposure and the redispatch callbacks to the strategy,
@@ -177,7 +179,7 @@ func (s *SyntheticHedge) InitializeAndBind(sessions map[string]*bbgo.ExchangeSes
 		return fmt.Errorf("syntheticHedge: no source market is initialized")
 	}
 
-	s.fiatMarket, err = InitializeHedgeMarketFromConfig(s.Fiat, sessions)
+	s.fiatMarket, err = InitializeHedgeMarketFromConfig(s.Fiat, sessions, strategy)
 	if err != nil {
 		return err
 	}
@@ -187,7 +189,9 @@ func (s *SyntheticHedge) InitializeAndBind(sessions map[string]*bbgo.ExchangeSes
 	s.fiatMarket.Position.StrategyInstanceID = strategy.InstanceID()
 
 	if strategy.SourceBookUpdateMonitor != nil && strategy.SourceBookUpdateMonitor.Enabled {
-		s.fiatMarket.BindBookUpdateMonitor(cloneBookUpdateMonitor(strategy.SourceBookUpdateMonitor))
+		monitor := cloneBookUpdateMonitor(strategy.SourceBookUpdateMonitor)
+		monitor.SetStrategy(strategy)
+		s.fiatMarket.BindBookUpdateMonitor(monitor)
 	}
 
 	if err := s.initialize(strategy); err != nil {

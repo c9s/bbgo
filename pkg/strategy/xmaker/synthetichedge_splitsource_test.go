@@ -53,8 +53,8 @@ func TestSyntheticHedge_GetQuotePrices_SplitSource(t *testing.T) {
 		"USDT": types.NewBalance("USDT", Number(200)),
 	})
 
-	hm1 := NewHedgeMarket(&HedgeMarketConfig{SymbolSelector: sourceMarket.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: Number(1)}, s1, sourceMarket)
-	hm2 := NewHedgeMarket(&HedgeMarketConfig{SymbolSelector: sourceMarket.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: Number(1)}, s2, sourceMarket)
+	hm1 := NewHedgeMarket(&HedgeMarketConfig{SymbolSelector: sourceMarket.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: Number(1)}, s1, sourceMarket, &Strategy{})
+	hm2 := NewHedgeMarket(&HedgeMarketConfig{SymbolSelector: sourceMarket.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: Number(1)}, s2, sourceMarket, &Strategy{})
 	assert.NoError(t, hm1.stream.Connect(ctx))
 	assert.NoError(t, hm2.stream.Connect(ctx))
 
@@ -205,7 +205,7 @@ func TestSyntheticHedge_SplitSource_MarketOrderHedge(t *testing.T) {
 			HedgeInterval:  hedgeInterval,
 			QuotingDepth:   Number(100.0),
 			SyncOrder:      types.BoolPtr(false),
-		}, session, sourceMarket)
+		}, session, sourceMarket, &Strategy{})
 		hedgeMarket.book.Load(sourceBook)
 		return hedgeMarket, session, marketDataStream, userDataStream
 	}
@@ -221,7 +221,7 @@ func TestSyntheticHedge_SplitSource_MarketOrderHedge(t *testing.T) {
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   Number(10.0),
 		SyncOrder:      types.BoolPtr(false),
-	}, fiatSession, fiatMarket)
+	}, fiatSession, fiatMarket, &Strategy{})
 
 	fiatHedgeMarket.book.Load(types.SliceOrderBook{
 		Symbol: "USDTTWD",

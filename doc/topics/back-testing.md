@@ -35,6 +35,19 @@ backtest:
   accounts:
     # the initial account balance you want to start with
     binance: # exchange name
+      # makerFeePerUnit and takerFeePerUnit are optional fixed fees in the quote currency,
+      # charged per unit of the filled base quantity on top of the rate-based fee.
+      # use them for per-contract commissions; they require feeMode quote.
+      # a buy order reserves the higher of the two with its locked balance; a sell fill deducts the fee
+      # from its proceeds without a check, so keep the fee per unit below the price.
+      # makerFeePerUnit: 0.0
+      # takerFeePerUnit: 0.0
+      # expireOrdersOnGap is optional. when the time between two consecutive klines exceeds
+      # this duration, all resting orders are canceled before the next kline is matched.
+      # use it for markets with trading sessions, where open orders expire at the session close.
+      # the gap is measured from the end time of a kline (e.g. 13:44:59.999) to the start time of the next one,
+      # so set it below the shortest session break, not equal to it.
+      # expireOrdersOnGap: 15m
       balances:
         BTC: 0.0
         USDT: 10000.0

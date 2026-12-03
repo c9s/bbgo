@@ -115,7 +115,7 @@ func TestSyntheticHedge_MarketOrderHedge(t *testing.T) {
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   Number(100.0),
 		SyncOrder:      types.BoolPtr(false),
-	}, sourceSession, sourceMarket)
+	}, sourceSession, sourceMarket, &Strategy{})
 
 	sourceHedgeMarket.book.Load(types.SliceOrderBook{
 		Symbol: "BTCUSDT",
@@ -134,7 +134,7 @@ func TestSyntheticHedge_MarketOrderHedge(t *testing.T) {
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   Number(10.0),
 		SyncOrder:      types.BoolPtr(false),
-	}, fiatSession, fiatMarket)
+	}, fiatSession, fiatMarket, &Strategy{})
 
 	fiatHedgeMarket.book.Load(types.SliceOrderBook{
 		Symbol: "USDTTWD",
@@ -321,7 +321,7 @@ func TestSyntheticHedge_CounterpartyOrderHedge(t *testing.T) {
 		HedgeMethodCounterparty: &CounterpartyHedgeExecutorConfig{
 			PriceLevel: 1,
 		},
-	}, sourceSession, sourceMarket)
+	}, sourceSession, sourceMarket, &Strategy{})
 
 	sourceHedgeMarket.book.Load(types.SliceOrderBook{
 		Symbol: "BTCUSDT",
@@ -345,7 +345,7 @@ func TestSyntheticHedge_CounterpartyOrderHedge(t *testing.T) {
 		HedgeMethodCounterparty: &CounterpartyHedgeExecutorConfig{
 			PriceLevel: 1,
 		},
-	}, fiatSession, fiatMarket)
+	}, fiatSession, fiatMarket, &Strategy{})
 
 	fiatHedgeMarket.book.Load(types.SliceOrderBook{
 		Symbol: "USDTTWD",
