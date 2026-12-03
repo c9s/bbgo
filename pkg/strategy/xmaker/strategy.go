@@ -3121,7 +3121,7 @@ func (s *Strategy) CrossRun(
 
 	if s.SpreadMaker != nil && s.SpreadMaker.Enabled {
 		s.SpreadMaker.dryRun = s.DryRun
-		if err := s.SpreadMaker.Bind(s.tradingCtx, s.makerSession, s.Symbol); err != nil {
+		if err := s.SpreadMaker.Bind(s.tradingCtx, s.makerSession, s.Symbol, s.InstanceID()); err != nil {
 			return err
 		}
 	}
@@ -3236,6 +3236,7 @@ func (s *Strategy) CrossRun(
 
 	s.orderTimingTracker = types.NewOrderTimingTracker(
 		types.OttWithSymbol(s.Symbol),
+		types.OttWithStrategy(ID, s.InstanceID()),
 		types.OttWithLogger(s.logger.WithField("component", "orderTimingTracker")),
 	)
 	s.orderTimingTracker.StartPruning(s.tradingCtx, 0)

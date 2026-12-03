@@ -200,7 +200,7 @@ func (h *SplitHedge) initializeHedgeMarkets(sessions map[string]*bbgo.ExchangeSe
 	}
 
 	for name, config := range h.HedgeMarkets {
-		hedgeMarket, err := InitializeHedgeMarketFromConfig(config, sessions)
+		hedgeMarket, err := InitializeHedgeMarketFromConfig(config, sessions, strategy)
 		if err != nil {
 			return err
 		}

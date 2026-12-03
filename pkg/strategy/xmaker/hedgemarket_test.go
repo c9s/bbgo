@@ -36,7 +36,7 @@ func Test_NewHedgeMarket(t *testing.T) {
 		SymbolSelector: "BTCUSDT",
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   depth,
-	}, session, market)
+	}, session, market, &Strategy{})
 
 	// the connectivity waiting is blocking, so we need to run it in a goroutine
 	go func() {
@@ -94,7 +94,7 @@ func TestHedgeMarket_Hedge(t *testing.T) {
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   depth,
 		SyncOrder:      types.BoolPtr(false),
-	}, session, market)
+	}, session, market, &Strategy{})
 
 	err := hm.stream.Connect(ctx)
 	assert.NoError(t, err)
@@ -127,7 +127,7 @@ func TestHedgeMarket_GetBaseQuoteAvailableBalances(t *testing.T) {
 		SymbolSelector: "BTCUSDT",
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   Number(1.0),
-	}, session, market)
+	}, session, market, &Strategy{})
 
 	// Satisfy the Connect call expectation from newMockSession
 	err := hm.stream.Connect(ctx)
@@ -150,7 +150,7 @@ func TestHedgeMarket_GetQuotePriceBySessionBalances(t *testing.T) {
 		SymbolSelector: "BTCUSDT",
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   Number(1.0),
-	}, session, market)
+	}, session, market, &Strategy{})
 
 	// Connect underlying mock stream (expected by newMockSession)
 	err := hm.stream.Connect(ctx)
@@ -186,7 +186,7 @@ func TestHedgeMarket_BindBookUpdateMonitor_ReconnectsWhenStale(t *testing.T) {
 		SymbolSelector: "BTCUSDT",
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   Number(1.0),
-	}, session, market)
+	}, session, market, &Strategy{})
 
 	hm.BindBookUpdateMonitor(&types.StreamBookMonitor{
 		Enabled:           true,
@@ -219,7 +219,7 @@ func TestHedgeMarket_BindBookUpdateMonitor_NoReconnectWhenFresh(t *testing.T) {
 		SymbolSelector: "BTCUSDT",
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   Number(1.0),
-	}, session, market)
+	}, session, market, &Strategy{})
 
 	hm.BindBookUpdateMonitor(&types.StreamBookMonitor{
 		Enabled:        true,
@@ -299,7 +299,7 @@ func TestHedgeMarket_RedispatchPositionAfterFailure(t *testing.T) {
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   depth,
 		SyncOrder:      types.BoolPtr(false),
-	}, session, market)
+	}, session, market, &Strategy{})
 
 	mainPosition := bbgo.NewPositionExposure("BTCUSDT")
 	redispatchTriggered := false
@@ -369,7 +369,7 @@ func TestHedgeMarket_startAndHedge(t *testing.T) {
 		HedgeInterval:  largeInterval,
 		QuotingDepth:   depth,
 		SyncOrder:      types.BoolPtr(false),
-	}, session, market)
+	}, session, market, &Strategy{})
 
 	// the connectivity waiting is blocking, so we need to run it in a goroutine
 	go func() {

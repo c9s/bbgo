@@ -35,13 +35,13 @@ func TestSplitHedge_HedgeWithBestPriceAlgo(t *testing.T) {
 	hm1 := NewHedgeMarket(&HedgeMarketConfig{
 		SymbolSelector: market.Symbol,
 		QuotingDepth:   depth,
-	}, session1, market)
+	}, session1, market, &Strategy{})
 	assert.NoError(t, hm1.stream.Connect(ctx))
 
 	hm2 := NewHedgeMarket(&HedgeMarketConfig{
 		SymbolSelector: market.Symbol,
 		QuotingDepth:   depth,
-	}, session2, market)
+	}, session2, market, &Strategy{})
 	assert.NoError(t, hm2.stream.Connect(ctx))
 
 	// hm1: better price for selling (higher bid)
