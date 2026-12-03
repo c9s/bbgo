@@ -8,6 +8,11 @@ import (
 	"github.com/pkg/errors"
 )
 
+// ErrCodeSubAccountNotAllowed is returned when a request that only the main
+// account may make, such as the sub-account management requests, is sent
+// with X-Sub-Account.
+const ErrCodeSubAccountNotAllowed = 2069
+
 var htmlTagPattern = regexp.MustCompile("<[/]?[a-zA-Z-]+.*?>")
 
 type ErrorField struct {
@@ -54,4 +59,27 @@ func ToErrorResponse(response *requestgen.Response) (errorResponse *ErrorRespons
 	}
 
 	return errorResponse, fmt.Errorf("unexpected response content type %s", contentType)
+}
+
+// ErrorCode returns the MAX error code of an API error response, and false
+// if err is not one.
+func ErrorCode(err error) (int, bool) {
+	var responseErr *requestgen.ErrResponse
+	if !errors.As(err, &responseErr) || responseErr.Response == nil || !responseErr.IsJSON() {
+		return 0, false
+	}
+
+	var maxErr ErrorResponse
+	if decodeErr := responseErr.DecodeJSON(&maxErr); decodeErr != nil || maxErr.Err.Code == 0 {
+		return 0, false
+	}
+
+	return maxErr.Err.Code, true
+}
+
+// IsSubAccountNotAllowed reports whether err is the error MAX returns for a
+// main-account-only request sent with X-Sub-Account.
+func IsSubAccountNotAllowed(err error) bool {
+	code, ok := ErrorCode(err)
+	return ok && code == ErrCodeSubAccountNotAllowed
 }

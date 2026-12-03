@@ -2,134 +2,121 @@ package v3
 
 import (
 	"context"
-	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
-	"github.com/c9s/bbgo/pkg/testing/httptesting"
-	"github.com/c9s/bbgo/pkg/testutil"
+	"github.com/c9s/bbgo/pkg/fixedpoint"
 )
 
+// TestSubAccount walks a sub-account through its lifecycle: it creates one,
+// moves 10 USDT into it and back, and deletes it. Recording it on the staging
+// site needs 10 USDT in the main spot wallet.
+//
+// Replay answers every call to an endpoint with the last response recorded
+// for it, so the assertions below hold for any response of the endpoint: the
+// two transfers, in and out, are checked for what they have in common.
 func TestSubAccount(t *testing.T) {
-	// You can enable recording for updating the test data
-	// httptesting.AlwaysRecord = true
-
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	client := NewClient()
+	client, isRecording := newRecordedClient(t)
+	service := client.SubAccountService
 
-	isRecording, saveRecord := httptesting.RunHttpTestWithRecorder(t, client.HttpClient, "testdata/"+t.Name()+".json")
-	defer saveRecord()
+	settle := func() {
+		// the transfers are processed asynchronously
+		if isRecording {
+			time.Sleep(2 * time.Second)
+		}
+	}
 
-	key, secret, ok := testutil.IntegrationTestConfigured(t, "MAX")
-	if ok {
-		client.Auth(key, secret)
+	_, err := service.NewGetSubAccountsRequest().Do(ctx)
+	require.NoError(t, err)
+
+	name := "bbgo-test-" + uuid.New().String()
+	created, err := service.NewCreateSubAccountRequest().Name(name).Do(ctx)
+	require.NoError(t, err)
+	require.NotNil(t, created)
+	require.NotEmpty(t, created.SN)
+	if isRecording {
+		assert.Equal(t, name, created.Name)
 	} else {
-		client.Auth("foo", "bar")
+		// the name is random, so the replayed one is the recorded name
+		assert.True(t, strings.HasPrefix(created.Name, "bbgo-test-"), created.Name)
 	}
 
-	subAccount := os.Getenv("MAX_API_SUB_ACCOUNT")
-	if subAccount != "" {
-		client.SetSubAccount(subAccount)
-	}
-
-	if isRecording && !ok {
-		t.Skipf("MAX api key is not configured, skipping integration test")
-	}
-
-	t.Run("GetSubAccountsRequest", func(t *testing.T) {
-		req := client.SubAccountService.NewGetSubAccountsRequest()
-		subAccounts, err := req.Do(ctx)
-		assert.NoError(t, err)
-		t.Logf("subAccounts: %+v", subAccounts)
-
-		// clean up sub-accounts
-		if len(subAccounts) > 2 {
-			for _, sa := range subAccounts[1:] {
-				client.SetSubAccount(sa.SN)
-
-				bals, err := client.NewGetWalletAccountsRequest(WalletTypeSpot).Do(ctx)
-				if assert.NoError(t, err) {
-					for _, b := range bals {
-						if b.Balance.IsZero() {
-							continue
-						}
-
-						t.Logf("transferring %s %s from sub-account %s back to main account", b.Balance.String(), b.Currency, sa.SN)
-
-						transferBackReq := client.SubAccountService.NewSubmitSubAccountTransferRequest()
-						transferBackReq.Amount(b.Balance.String()).
-							Currency(b.Currency).
-							ToMain(true)
-
-						resp2, err := transferBackReq.Do(ctx)
-						if assert.NoError(t, err) {
-							t.Logf("transfer %s %s response: %+v", b.Balance.String(), b.Currency, resp2)
-						}
-					}
-				}
-
-				client.SetSubAccount("")
-				t.Logf("deleting sub-account %s", sa.SN)
-				delReq := client.SubAccountService.NewDeleteSubAccountRequest()
-				delReq.Sn(sa.SN)
-				resp, err := delReq.Do(ctx)
-				if assert.NoError(t, err) {
-					t.Logf("delete sub-account response: %+v", resp)
-				}
-			}
+	t.Cleanup(func() {
+		client.SetSubAccount("")
+		deleted, err := service.NewDeleteSubAccountRequest().Sn(created.SN).Do(context.Background())
+		if assert.NoError(t, err, "delete sub-account %s", created.SN) {
+			assert.Equal(t, created.SN, deleted.SN)
 		}
 	})
 
-	t.Run("CreateSubAccountRequest", func(t *testing.T) {
-		client.SetSubAccount("")
+	t.Run("GetSubAccountRequest", func(t *testing.T) {
+		got, err := service.NewGetSubAccountRequest(created.SN).Do(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, created.SN, got.SN)
+		assert.Equal(t, created.Name, got.Name)
+	})
 
-		req := client.SubAccountService.NewCreateSubAccountRequest()
-		req.Name(uuid.New().String())
+	amount := fixedpoint.NewFromInt(10)
+	assertTransfer := func(t *testing.T, transfer *SubAccountTransfer) {
+		require.NotNil(t, transfer)
+		assert.NotEmpty(t, transfer.Sn)
+		assert.Equal(t, "usdt", transfer.Currency)
+		assert.Equal(t, amount, transfer.Amount)
+		assert.False(t, transfer.CreatedAt.Time().IsZero())
+		assert.ElementsMatch(t,
+			[]string{MainAccountSN, created.SN},
+			[]string{transfer.FromSubAccount.SN, transfer.ToSubAccount.SN})
+	}
 
-		createdSubAccount, err := req.Do(ctx)
-		assert.NoError(t, err)
-		t.Logf("createdSubAccount: %+v", createdSubAccount)
-
-		transferReq := client.SubAccountService.NewSubmitSubAccountTransferRequest()
-		transferReq.Amount("10").
+	t.Run("TransferToSubAccount", func(t *testing.T) {
+		transfer, err := service.NewSubmitSubAccountTransferRequest().
 			Currency("usdt").
-			ToSN(createdSubAccount.SN)
-		resp, err := transferReq.Do(ctx)
-		if assert.NoError(t, err) {
-			t.Logf("transfer response: %+v", resp)
+			Amount(amount.String()).
+			ToSN(created.SN).
+			Do(ctx)
+		require.NoError(t, err)
+		assertTransfer(t, transfer)
+		settle()
+	})
+
+	client.SetSubAccount(created.SN)
+
+	t.Run("GetSubAccountBalances", func(t *testing.T) {
+		accounts, err := client.NewGetWalletAccountsRequest(WalletTypeSpot).Do(ctx)
+		require.NoError(t, err)
+
+		var usdt *Account
+		for i := range accounts {
+			if accounts[i].Currency == "usdt" {
+				usdt = &accounts[i]
+			}
 		}
+		require.NotNil(t, usdt, "the sub-account has no usdt balance")
+		assert.Equal(t, amount, usdt.Balance)
+	})
 
-		if assert.NotNil(t, createdSubAccount) {
-			client.SetSubAccount(createdSubAccount.SN)
+	t.Run("MainAccountOnlyRequest", func(t *testing.T) {
+		_, err := client.NewGetInternalTransferHistoryRequest(InternalTransferSideIn).Do(ctx)
+		require.Error(t, err)
+		assert.True(t, IsSubAccountNotAllowed(err), "expected the 2069 error, got %v", err)
+	})
 
-			if isRecording {
-				time.Sleep(1 * time.Second)
-			}
-
-			transferBackReq := client.SubAccountService.NewSubmitSubAccountTransferRequest()
-			transferBackReq.Amount("10").
-				Currency("usdt").
-				ToMain(true)
-			resp2, err := transferBackReq.Do(ctx)
-			if assert.NoError(t, err) {
-				t.Logf("transfer back response: %+v", resp2)
-			}
-
-			if isRecording {
-				time.Sleep(1 * time.Second)
-			}
-
-			client.SetSubAccount("")
-			delReq := client.SubAccountService.NewDeleteSubAccountRequest()
-			delReq.Sn(createdSubAccount.SN)
-			resp, err := delReq.Do(ctx)
-			assert.NoError(t, err)
-			t.Logf("delete sub-account response: %+v", resp)
-		}
+	t.Run("TransferToMain", func(t *testing.T) {
+		transfer, err := service.NewSubmitSubAccountTransferRequest().
+			Currency("usdt").
+			Amount(amount.String()).
+			ToSN(MainAccountSN).
+			Do(ctx)
+		require.NoError(t, err)
+		assertTransfer(t, transfer)
+		settle()
 	})
 }
