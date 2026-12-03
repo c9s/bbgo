@@ -2,7 +2,9 @@ package autoborrow
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,6 +26,11 @@ import (
 const maxRateAssetsPerQuery = 20
 
 const defaultInterestSyncInterval = time.Hour
+
+// defaultStartupSyncTimeout bounds the first sync after a start. That sync
+// starts with no asset synced, so it fetches the history of every asset, which
+// takes longer than the later syncs.
+const defaultStartupSyncTimeout = 30 * time.Minute
 
 // syncedOverlap is how far before the last successful sync of an asset the next
 // sync starts, for a charge published after that sync
@@ -69,6 +76,7 @@ var defaultProjectionMonths = []int{1, 3}
 //     interestEstimate:
 //     interval: 5m
 //     syncInterval: 1h
+//     startupSyncTimeout: 30m    # default
 //     realizedPriceMode: charged # or current
 //     projectionMonths: [1, 3]   # default
 //     budget:
@@ -83,6 +91,13 @@ type InterestEstimateConfig struct {
 	// SyncInterval is how often the interest history is synced into the DB, 0 means 1h.
 	// The month total can be low by about ceil(SyncInterval/1h)+1 hourly charges per asset.
 	SyncInterval types.Duration `json:"syncInterval"`
+
+	// StartupSyncTimeout bounds the first sync after a start, 0 means 30m. Every
+	// later sync is bounded by Interval. The first tick waits for this sync, so
+	// the first estimate comes after it. The last sync of each asset is kept in
+	// the persistence (redis), so after a restart this sync resumes from there;
+	// without it, or on the first start, it fetches every asset from the sync start.
+	StartupSyncTimeout types.Duration `json:"startupSyncTimeout"`
 
 	// RealizedPriceMode values realized interest at the price when charged ("charged", default)
 	// or at the current price ("current")
@@ -154,6 +169,10 @@ func (c *InterestEstimateConfig) Validate() error {
 	// a budget needs the estimate: do not ignore it silently
 	if c.hasBudget() && c.Interval.Duration() <= 0 {
 		return fmt.Errorf("interest budget is set but the interest estimate is off, set interestEstimate.interval")
+	}
+
+	if c.StartupSyncTimeout.Duration() < 0 {
+		return fmt.Errorf("invalid interest estimate startupSyncTimeout %s, expected a positive duration, or 0 for the default", c.StartupSyncTimeout.Duration())
 	}
 
 	for _, n := range c.ProjectionMonths {
@@ -245,6 +264,13 @@ func (c *InterestEstimateConfig) syncInterval() time.Duration {
 		return d
 	}
 	return defaultInterestSyncInterval
+}
+
+func (c *InterestEstimateConfig) startupSyncTimeout() time.Duration {
+	if d := c.StartupSyncTimeout.Duration(); d > 0 {
+		return d
+	}
+	return defaultStartupSyncTimeout
 }
 
 // marginHistoryStore syncs the raw interest rows, values them in USDT and
@@ -454,6 +480,10 @@ type interestEstimateWorker struct {
 	// borrowed has no row to resume from.
 	synced map[string]time.Time
 
+	// syncedStore persists synced, so a restart resumes each asset from its last
+	// successful sync instead of from syncSince. nil keeps synced in memory only.
+	syncedStore service.Store
+
 	// labels holds the label values (after session and exchange) each vec was set
 	// with on the last tick, keyed by their joined form
 	labels map[*prometheus.GaugeVec]map[string][]string
@@ -628,6 +658,8 @@ func (w *interestEstimateWorker) Run(ctx context.Context) {
 	if w.history == nil {
 		w.logger.Infof("interest estimate: no database configured, realized interest is disabled")
 	}
+
+	w.loadSynced()
 
 	interval := w.config.Interval.Duration()
 	ticker := time.NewTicker(interval)
@@ -1091,7 +1123,12 @@ func (w *interestEstimateWorker) syncHistory(ctx context.Context, now, rangeStar
 	defer w.lockSync()()
 
 	// rows inserted before the timeout are kept, and the next sync resumes from them
-	sctx, cancel := context.WithTimeout(ctx, w.config.Interval.Duration())
+	timeout := w.config.Interval.Duration()
+	if w.lastSync.IsZero() {
+		timeout = w.config.startupSyncTimeout()
+	}
+
+	sctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	for _, asset := range assets {
@@ -1104,6 +1141,51 @@ func (w *interestEstimateWorker) syncHistory(ctx context.Context, now, rangeStar
 
 		delete(w.syncFailed, asset)
 		w.synced[asset] = now
+	}
+
+	w.saveSynced()
+}
+
+// syncedStoreNamespace is the persistence namespace of the last successful sync of each asset
+const syncedStoreNamespace = "autoborrow-interest-synced"
+
+// loadSynced restores the last successful sync of each asset from the store.
+// With BNB deduction an asset has no row of its own to resume from: without
+// this, every restart syncs every asset from syncSince.
+func (w *interestEstimateWorker) loadSynced() {
+	if w.syncedStore == nil || w.history == nil {
+		return
+	}
+
+	var stored map[string]time.Time
+	if err := w.syncedStore.Load(&stored); err != nil {
+		if !errors.Is(err, service.ErrPersistenceNotExists) {
+			w.logger.WithError(err).Warnf("interest estimate: unable to load the last sync times, every asset is synced from %s", w.syncSince)
+		}
+		return
+	}
+
+	now := w.now()
+	for asset, t := range stored {
+		// a time ahead of the clock would skip rows that are not stored yet
+		if t.IsZero() || t.After(now) {
+			continue
+		}
+		w.synced[asset] = t
+	}
+
+	w.logger.Infof("interest estimate: resuming the sync of %d assets from their last sync", len(w.synced))
+}
+
+// saveSynced stores the last successful sync of each asset
+func (w *interestEstimateWorker) saveSynced() {
+	if w.syncedStore == nil {
+		return
+	}
+
+	// a copy: the memory store keeps the value it is given
+	if err := w.syncedStore.Save(maps.Clone(w.synced)); err != nil {
+		w.logger.WithError(err).Warnf("interest estimate: unable to store the last sync times")
 	}
 }
 
