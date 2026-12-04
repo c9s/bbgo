@@ -1,10 +1,13 @@
 package types
 
 import (
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
 	"github.com/sirupsen/logrus"
 	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
@@ -64,10 +67,11 @@ func TestOrderTimingTracker_BasicTracking(t *testing.T) {
 	})
 
 	t.Run("record send cancel", func(t *testing.T) {
-		tracker.RecordSendCancel(orderID, t3)
+		tracker.RecordSendCancelOrder(timingTestOrder(orderID, fixedpoint.NewFromInt(1000), OrderStatusNew), t3)
 
 		rec, ok := tracker.Get(orderID)
 		require.True(t, ok)
+		require.NotNil(t, rec.OrderBeforeCancel)
 		assert.Equal(t, t1, rec.SendOrderAt)
 		assert.Equal(t, t2, rec.ServerCreatedAt)
 		assert.Equal(t, t3, rec.SendCancelAt)
@@ -670,7 +674,10 @@ func TestOrderTimingTracker_Concurrency(t *testing.T) {
 				sendTime := time.Now()
 				tracker.RecordSendOrder(orderID, sendTime)
 				tracker.RecordServerCreated(orderID, sendTime.Add(5*time.Millisecond))
-				tracker.RecordSendCancel(orderID, sendTime.Add(10*time.Millisecond))
+				tracker.RecordSendCancelOrder(
+					timingTestOrder(orderID, fixedpoint.NewFromInt(1000), OrderStatusNew),
+					sendTime.Add(10*time.Millisecond),
+				)
 
 				_, _ = tracker.Get(orderID)
 				_ = tracker.Count()
@@ -679,4 +686,66 @@ func TestOrderTimingTracker_Concurrency(t *testing.T) {
 	}
 
 	wg.Wait()
+}
+
+// counterValue reads the current value of a prometheus counter.
+func counterValue(t *testing.T, c prometheus.Counter) float64 {
+	t.Helper()
+	var m dto.Metric
+	require.NoError(t, c.Write(&m))
+	return m.GetCounter().GetValue()
+}
+
+func TestOrderTimingTracker_CancelOutcomeMetrics(t *testing.T) {
+	sendCancelAt := time.Date(2026, 8, 21, 10, 0, 1, 0, time.UTC)
+	serverCancelledAt := sendCancelAt.Add(50 * time.Millisecond)
+
+	// before: 1000 remaining; after: 600 remaining, cancelled -> 400 filled during the race
+	before := timingTestOrder(2001, fixedpoint.NewFromInt(1000), OrderStatusNew)
+	after := timingTestOrder(2001, fixedpoint.NewFromInt(600), OrderStatusCanceled)
+
+	tests := []struct {
+		name   string
+		record func(tracker *OrderTimingTracker)
+	}{
+		{
+			name: "send cancel then server cancel",
+			record: func(tracker *OrderTimingTracker) {
+				tracker.RecordSendCancelOrder(before, sendCancelAt)
+				tracker.RecordServerCancelledOrder(after, serverCancelledAt)
+			},
+		},
+		{
+			name: "server cancel arrives before send cancel is recorded",
+			record: func(tracker *OrderTimingTracker) {
+				tracker.RecordServerCancelledOrder(after, serverCancelledAt)
+				tracker.RecordSendCancelOrder(before, sendCancelAt)
+			},
+		},
+	}
+
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			strategyID := fmt.Sprintf("cancel-outcome-%d", i)
+			tracker := NewOrderTimingTracker(
+				OttWithSymbol("BTCUSDT"),
+				OttWithStrategy("ordertiming-test", strategyID),
+			)
+
+			raced := orderCancelOutcomeMetrics.WithLabelValues("ordertiming-test", strategyID, "BTCUSDT", cancelOutcomeRaced)
+			cancelled := orderCancelOutcomeMetrics.WithLabelValues("ordertiming-test", strategyID, "BTCUSDT", cancelOutcomeCancelled)
+			volume := orderCancelRaceFilledVolumeMetrics.WithLabelValues("ordertiming-test", strategyID, "BTCUSDT")
+
+			// the counters are package globals that survive `go test -count N`, so assert deltas
+			racedBefore := counterValue(t, raced)
+			cancelledBefore := counterValue(t, cancelled)
+			volumeBefore := counterValue(t, volume)
+
+			tt.record(tracker)
+
+			assert.Equal(t, 1.0, counterValue(t, raced)-racedBefore)
+			assert.Equal(t, 0.0, counterValue(t, cancelled)-cancelledBefore)
+			assert.Equal(t, 400.0, counterValue(t, volume)-volumeBefore)
+		})
+	}
 }
