@@ -482,19 +482,6 @@ func (s *OrderTimingTracker) RecordSendCancelOrder(order Order, sendAt time.Time
 	record.OrderBeforeCancel = &orderCopy
 }
 
-// RecordServerCancelled records the time the order was cancelled on the server.
-func (s *OrderTimingTracker) RecordServerCancelled(orderID uint64, cancelledAt time.Time) {
-	if orderID == 0 {
-		return
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	record := s.recordServerCancelled(orderID, cancelledAt)
-	s.reportCancelOutcome(record)
-}
-
 func (s *OrderTimingTracker) recordServerCancelled(orderID uint64, cancelledAt time.Time) *OrderTimingRecord {
 	now := time.Now()
 

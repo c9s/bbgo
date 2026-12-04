@@ -78,10 +78,12 @@ func TestOrderTimingTracker_BasicTracking(t *testing.T) {
 	})
 
 	t.Run("record server cancelled", func(t *testing.T) {
-		tracker.RecordServerCancelled(orderID, t4)
+		tracker.RecordServerCancelledOrder(timingTestOrder(orderID, fixedpoint.NewFromInt(1000), OrderStatusCanceled), t4)
 
 		rec, ok := tracker.Get(orderID)
 		require.True(t, ok)
+		require.NotNil(t, rec.OrderAfterCancel)
+		assert.Equal(t, OrderStatusCanceled, rec.OrderAfterCancel.Status)
 		assert.Equal(t, t1, rec.SendOrderAt)
 		assert.Equal(t, t2, rec.ServerCreatedAt)
 		assert.Equal(t, t3, rec.SendCancelAt)
