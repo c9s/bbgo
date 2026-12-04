@@ -448,26 +448,6 @@ func (s *OrderTimingTracker) RecordServerCreated(orderID uint64, createdAt time.
 	s.reportAckLatency(record)
 }
 
-// RecordSendCancel records the time the cancel order request was sent to the API.
-func (s *OrderTimingTracker) RecordSendCancel(orderID uint64, sendAt time.Time) {
-	if orderID == 0 {
-		return
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	s.recordSendCancel(orderID, sendAt)
-}
-
-func (s *OrderTimingTracker) recordSendCancel(orderID uint64, sendAt time.Time) *OrderTimingRecord {
-	record := s.getOrCreate(orderID)
-	record.SendCancelAt = sendAt
-	record.UpdatedAt = time.Now()
-	s.reportCancelOutcome(record)
-	return record
-}
-
 // RecordSendCancelOrder records the cancel order request time and stores the snapshot of the order before cancel.
 func (s *OrderTimingTracker) RecordSendCancelOrder(order Order, sendAt time.Time) {
 	if order.OrderID == 0 {
@@ -477,21 +457,15 @@ func (s *OrderTimingTracker) RecordSendCancelOrder(order Order, sendAt time.Time
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	record := s.recordSendCancel(order.OrderID, sendAt)
+	record := s.getOrCreate(order.OrderID)
+	record.SendCancelAt = sendAt
+	record.UpdatedAt = time.Now()
 	orderCopy := order
 	record.OrderBeforeCancel = &orderCopy
-}
 
-// RecordServerCancelled records the time the order was cancelled on the server.
-func (s *OrderTimingTracker) RecordServerCancelled(orderID uint64, cancelledAt time.Time) {
-	if orderID == 0 {
-		return
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	record := s.recordServerCancelled(orderID, cancelledAt)
+	// The snapshot must be stored before reporting: if the server cancel event arrived
+	// first, this is the call that reports the outcome, and it needs both snapshots to
+	// tell a clean cancel from a raced one.
 	s.reportCancelOutcome(record)
 }
 
