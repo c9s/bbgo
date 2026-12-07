@@ -1,3 +1,4 @@
+-- !txn
 -- +up
 -- +begin
 CREATE TABLE `fubon_futures_klines`

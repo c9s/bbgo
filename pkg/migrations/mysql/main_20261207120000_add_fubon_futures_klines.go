@@ -11,6 +11,7 @@ func init() {
 	AddStatementMigration("main", 20261207120000, "migrations/mysql/20261207120000_add_fubon_futures_klines.sql", true,
 		[]rockhopper.Statement{
 			{Direction: rockhopper.DirectionUp, SQL: "CREATE TABLE `fubon_futures_klines` LIKE `binance_klines`;"},
+			{Direction: rockhopper.DirectionUp, SQL: "ALTER TABLE `fubon_futures_klines` MODIFY COLUMN `symbol` VARCHAR(20) NOT NULL;"},
 		},
 		[]rockhopper.Statement{
 			{Direction: rockhopper.DirectionDown, SQL: "DROP TABLE `fubon_futures_klines`;"},
