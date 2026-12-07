@@ -841,10 +841,6 @@ func (m *SimplePriceMatching) processKLine(kline types.KLine) {
 		} else if wentDown {
 			m.buyToPrice(kline.Close)
 		}
-
-		if m.lastPrice.IsZero() {
-			m.buyToPrice(kline.Close)
-		}
 	}
 
 	m.lastKLine = kline
