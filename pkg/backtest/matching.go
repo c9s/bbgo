@@ -829,8 +829,16 @@ func (m *SimplePriceMatching) processKLine(kline types.KLine) {
 		} else {
 			m.buyToPrice(kline.Close)
 		}
-	default: // no trade up or down
-		if m.lastPrice.IsZero() {
+	default: // open == close: the candle still travels to its low and to its high, low first as an up candle does
+		wentDown := kline.Low.Compare(kline.Open) < 0
+		if wentDown {
+			m.sellToPrice(kline.Low)
+		}
+
+		if kline.High.Compare(kline.Open) > 0 {
+			m.buyToPrice(kline.High)
+			m.sellToPrice(kline.Close)
+		} else if wentDown {
 			m.buyToPrice(kline.Close)
 		}
 	}

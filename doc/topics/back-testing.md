@@ -175,7 +175,9 @@ only ever looks at `Open`/`High`/`Low`/`Close` — there is no volume-based fill
 any resting order whose price falls inside the OHLC range fills in full (no partial
 fills). It works by walking price from the previous close to this candle's `Open`,
 then along the OHLC path implied by the candle's direction, calling `buyToPrice(price)`
-or `sellToPrice(price)` at each leg to touch resting orders on the way:
+or `sellToPrice(price)` at each leg to touch resting orders on the way. A candle whose
+`Close` equals its `Open` still visits its `Low` and then its `High`, the same order an up
+candle uses; only a completely flat candle is a no-op:
 
 ```mermaid
 flowchart TD
@@ -203,15 +205,19 @@ flowchart TD
     UpHigh -->|yes| UpBuyHigh["buyToPrice(High)"] --> UpSellClose["sellToPrice(Close)"]
     UpHigh -->|no| UpBuyClose["buyToPrice(Close)"]
 
-    Direction -->|None: Close == Open| FlatCheck{"lastPrice just\nseeded this call?"}
-    FlatCheck -->|yes| FlatBuy["buyToPrice(Close)"]
-    FlatCheck -->|no| FlatSkip["no-op\n(Open bridge already covered it)"]
+    Direction -->|None: Close == Open| NoneLow{"Low < Open?"}
+    NoneLow -->|yes| NoneSellLow["sellToPrice(Low)"] --> NoneHigh
+    NoneLow -->|no| NoneHigh{"High > Open?"}
+    NoneHigh -->|yes| NoneBuyHigh["buyToPrice(High)"] --> NoneSellClose["sellToPrice(Close)"]
+    NoneHigh -->|no, but went to Low| NoneBuyClose["buyToPrice(Close)"]
+    NoneHigh -->|no: flat candle| FlatSkip["no-op\n(Open bridge already covered it)"]
 
     DownBuyClose --> End["lastKLine = kline"]
     DownSellClose --> End
     UpSellClose --> End
     UpBuyClose --> End
-    FlatBuy --> End
+    NoneSellClose --> End
+    NoneBuyClose --> End
     FlatSkip --> End
 ```
 

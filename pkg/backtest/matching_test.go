@@ -1321,3 +1321,191 @@ func TestSimplePriceMatching_stopMarketBuySettlesExactlyWithManyDecimals(t *test
 		assert.Equal(t, "0", engine.account.Balances()["USDT"].Locked.String())
 	}
 }
+
+// a kline whose open equals its close still travels to its low and to its high
+func TestSimplePriceMatching_processKLine_openEqualsClose(t *testing.T) {
+	t1 := time.Date(2021, 7, 1, 0, 0, 0, 0, time.UTC)
+	newEngine := func() (*SimplePriceMatching, *[]types.Trade) {
+		engine := &SimplePriceMatching{
+			account:      getTestAccount(),
+			Market:       getTestMarket(),
+			currentTime:  t1,
+			closedOrders: make(map[uint64]types.Order),
+			lastPrice:    fixedpoint.NewFromFloat(30000.0),
+		}
+		var trades []types.Trade
+		engine.OnTradeUpdate(func(trade types.Trade) { trades = append(trades, trade) })
+		return engine, &trades
+	}
+	place := func(t *testing.T, engine *SimplePriceMatching, side types.SideType, price float64) {
+		_, _, err := engine.PlaceOrder(newLimitOrder("BTCUSDT", side, price, 0.001))
+		assert.NoError(t, err)
+	}
+	kline := func(h, l float64) types.KLine {
+		return newKLine("BTCUSDT", types.Interval1m, t1.Add(time.Minute), 30000, h, l, 30000)
+	}
+	sides := func(trades []types.Trade) (out []string) {
+		for _, trade := range trades {
+			out = append(out, string(trade.Side)+" "+trade.Price.String())
+		}
+		return out
+	}
+
+	t.Run("the low fills a resting buy", func(t *testing.T) {
+		engine, trades := newEngine()
+		place(t, engine, types.SideTypeBuy, 29500)
+		place(t, engine, types.SideTypeSell, 30500)
+		k := kline(30000, 29400)
+		engine.processKLine(k)
+		if assert.Equal(t, []string{"BUY 29500"}, sides(*trades)) {
+			assert.Equal(t, k.EndTime.Time(), (*trades)[0].Time.Time())
+		}
+		assert.Len(t, engine.askOrders, 1)
+		assert.Equal(t, "30000", engine.lastPrice.String())
+	})
+
+	t.Run("the high fills a resting sell", func(t *testing.T) {
+		engine, trades := newEngine()
+		place(t, engine, types.SideTypeBuy, 29500)
+		place(t, engine, types.SideTypeSell, 30500)
+		engine.processKLine(kline(30600, 30000))
+		assert.Equal(t, []string{"SELL 30500"}, sides(*trades))
+		assert.Len(t, engine.bidOrders, 1)
+		assert.Equal(t, "30000", engine.lastPrice.String())
+	})
+
+	t.Run("the low is visited before the high", func(t *testing.T) {
+		engine, trades := newEngine()
+		place(t, engine, types.SideTypeBuy, 29500)
+		place(t, engine, types.SideTypeSell, 30500)
+		engine.processKLine(kline(30600, 29400))
+		assert.Equal(t, []string{"BUY 29500", "SELL 30500"}, sides(*trades))
+		assert.Equal(t, "30000", engine.lastPrice.String())
+	})
+
+	t.Run("an order placed by the fill at the low can fill at the high", func(t *testing.T) {
+		engine, trades := newEngine()
+		place(t, engine, types.SideTypeBuy, 29500)
+		engine.OnOrderUpdate(func(o types.Order) {
+			if o.Status == types.OrderStatusFilled && o.Side == types.SideTypeBuy {
+				place(t, engine, types.SideTypeSell, 30500)
+			}
+		})
+		engine.processKLine(kline(30600, 29400))
+		assert.Equal(t, []string{"BUY 29500", "SELL 30500"}, sides(*trades))
+	})
+
+	t.Run("touching the price fills, one tick short does not", func(t *testing.T) {
+		engine, trades := newEngine()
+		place(t, engine, types.SideTypeBuy, 29500)
+		engine.processKLine(kline(30000, 29500.01))
+		assert.Empty(t, *trades)
+		engine.processKLine(kline(30000, 29500))
+		assert.Equal(t, []string{"BUY 29500"}, sides(*trades))
+	})
+
+	t.Run("pessimistic maker fill needs one tick beyond the price", func(t *testing.T) {
+		engine, trades := newEngine()
+		engine.pessimisticMakerFill = true
+		place(t, engine, types.SideTypeBuy, 29500)
+		engine.processKLine(kline(30000, 29500))
+		assert.Empty(t, *trades)
+		engine.processKLine(kline(30000, 29499.99))
+		assert.Equal(t, []string{"BUY 29500"}, sides(*trades))
+	})
+
+	t.Run("the low triggers a stop market sell", func(t *testing.T) {
+		engine, trades := newEngine()
+		_, _, err := engine.PlaceOrder(types.SubmitOrder{
+			Symbol: "BTCUSDT", Side: types.SideTypeSell, Type: types.OrderTypeStopMarket,
+			Quantity: fixedpoint.NewFromFloat(0.001), Price: fixedpoint.NewFromFloat(29000.0),
+			StopPrice: fixedpoint.NewFromFloat(29500.0), TimeInForce: types.TimeInForceGTC,
+		})
+		assert.NoError(t, err)
+		engine.processKLine(kline(30000, 29400))
+		assert.Equal(t, []string{"SELL 29400"}, sides(*trades))
+	})
+
+	t.Run("an order placed by the fill at the low fills on the way back to the close", func(t *testing.T) {
+		engine, trades := newEngine()
+		place(t, engine, types.SideTypeBuy, 29500)
+		engine.OnOrderUpdate(func(o types.Order) {
+			if o.Status == types.OrderStatusFilled && o.Side == types.SideTypeBuy {
+				place(t, engine, types.SideTypeSell, 29900)
+			}
+		})
+		engine.processKLine(kline(30000, 29400))
+		assert.Equal(t, []string{"BUY 29500", "SELL 29900"}, sides(*trades))
+		assert.Equal(t, "30000", engine.lastPrice.String())
+	})
+
+	t.Run("an order placed by the fill at the high fills on the way back to the close", func(t *testing.T) {
+		engine, trades := newEngine()
+		place(t, engine, types.SideTypeSell, 30500)
+		engine.OnOrderUpdate(func(o types.Order) {
+			if o.Status == types.OrderStatusFilled && o.Side == types.SideTypeSell {
+				place(t, engine, types.SideTypeBuy, 30100)
+			}
+		})
+		engine.processKLine(kline(30600, 30000))
+		assert.Equal(t, []string{"SELL 30500", "BUY 30100"}, sides(*trades))
+		assert.Equal(t, "30000", engine.lastPrice.String())
+	})
+
+	t.Run("the high triggers a stop market buy", func(t *testing.T) {
+		engine, trades := newEngine()
+		_, _, err := engine.PlaceOrder(types.SubmitOrder{
+			Symbol: "BTCUSDT", Side: types.SideTypeBuy, Type: types.OrderTypeStopMarket,
+			Quantity: fixedpoint.NewFromFloat(0.001), Price: fixedpoint.NewFromFloat(31000.0),
+			StopPrice: fixedpoint.NewFromFloat(30500.0), TimeInForce: types.TimeInForceGTC,
+		})
+		assert.NoError(t, err)
+		engine.processKLine(kline(30600, 30000))
+		assert.Equal(t, []string{"BUY 30600"}, sides(*trades))
+		assert.Equal(t, "0", engine.account.Balances()["USDT"].Locked.String())
+	})
+
+	t.Run("pessimistic maker fill sell needs one tick above the price", func(t *testing.T) {
+		engine, trades := newEngine()
+		engine.pessimisticMakerFill = true
+		place(t, engine, types.SideTypeSell, 30500)
+		engine.processKLine(kline(30500, 30000))
+		assert.Empty(t, *trades)
+		engine.processKLine(kline(30500.01, 30000))
+		assert.Equal(t, []string{"SELL 30500"}, sides(*trades))
+	})
+
+	t.Run("the first kline with wicks fills at the low and the high", func(t *testing.T) {
+		engine, trades := newEngine()
+		place(t, engine, types.SideTypeBuy, 29500)
+		place(t, engine, types.SideTypeSell, 30500)
+		engine.lastPrice = fixedpoint.Zero // the very first kline seeds the last price
+		engine.processKLine(kline(30600, 29400))
+		assert.Equal(t, []string{"BUY 29500", "SELL 30500"}, sides(*trades))
+		assert.Equal(t, "30000", engine.lastPrice.String())
+	})
+
+	t.Run("a gapped kline fills on the gap and then on its wicks", func(t *testing.T) {
+		engine, trades := newEngine()
+		place(t, engine, types.SideTypeSell, 30500)
+		place(t, engine, types.SideTypeSell, 31500)
+		engine.processKLine(newKLine("BTCUSDT", types.Interval1m, t1.Add(time.Minute), 31000, 31600, 30800, 31000))
+		assert.Equal(t, []string{"SELL 30500", "SELL 31500"}, sides(*trades))
+		assert.Equal(t, "31000", engine.lastPrice.String())
+	})
+
+	t.Run("a flat kline fills nothing and leaves the books alone", func(t *testing.T) {
+		for _, lastPrice := range []float64{30000.0, 0} { // 0: the very first kline seeds the last price
+			engine, trades := newEngine()
+			engine.lastPrice = fixedpoint.NewFromFloat(30000.0)
+			place(t, engine, types.SideTypeBuy, 29500)
+			place(t, engine, types.SideTypeSell, 30500)
+			engine.lastPrice = fixedpoint.NewFromFloat(lastPrice)
+			engine.processKLine(kline(30000, 30000))
+			assert.Empty(t, *trades)
+			assert.Len(t, engine.bidOrders, 1)
+			assert.Len(t, engine.askOrders, 1)
+			assert.Equal(t, "30000", engine.lastPrice.String())
+		}
+	})
+}
