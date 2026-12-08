@@ -66,6 +66,17 @@ func (e *Exchange) Name() types.ExchangeName {
 	return types.ExchangeMax
 }
 
+// V3Client is the MAX v3 REST client this exchange was built with, already
+// authenticated and scoped to the sub-account given to New.
+//
+// It is for the MAX APIs that have no place in types.Exchange: sub-account transfers,
+// the raw market list with its market_status, the convert endpoints, and so on. Prefer
+// the types.Exchange methods for anything they already cover; reaching for the client
+// ties the caller to MAX.
+func (e *Exchange) V3Client() *v3.Client {
+	return e.v3client
+}
+
 func (e *Exchange) QueryTicker(ctx context.Context, symbol string) (*types.Ticker, error) {
 	req := e.v3client.NewGetTickerRequest()
 	req.Market(toLocalSymbol(symbol))
