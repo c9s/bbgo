@@ -52,8 +52,8 @@ const (
 )
 
 type EventBase struct {
-	Event string                     `json:"e"` // event name
-	Time  types.MillisecondTimestamp `json:"E"` // event time
+	Event string                     `json:"e,case:strict"` // event name
+	Time  types.MillisecondTimestamp `json:"E,case:strict"` // event time
 }
 
 /*
@@ -97,52 +97,53 @@ executionReport
 type ExecutionReportEvent struct {
 	EventBase
 
-	Symbol string `json:"s"`
-	Side   string `json:"S"`
+	Symbol string `json:"s,case:strict"`
+	Side   string `json:"S,case:strict"`
 
-	ClientOrderID         string `json:"c"`
-	OriginalClientOrderID string `json:"C"`
+	ClientOrderID         string `json:"c,case:strict"`
+	OriginalClientOrderID string `json:"C,case:strict"`
 
-	OrderType         string                     `json:"o"`
-	OrderCreationTime types.MillisecondTimestamp `json:"O"`
+	OrderType         string                     `json:"o,case:strict"`
+	OrderCreationTime types.MillisecondTimestamp `json:"O,case:strict"`
 
-	TimeInForce     string           `json:"f"`
-	IcebergQuantity fixedpoint.Value `json:"F"`
+	TimeInForce     string           `json:"f,case:strict"`
+	IcebergQuantity fixedpoint.Value `json:"F,case:strict"`
 
-	OrderQuantity      fixedpoint.Value `json:"q"`
-	QuoteOrderQuantity fixedpoint.Value `json:"Q"`
+	OrderQuantity      fixedpoint.Value `json:"q,case:strict"`
+	QuoteOrderQuantity fixedpoint.Value `json:"Q,case:strict"`
 
-	OrderPrice fixedpoint.Value `json:"p"`
-	StopPrice  fixedpoint.Value `json:"P"`
+	OrderPrice fixedpoint.Value `json:"p,case:strict"`
+	StopPrice  fixedpoint.Value `json:"P,case:strict"`
 
-	IsOnBook     bool                       `json:"w"`
-	WorkingTime  types.MillisecondTimestamp `json:"W"`
-	TrailingTime types.MillisecondTimestamp `json:"D"`
+	IsOnBook     bool                       `json:"w,case:strict"`
+	WorkingTime  types.MillisecondTimestamp `json:"W,case:strict"`
+	TrailingTime types.MillisecondTimestamp `json:"D,case:strict"`
 
-	IsMaker bool `json:"m"`
-	Ignore  bool `json:"M"`
+	IsMaker bool `json:"m,case:strict"`
+	Ignore  bool `json:"M,case:strict"`
 
-	CommissionAmount fixedpoint.Value `json:"n"`
-	CommissionAsset  string           `json:"N"`
+	CommissionAmount fixedpoint.Value `json:"n,case:strict"`
+	CommissionAsset  string           `json:"N,case:strict"`
 
-	CurrentExecutionType string `json:"x"`
-	CurrentOrderStatus   string `json:"X"`
+	CurrentExecutionType string `json:"x,case:strict"`
+	CurrentOrderStatus   string `json:"X,case:strict"`
 
-	OrderID int64 `json:"i"`
-	Ignored int64 `json:"I"`
+	OrderID int64 `json:"i,case:strict"`
+	Ignored int64 `json:"I,case:strict"`
 
-	TradeID         int64                      `json:"t"`
-	TransactionTime types.MillisecondTimestamp `json:"T"`
+	TradeID         int64                      `json:"t,case:strict"`
+	TransactionTime types.MillisecondTimestamp `json:"T,case:strict"`
 
-	LastExecutedQuantity fixedpoint.Value `json:"l"`
-	LastExecutedPrice    fixedpoint.Value `json:"L"`
+	LastExecutedQuantity fixedpoint.Value `json:"l,case:strict"`
+	LastExecutedPrice    fixedpoint.Value `json:"L,case:strict"`
 
-	CumulativeFilledQuantity               fixedpoint.Value `json:"z"`
-	CumulativeQuoteAssetTransactedQuantity fixedpoint.Value `json:"Z"`
+	CumulativeFilledQuantity               fixedpoint.Value `json:"z,case:strict"`
+	CumulativeQuoteAssetTransactedQuantity fixedpoint.Value `json:"Z,case:strict"`
 
-	LastQuoteAssetTransactedQuantity fixedpoint.Value `json:"Y"`
+	LastQuoteAssetTransactedQuantity fixedpoint.Value `json:"Y,case:strict"`
 
-	SelfTradePreventionMode *string `json:"V"`
+	SelfTradePreventionMode *string `json:"V,case:strict"`
+	PreventedMatchId        int64   `json:"v,case:strict"`
 }
 
 func (e *ExecutionReportEvent) Order(isMargin, isIsolated bool) (*types.Order, error) {
@@ -226,9 +227,9 @@ This event is only for Spot
 type BalanceUpdateEvent struct {
 	EventBase
 
-	Asset     string                     `json:"a"`
-	Delta     fixedpoint.Value           `json:"d"`
-	ClearTime types.MillisecondTimestamp `json:"T"`
+	Asset     string                     `json:"a,case:strict"`
+	Delta     fixedpoint.Value           `json:"d,case:strict"`
+	ClearTime types.MillisecondTimestamp `json:"T,case:strict"`
 }
 
 func (e *BalanceUpdateEvent) SlackAttachment() slack.Attachment {
@@ -302,34 +303,34 @@ outboundAccountInfo
 	}
 */
 type Balance struct {
-	Asset  string           `json:"a"`
-	Free   fixedpoint.Value `json:"f"`
-	Locked fixedpoint.Value `json:"l"`
+	Asset  string           `json:"a,case:strict"`
+	Free   fixedpoint.Value `json:"f,case:strict"`
+	Locked fixedpoint.Value `json:"l,case:strict"`
 }
 
 type OutboundAccountPositionEvent struct {
 	EventBase
 
-	LastAccountUpdateTime int       `json:"u"`
-	Balances              []Balance `json:"B,omitempty"`
+	LastAccountUpdateTime int       `json:"u,case:strict"`
+	Balances              []Balance `json:"B,omitempty,case:strict"`
 }
 
 type OutboundAccountInfoEvent struct {
 	EventBase
 
-	MakerCommissionRate  int `json:"m"`
-	TakerCommissionRate  int `json:"t"`
-	BuyerCommissionRate  int `json:"b"`
-	SellerCommissionRate int `json:"s"`
+	MakerCommissionRate  int `json:"m,case:strict"`
+	TakerCommissionRate  int `json:"t,case:strict"`
+	BuyerCommissionRate  int `json:"b,case:strict"`
+	SellerCommissionRate int `json:"s,case:strict"`
 
-	CanTrade    bool `json:"T"`
-	CanWithdraw bool `json:"W"`
-	CanDeposit  bool `json:"D"`
+	CanTrade    bool `json:"T,case:strict"`
+	CanWithdraw bool `json:"W,case:strict"`
+	CanDeposit  bool `json:"D,case:strict"`
 
-	LastAccountUpdateTime int `json:"u"`
+	LastAccountUpdateTime int `json:"u,case:strict"`
 
-	Balances    []Balance `json:"B,omitempty"`
-	Permissions []string  `json:"P,omitempty"`
+	Balances    []Balance `json:"B,omitempty,case:strict"`
+	Permissions []string  `json:"P,omitempty,case:strict"`
 }
 
 type RateLimit struct {
@@ -346,7 +347,7 @@ type Error struct {
 }
 
 type ResultEvent struct {
-	ID     int            `json:"id"`
+	ID     int            `json:"id,case:strict"`
 	Error  *Error         `json:"error,omitempty"`
 	Result map[string]any `json:"result,omitempty"`
 	Status int            `json:"status"`
@@ -354,22 +355,22 @@ type ResultEvent struct {
 
 type TwapUpdateEvent struct {
 	EventBase
-	Update TwapUpdate `json:"tu"`
+	Update TwapUpdate `json:"tu,case:strict"`
 }
 
 type TwapUpdate struct {
-	StrategyID       int64                      `json:"si"`
-	StrategyType     string                     `json:"st"`
-	Status           string                     `json:"ss"`
-	ExecutedQuantity fixedpoint.Value           `json:"eq"`
-	ExecutedAmount   fixedpoint.Value           `json:"ea"`
-	AveragePrice     fixedpoint.Value           `json:"ap"`
-	Symbol           string                     `json:"s"`
-	UpdateTime       types.MillisecondTimestamp `json:"ut"`
+	StrategyID       int64                      `json:"si,case:strict"`
+	StrategyType     string                     `json:"st,case:strict"`
+	Status           string                     `json:"ss,case:strict"`
+	ExecutedQuantity fixedpoint.Value           `json:"eq,case:strict"`
+	ExecutedAmount   fixedpoint.Value           `json:"ea,case:strict"`
+	AveragePrice     fixedpoint.Value           `json:"ap,case:strict"`
+	Symbol           string                     `json:"s,case:strict"`
+	UpdateTime       types.MillisecondTimestamp `json:"ut,case:strict"`
 }
 
 type ErrorEvent struct {
-	Id         int         `json:"id"`
+	Id         int         `json:"id,case:strict"`
 	Status     int         `json:"status"`
 	Error      *Error      `json:"error"`
 	RateLimits []RateLimit `json:"rateLimits,omitempty"`
@@ -577,13 +578,13 @@ type DepthEntry struct {
 type DepthEvent struct {
 	EventBase
 
-	Symbol           string `json:"s"`
-	FirstUpdateID    int64  `json:"U"`
-	FinalUpdateID    int64  `json:"u"`
-	PreviousUpdateID int64  `json:"pu"`
+	Symbol           string `json:"s,case:strict"`
+	FirstUpdateID    int64  `json:"U,case:strict"`
+	FinalUpdateID    int64  `json:"u,case:strict"`
+	PreviousUpdateID int64  `json:"pu,case:strict"`
 
-	Bids types.PriceVolumeSlice `json:"b"`
-	Asks types.PriceVolumeSlice `json:"a"`
+	Bids types.PriceVolumeSlice `json:"b,case:strict"`
+	Asks types.PriceVolumeSlice `json:"a,case:strict"`
 }
 
 func (e *DepthEvent) String() (o string) {
@@ -679,22 +680,22 @@ func parseDepthEvent(val *fastjson.Value) (depth *DepthEvent, err error) {
 }
 
 type ForceOrderEventInner struct {
-	Symbol                string                     `json:"s"`
-	TradeTime             types.MillisecondTimestamp `json:"T"`
-	Side                  string                     `json:"S"`
-	OrderType             string                     `json:"o"`
-	TimeInForce           string                     `json:"f"`
-	Quantity              fixedpoint.Value           `json:"q"`
-	Price                 fixedpoint.Value           `json:"p"`
-	AveragePrice          fixedpoint.Value           `json:"ap"`
-	OrderStatus           string                     `json:"X"`
-	LastFilledQuantity    fixedpoint.Value           `json:"l"`
-	LastFilledAccQuantity fixedpoint.Value           `json:"z"`
+	Symbol                string                     `json:"s,case:strict"`
+	TradeTime             types.MillisecondTimestamp `json:"T,case:strict"`
+	Side                  string                     `json:"S,case:strict"`
+	OrderType             string                     `json:"o,case:strict"`
+	TimeInForce           string                     `json:"f,case:strict"`
+	Quantity              fixedpoint.Value           `json:"q,case:strict"`
+	Price                 fixedpoint.Value           `json:"p,case:strict"`
+	AveragePrice          fixedpoint.Value           `json:"ap,case:strict"`
+	OrderStatus           string                     `json:"X,case:strict"`
+	LastFilledQuantity    fixedpoint.Value           `json:"l,case:strict"`
+	LastFilledAccQuantity fixedpoint.Value           `json:"z,case:strict"`
 }
 
 type ForceOrderEvent struct {
 	EventBase
-	Order ForceOrderEventInner `json:"o"`
+	Order ForceOrderEventInner `json:"o,case:strict"`
 }
 
 func (e *ForceOrderEvent) LiquidationInfo() types.LiquidationInfo {
@@ -736,18 +737,18 @@ ForceOrderEvent
 
 type MarketTradeEvent struct {
 	EventBase
-	Symbol   string           `json:"s"`
-	Quantity fixedpoint.Value `json:"q"`
-	Price    fixedpoint.Value `json:"p"`
+	Symbol   string           `json:"s,case:strict"`
+	Quantity fixedpoint.Value `json:"q,case:strict"`
+	Price    fixedpoint.Value `json:"p,case:strict"`
 
-	BuyerOrderId  int64 `json:"b"`
-	SellerOrderId int64 `json:"a"`
+	BuyerOrderId  int64 `json:"b,case:strict"`
+	SellerOrderId int64 `json:"a,case:strict"`
 
-	OrderTradeTime int64 `json:"T"`
-	TradeId        int64 `json:"t"`
+	OrderTradeTime int64 `json:"T,case:strict"`
+	TradeId        int64 `json:"t,case:strict"`
 
-	IsMaker bool `json:"m"`
-	Dummy   bool `json:"M"`
+	IsMaker bool `json:"m,case:strict"`
+	Dummy   bool `json:"M,case:strict"`
 }
 
 /*
@@ -803,14 +804,14 @@ func (e *MarketTradeEvent) Trade() types.Trade {
 
 type AggTradeEvent struct {
 	EventBase
-	Symbol         string           `json:"s"`
-	Quantity       fixedpoint.Value `json:"q"`
-	Price          fixedpoint.Value `json:"p"`
-	FirstTradeId   int64            `json:"f"`
-	LastTradeId    int64            `json:"l"`
-	OrderTradeTime int64            `json:"T"`
-	IsMaker        bool             `json:"m"`
-	Dummy          bool             `json:"M"`
+	Symbol         string           `json:"s,case:strict"`
+	Quantity       fixedpoint.Value `json:"q,case:strict"`
+	Price          fixedpoint.Value `json:"p,case:strict"`
+	FirstTradeId   int64            `json:"f,case:strict"`
+	LastTradeId    int64            `json:"l,case:strict"`
+	OrderTradeTime int64            `json:"T,case:strict"`
+	IsMaker        bool             `json:"m,case:strict"`
+	Dummy          bool             `json:"M,case:strict"`
 }
 
 /*
@@ -859,26 +860,26 @@ func (e *AggTradeEvent) Trade() types.Trade {
 }
 
 type KLine struct {
-	StartTime int64 `json:"t"`
-	EndTime   int64 `json:"T"`
+	StartTime int64 `json:"t,case:strict"`
+	EndTime   int64 `json:"T,case:strict"`
 
-	Symbol   string `json:"s"`
-	Interval string `json:"i"`
+	Symbol   string `json:"s,case:strict"`
+	Interval string `json:"i,case:strict"`
 
-	Open  fixedpoint.Value `json:"o"`
-	Close fixedpoint.Value `json:"c"`
-	High  fixedpoint.Value `json:"h"`
-	Low   fixedpoint.Value `json:"l"`
+	Open  fixedpoint.Value `json:"o,case:strict"`
+	Close fixedpoint.Value `json:"c,case:strict"`
+	High  fixedpoint.Value `json:"h,case:strict"`
+	Low   fixedpoint.Value `json:"l,case:strict"`
 
-	Volume      fixedpoint.Value `json:"v"` // base asset volume (like 10 BTC)
-	QuoteVolume fixedpoint.Value `json:"q"` // quote asset volume
+	Volume      fixedpoint.Value `json:"v,case:strict"` // base asset volume (like 10 BTC)
+	QuoteVolume fixedpoint.Value `json:"q,case:strict"` // quote asset volume
 
-	TakerBuyBaseAssetVolume  fixedpoint.Value `json:"V"` // taker buy base asset volume (like 10 BTC)
-	TakerBuyQuoteAssetVolume fixedpoint.Value `json:"Q"` // taker buy quote asset volume (like 1000USDT)
+	TakerBuyBaseAssetVolume  fixedpoint.Value `json:"V,case:strict"` // taker buy base asset volume (like 10 BTC)
+	TakerBuyQuoteAssetVolume fixedpoint.Value `json:"Q,case:strict"` // taker buy quote asset volume (like 1000USDT)
 
-	LastTradeID    int   `json:"L"`
-	NumberOfTrades int64 `json:"n"`
-	Closed         bool  `json:"x"`
+	LastTradeID    int   `json:"L,case:strict"`
+	NumberOfTrades int64 `json:"n,case:strict"`
+	Closed         bool  `json:"x,case:strict"`
 }
 
 /*
@@ -914,8 +915,8 @@ kline
 
 type KLineEvent struct {
 	EventBase
-	Symbol string `json:"s"`
-	KLine  KLine  `json:"k,omitempty"`
+	Symbol string `json:"s,case:strict"`
+	KLine  KLine  `json:"k,omitempty,case:strict"`
 }
 
 func (k *KLine) KLine() types.KLine {
@@ -946,14 +947,14 @@ type ListenKeyExpired struct {
 type MarkPriceUpdateEvent struct {
 	EventBase
 
-	Symbol string `json:"s"`
+	Symbol string `json:"s,case:strict"`
 
-	MarkPrice      fixedpoint.Value `json:"p"`
-	IndexPrice     fixedpoint.Value `json:"i"`
-	EstimatedPrice fixedpoint.Value `json:"P"`
+	MarkPrice      fixedpoint.Value `json:"p,case:strict"`
+	IndexPrice     fixedpoint.Value `json:"i,case:strict"`
+	EstimatedPrice fixedpoint.Value `json:"P,case:strict"`
 
-	FundingRate     fixedpoint.Value `json:"r"`
-	NextFundingTime int64            `json:"T"`
+	FundingRate     fixedpoint.Value `json:"r,case:strict"`
+	NextFundingTime int64            `json:"T,case:strict"`
 }
 
 /*
@@ -971,9 +972,9 @@ type MarkPriceUpdateEvent struct {
 
 type ContinuousKLineEvent struct {
 	EventBase
-	Symbol string `json:"ps"`
-	CT     string `json:"ct"`
-	KLine  KLine  `json:"k,omitempty"`
+	Symbol string `json:"ps,case:strict"`
+	CT     string `json:"ct,case:strict"`
+	KLine  KLine  `json:"k,omitempty,case:strict"`
 }
 
 /*
@@ -1005,8 +1006,8 @@ type ContinuousKLineEvent struct {
 
 type IndexPriceKLineEvent struct {
 	EventBase
-	Symbol string `json:"ps"`
-	KLine  KLine  `json:"k,omitempty"`
+	Symbol string `json:"ps,case:strict"`
+	KLine  KLine  `json:"k,omitempty,case:strict"`
 }
 
 /*
@@ -1039,46 +1040,46 @@ type IndexPriceKLineEvent struct {
 // Similar to the ExecutionReportEvent's fields. But with totally different json key.
 // e.g., Stop price. So that, we can not merge them.
 type OrderTrade struct {
-	Symbol           string           `json:"s"`
-	ClientOrderID    string           `json:"c"`
-	Side             string           `json:"S"`
-	OrderType        string           `json:"o"`
-	TimeInForce      string           `json:"f"`
-	OriginalQuantity fixedpoint.Value `json:"q"`
-	OriginalPrice    fixedpoint.Value `json:"p"`
+	Symbol           string           `json:"s,case:strict"`
+	ClientOrderID    string           `json:"c,case:strict"`
+	Side             string           `json:"S,case:strict"`
+	OrderType        string           `json:"o,case:strict"`
+	TimeInForce      string           `json:"f,case:strict"`
+	OriginalQuantity fixedpoint.Value `json:"q,case:strict"`
+	OriginalPrice    fixedpoint.Value `json:"p,case:strict"`
 
-	AveragePrice         fixedpoint.Value `json:"ap"`
-	StopPrice            fixedpoint.Value `json:"sp"`
-	CurrentExecutionType string           `json:"x"`
-	CurrentOrderStatus   string           `json:"X"`
+	AveragePrice         fixedpoint.Value `json:"ap,case:strict"`
+	StopPrice            fixedpoint.Value `json:"sp,case:strict"`
+	CurrentExecutionType string           `json:"x,case:strict"`
+	CurrentOrderStatus   string           `json:"X,case:strict"`
 
-	OrderId                        int64            `json:"i"`
-	OrderLastFilledQuantity        fixedpoint.Value `json:"l"`
-	OrderFilledAccumulatedQuantity fixedpoint.Value `json:"z"`
-	LastFilledPrice                fixedpoint.Value `json:"L"`
+	OrderId                        int64            `json:"i,case:strict"`
+	OrderLastFilledQuantity        fixedpoint.Value `json:"l,case:strict"`
+	OrderFilledAccumulatedQuantity fixedpoint.Value `json:"z,case:strict"`
+	LastFilledPrice                fixedpoint.Value `json:"L,case:strict"`
 
-	CommissionAmount fixedpoint.Value `json:"n"`
-	CommissionAsset  string           `json:"N"`
+	CommissionAmount fixedpoint.Value `json:"n,case:strict"`
+	CommissionAsset  string           `json:"N,case:strict"`
 
-	OrderTradeTime types.MillisecondTimestamp `json:"T"`
-	TradeId        int64                      `json:"t"`
+	OrderTradeTime types.MillisecondTimestamp `json:"T,case:strict"`
+	TradeId        int64                      `json:"t,case:strict"`
 
-	BidsNotional string `json:"b"`
-	AskNotional  string `json:"a"`
+	BidsNotional string `json:"b,case:strict"`
+	AskNotional  string `json:"a,case:strict"`
 
-	IsMaker      bool `json:"m"`
-	IsReduceOnly bool ` json:"r"`
+	IsMaker      bool `json:"m,case:strict"`
+	IsReduceOnly bool ` json:"r,case:strict"`
 
-	StopPriceWorkingType string `json:"wt"`
-	OriginalOrderType    string `json:"ot"`
-	PositionSide         string `json:"ps"`
-	RealizedProfit       string `json:"rp"`
+	StopPriceWorkingType string `json:"wt,case:strict"`
+	OriginalOrderType    string `json:"ot,case:strict"`
+	PositionSide         string `json:"ps,case:strict"`
+	RealizedProfit       string `json:"rp,case:strict"`
 }
 
 type OrderTradeUpdateEvent struct {
 	EventBase
-	Transaction int64      `json:"T"`
-	OrderTrade  OrderTrade `json:"o"`
+	Transaction int64      `json:"T,case:strict"`
+	OrderTrade  OrderTrade `json:"o,case:strict"`
 }
 
 // {
@@ -1181,21 +1182,21 @@ func (e *OrderTradeUpdateEvent) TradeFutures(isIsolated bool) (*types.Trade, err
 }
 
 type FuturesStreamBalance struct {
-	Asset              string           `json:"a"`
-	WalletBalance      fixedpoint.Value `json:"wb"`
-	CrossWalletBalance fixedpoint.Value `json:"cw"`
-	BalanceChange      fixedpoint.Value `json:"bc"`
+	Asset              string           `json:"a,case:strict"`
+	WalletBalance      fixedpoint.Value `json:"wb,case:strict"`
+	CrossWalletBalance fixedpoint.Value `json:"cw,case:strict"`
+	BalanceChange      fixedpoint.Value `json:"bc,case:strict"`
 }
 
 type FuturesStreamPosition struct {
-	Symbol                 string           `json:"s"`
-	PositionAmount         fixedpoint.Value `json:"pa"`
-	EntryPrice             fixedpoint.Value `json:"ep"`
-	AccumulatedRealizedPnL fixedpoint.Value `json:"cr"` // (Pre-fee) Accumulated Realized PnL
-	UnrealizedPnL          fixedpoint.Value `json:"up"`
-	MarginType             string           `json:"mt"`
-	IsolatedWallet         fixedpoint.Value `json:"iw"`
-	PositionSide           string           `json:"ps"`
+	Symbol                 string           `json:"s,case:strict"`
+	PositionAmount         fixedpoint.Value `json:"pa,case:strict"`
+	EntryPrice             fixedpoint.Value `json:"ep,case:strict"`
+	AccumulatedRealizedPnL fixedpoint.Value `json:"cr,case:strict"` // (Pre-fee) Accumulated Realized PnL
+	UnrealizedPnL          fixedpoint.Value `json:"up,case:strict"`
+	MarginType             string           `json:"mt,case:strict"`
+	IsolatedWallet         fixedpoint.Value `json:"iw,case:strict"`
+	PositionSide           string           `json:"ps,case:strict"`
 }
 
 type AccountUpdateEventReasonType string
@@ -1223,51 +1224,51 @@ type AccountUpdate struct {
 	// OPTIONS_PREMIUM_FEE OPTIONS_SETTLE_PROFIT
 	// AUTO_EXCHANGE
 	// COIN_SWAP_DEPOSIT COIN_SWAP_WITHDRAW
-	EventReasonType AccountUpdateEventReasonType `json:"m"`
-	Balances        []FuturesStreamBalance       `json:"B,omitempty"`
-	Positions       []FuturesStreamPosition      `json:"P,omitempty"`
+	EventReasonType AccountUpdateEventReasonType `json:"m,case:strict"`
+	Balances        []FuturesStreamBalance       `json:"B,omitempty,case:strict"`
+	Positions       []FuturesStreamPosition      `json:"P,omitempty,case:strict"`
 }
 
 type MarginCallEvent struct {
 	EventBase
 
-	CrossWalletBalance fixedpoint.Value `json:"cw"`
+	CrossWalletBalance fixedpoint.Value `json:"cw,case:strict"`
 	P                  []struct {
-		Symbol                    string           `json:"s"`
-		PositionSide              string           `json:"ps"`
-		PositionAmount            fixedpoint.Value `json:"pa"`
-		MarginType                string           `json:"mt"`
-		IsolatedWallet            fixedpoint.Value `json:"iw"`
-		MarkPrice                 fixedpoint.Value `json:"mp"`
-		UnrealizedPnL             fixedpoint.Value `json:"up"`
-		MaintenanceMarginRequired fixedpoint.Value `json:"mm"`
-	} `json:"p"` // Position(s) of Margin Call
+		Symbol                    string           `json:"s,case:strict"`
+		PositionSide              string           `json:"ps,case:strict"`
+		PositionAmount            fixedpoint.Value `json:"pa,case:strict"`
+		MarginType                string           `json:"mt,case:strict"`
+		IsolatedWallet            fixedpoint.Value `json:"iw,case:strict"`
+		MarkPrice                 fixedpoint.Value `json:"mp,case:strict"`
+		UnrealizedPnL             fixedpoint.Value `json:"up,case:strict"`
+		MaintenanceMarginRequired fixedpoint.Value `json:"mm,case:strict"`
+	} `json:"p,case:strict"` // Position(s) of Margin Call
 }
 
 // AccountUpdateEvent is only used in the futures user data stream
 type AccountUpdateEvent struct {
 	EventBase
-	Transaction   int64         `json:"T"`
-	AccountUpdate AccountUpdate `json:"a"`
+	Transaction   int64         `json:"T,case:strict"`
+	AccountUpdate AccountUpdate `json:"a,case:strict"`
 }
 
 type AccountConfigUpdateEvent struct {
 	EventBase
-	Transaction int64 `json:"T"`
+	Transaction int64 `json:"T,case:strict"`
 
 	// When the leverage of a trade pair changes,
 	// the payload will contain the object ac to represent the account configuration of the trade pair,
 	// where s represents the specific trade pair and l represents the leverage
 	AccountConfig struct {
-		Symbol   string           `json:"s"`
-		Leverage fixedpoint.Value `json:"l"`
-	} `json:"ac"`
+		Symbol   string           `json:"s,case:strict"`
+		Leverage fixedpoint.Value `json:"l,case:strict"`
+	} `json:"ac,case:strict"`
 
 	// When the user Multi-Assets margin mode changes the payload will contain the object ai representing the user account configuration,
 	// where j represents the user Multi-Assets margin mode
 	MarginModeConfig struct {
-		MultiAssetsMode bool `json:"j"`
-	} `json:"ai"`
+		MultiAssetsMode bool `json:"j,case:strict"`
+	} `json:"ai,case:strict"`
 }
 
 /*
@@ -1305,12 +1306,12 @@ type PartialDepthEvent struct {
 */
 type BookTickerEvent struct {
 	EventBase
-	UpdateID int64            `json:"u"`
-	Symbol   string           `json:"s"`
-	Buy      fixedpoint.Value `json:"b"`
-	BuySize  fixedpoint.Value `json:"B"`
-	Sell     fixedpoint.Value `json:"a"`
-	SellSize fixedpoint.Value `json:"A"`
+	UpdateID int64            `json:"u,case:strict"`
+	Symbol   string           `json:"s,case:strict"`
+	Buy      fixedpoint.Value `json:"b,case:strict"`
+	BuySize  fixedpoint.Value `json:"B,case:strict"`
+	Sell     fixedpoint.Value `json:"a,case:strict"`
+	SellSize fixedpoint.Value `json:"A,case:strict"`
 }
 
 func (k *BookTickerEvent) BookTicker() types.BookTicker {
@@ -1343,17 +1344,17 @@ func (k *BookTickerEvent) BookTicker() types.BookTicker {
 
 type OrderTradeLiteUpdateEvent struct {
 	EventBase
-	Symbol                  string           `json:"s"`
-	Transaction             int64            `json:"T"`
-	ClientOrderID           string           `json:"c"`
-	Side                    string           `json:"S"`
-	OriginalQuantity        fixedpoint.Value `json:"q"`
-	OriginalPrice           fixedpoint.Value `json:"p"`
-	IsMaker                 bool             `json:"m"`
-	LastFilledPrice         fixedpoint.Value `json:"L"`
-	OrderLastFilledQuantity fixedpoint.Value `json:"l"`
-	TradeID                 int64            `json:"t"`
-	OrderID                 int64            `json:"i"`
+	Symbol                  string           `json:"s,case:strict"`
+	Transaction             int64            `json:"T,case:strict"`
+	ClientOrderID           string           `json:"c,case:strict"`
+	Side                    string           `json:"S,case:strict"`
+	OriginalQuantity        fixedpoint.Value `json:"q,case:strict"`
+	OriginalPrice           fixedpoint.Value `json:"p,case:strict"`
+	IsMaker                 bool             `json:"m,case:strict"`
+	LastFilledPrice         fixedpoint.Value `json:"L,case:strict"`
+	OrderLastFilledQuantity fixedpoint.Value `json:"l,case:strict"`
+	TradeID                 int64            `json:"t,case:strict"`
+	OrderID                 int64            `json:"i,case:strict"`
 }
 
 /*
@@ -1393,37 +1394,37 @@ type OrderTradeLiteUpdateEvent struct {
 type AlgoOrderUpdateEvent struct {
 	EventBase
 
-	TransactionTime types.MillisecondTimestamp `json:"T"`
-	AlgoOrder       AlgoOrder                  `json:"o"`
+	TransactionTime types.MillisecondTimestamp `json:"T,case:strict"`
+	AlgoOrder       AlgoOrder                  `json:"o,case:strict"`
 }
 
 type AlgoOrder struct {
 	ClientAlgoId     string           `json:"caid"`
 	AlgoId           int              `json:"aid"`
-	AlgoType         string           `json:"at"`
-	OrderType        string           `json:"o"`
-	Symbol           string           `json:"s"`
-	Side             string           `json:"S"`
-	PositionSide     string           `json:"ps"`
-	TimeInForce      string           `json:"f"`
-	Quantity         fixedpoint.Value `json:"q"`
-	Price            fixedpoint.Value `json:"p"`
-	TriggerPrice     fixedpoint.Value `json:"tp"`
-	StopPrice        fixedpoint.Value `json:"sp"`
-	Status           string           `json:"X"`
-	OrderId          string           `json:"ai"`
-	AvgFillPrice     fixedpoint.Value `json:"ap"`
-	ExecutedQuantity fixedpoint.Value `json:"aq"`
+	AlgoType         string           `json:"at,case:strict"`
+	OrderType        string           `json:"o,case:strict"`
+	Symbol           string           `json:"s,case:strict"`
+	Side             string           `json:"S,case:strict"`
+	PositionSide     string           `json:"ps,case:strict"`
+	TimeInForce      string           `json:"f,case:strict"`
+	Quantity         fixedpoint.Value `json:"q,case:strict"`
+	Price            fixedpoint.Value `json:"p,case:strict"`
+	TriggerPrice     fixedpoint.Value `json:"tp,case:strict"`
+	StopPrice        fixedpoint.Value `json:"sp,case:strict"`
+	Status           string           `json:"X,case:strict"`
+	OrderId          string           `json:"ai,case:strict"`
+	AvgFillPrice     fixedpoint.Value `json:"ap,case:strict"`
+	ExecutedQuantity fixedpoint.Value `json:"aq,case:strict"`
 	ActualOrderType  string           `json:"act"`
-	STPMode          string           `json:"V"`
-	WorkingType      string           `json:"wt"`
-	PriceMatchMode   string           `json:"pm"`
-	CloseAll         bool             `json:"cp"`
-	PriceProtection  bool             `json:"pP"`
-	TriggerTime      int64            `json:"tt"`
+	STPMode          string           `json:"V,case:strict"`
+	WorkingType      string           `json:"wt,case:strict"`
+	PriceMatchMode   string           `json:"pm,case:strict"`
+	CloseAll         bool             `json:"cp,case:strict"`
+	PriceProtection  bool             `json:"pP,case:strict"`
+	TriggerTime      int64            `json:"tt,case:strict"`
 	GoodTillTime     int64            `json:"gtd"`
-	ReduceOnly       bool             `json:"R"`
-	FailedReason     string           `json:"rm"`
+	ReduceOnly       bool             `json:"R,case:strict"`
+	FailedReason     string           `json:"rm,case:strict"`
 }
 
 func (e *AlgoOrderUpdateEvent) OrderFutures(isFutures, isMargin, isIsolated bool) (*types.Order, error) {
