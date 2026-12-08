@@ -207,7 +207,7 @@ func TestNewStreamExecutor(t *testing.T) {
 	t.Logf("waiting for the order update...")
 	time.Sleep(500 * time.Millisecond)
 	{
-		orders := executor.orderStore.Orders()
+		orders := executor.backend.OrderStore().Orders()
 		assert.Len(t, orders, 1, "should have 1 order in the order store")
 	}
 
@@ -231,7 +231,7 @@ func TestNewStreamExecutor(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 
 	{
-		orders := executor.orderStore.Orders()
+		orders := executor.backend.OrderStore().Orders()
 		assert.Len(t, orders, 1, "should have 1 order in the order store")
 	}
 
@@ -253,8 +253,8 @@ func TestNewStreamExecutor(t *testing.T) {
 	t.Logf("waiting for the trade callbacks...")
 	time.Sleep(500 * time.Millisecond)
 
-	executor.tradeCollector.Process()
-	assert.Equal(t, Number(100), executor.position.GetBase())
+	executor.backend.TradeCollector().Process()
+	assert.Equal(t, Number(100), executor.Position().GetBase())
 
 	mockEx.EXPECT().CancelOrders(context.Background(), MatchOrder(secondOrder)).DoAndReturn(func(
 		ctx context.Context, orders ...types.Order,
