@@ -522,9 +522,10 @@ func toGlobalMarginAssetInfo(info binanceapi.MarginAssetInfo) (types.MarginAsset
 }
 
 // isBinanceErrorCode reports whether err is a Binance API error response with the given error code.
+// It unwraps err, so errors wrapped with %w are matched as well.
 func isBinanceErrorCode(err error, code int) bool {
-	err2, ok := err.(*requestgen.ErrResponse)
-	if !ok {
+	var err2 *requestgen.ErrResponse
+	if !errors.As(err, &err2) || err2 == nil || err2.Response == nil {
 		return false
 	}
 
