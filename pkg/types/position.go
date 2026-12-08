@@ -277,6 +277,16 @@ func (p *Position) GetQuantity() fixedpoint.Value {
 	return base.Abs()
 }
 
+// GetQuote locks the mutex and returns the accumulated quote cash flow.
+// It is negative for a position that was bought and positive for one that was sold,
+// so callers that want the amount spent or received take Abs() of it.
+func (p *Position) GetQuote() (quote fixedpoint.Value) {
+	p.Lock()
+	quote = p.Quote
+	p.Unlock()
+	return quote
+}
+
 func (p *Position) UnrealizedProfit(price fixedpoint.Value) fixedpoint.Value {
 	p.Lock()
 	defer p.Unlock()
