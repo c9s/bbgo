@@ -43,6 +43,10 @@ import (
 const listenKeyKeepAliveInterval = 15 * time.Minute
 const listenTokenKeepAliveInterval = 15 * time.Minute
 
+// MarginListenKeyV2WebSocketURL is the user data stream endpoint for the margin
+// listen key V2 (/sapi/v2/margin/listen-key); connect to <url>/<listenKey>.
+const MarginListenKeyV2WebSocketURL = "wss://fstream.binance.com/private/ws"
+
 type WebSocketCommand struct {
 	// request ID is required
 	ID     any    `json:"id"`
@@ -572,6 +576,10 @@ func (s *Stream) getPublicEndpointUrl() string {
 }
 
 func (s *Stream) getUserDataStreamEndpointUrl(listenKey string) string {
+	if s.useMarginListenKeyV2() {
+		return MarginListenKeyV2WebSocketURL + "/" + listenKey
+	}
+
 	if s.exchange.IsFutures {
 		return s.getFuturesPrivateEndpointUrl(listenKey)
 	}
@@ -598,12 +606,32 @@ func (s *Stream) createEndpoint(ctx context.Context) (string, error) {
 }
 
 func (s *Stream) createUserDataStreamEndpoint(ctx context.Context) (string, error) {
-	// Use new listenToken method (recommended as of 2025-10-06)
-	if s.exchange.IsMargin && !s.exchange.useListenKey {
-		return s.createUserDataStreamEndpointWithListenToken(ctx)
+	if s.useMarginListenKeyV2() {
+		// The margin listen key V2 (2026-11-24) serves cross and isolated margin
+		// for all users, so it takes priority; the listenToken is the fallback.
+		endpoint, err := s.createUserDataStreamEndpointWithListenKey(ctx)
+		if err == nil {
+			return endpoint, nil
+		}
+
+		log.WithError(err).Warn("failed to create margin listen key (v2), falling back to listenToken")
+
+		endpoint, err2 := s.createUserDataStreamEndpointWithListenToken(ctx)
+		if err2 != nil {
+			return "", fmt.Errorf("margin listen key (v2) error: %w, listenToken error: %w", err, err2)
+		}
+
+		return endpoint, nil
 	}
 
 	return s.createUserDataStreamEndpointWithListenKey(ctx)
+}
+
+// useMarginListenKeyV2 reports whether the margin listen key requests go to the
+// V2 endpoints (/sapi/v2/margin/listen-key) rather than the deprecated v1 ones,
+// which are only used when EnableListenKey() is set.
+func (s *Stream) useMarginListenKeyV2() bool {
+	return s.exchange.IsMargin && !s.exchange.useListenKey
 }
 
 func (s *Stream) createUserDataStreamEndpointWithListenKey(ctx context.Context) (string, error) {
@@ -735,6 +763,21 @@ func (s *Stream) fetchListenToken(ctx context.Context) (string, time.Time, error
 
 func (s *Stream) fetchListenKey(ctx context.Context) (string, error) {
 	if s.exchange.IsMargin {
+		if s.useMarginListenKeyV2() {
+			// one account-wide listen key for cross and isolated margin; no symbol parameter
+			debug("margin mode is enabled, requesting margin user stream listen key (v2)...")
+			resp, err := s.exchange.client2.NewCreateMarginListenKeyV2Request().Do(ctx)
+			if err != nil {
+				return "", err
+			}
+
+			if resp.ListenKey == "" {
+				return "", fmt.Errorf("empty margin listen key (v2) returned")
+			}
+
+			return resp.ListenKey, nil
+		}
+
 		if s.exchange.IsIsolatedMargin {
 			debug("isolated margin %s is enabled, requesting margin user stream listen key...", s.exchange.IsolatedMarginSymbol)
 			req := s.client.NewStartIsolatedMarginUserStreamService()
@@ -761,6 +804,11 @@ func (s *Stream) fetchListenKey(ctx context.Context) (string, error) {
 func (s *Stream) keepaliveListenKey(ctx context.Context, listenKey string) error {
 	debug("keepalive listen key: %s", util.MaskKey(listenKey))
 	if s.exchange.IsMargin {
+		if s.useMarginListenKeyV2() {
+			_, err := s.exchange.client2.NewKeepaliveMarginListenKeyV2Request().Do(ctx)
+			return err
+		}
+
 		if s.exchange.IsIsolatedMargin {
 			req := s.client.NewKeepaliveIsolatedMarginUserStreamService().ListenKey(listenKey)
 			req.Symbol(s.exchange.IsolatedMarginSymbol)
@@ -781,6 +829,14 @@ func (s *Stream) closeListenKey(ctx context.Context, listenKey string) (err erro
 	debug("closing listen key: %s", util.MaskKey(listenKey))
 
 	if s.exchange.IsMargin {
+		if s.useMarginListenKeyV2() {
+			// The V2 listen key is account-wide and shared by every margin session
+			// (cross and isolated) of this account; closing it would terminate the
+			// other sessions' streams, so it is left to expire 1 hour after the last keepalive.
+			debug("margin listen key (v2) is shared by the account, not closing it")
+			return nil
+		}
+
 		if s.exchange.IsIsolatedMargin {
 			req := s.client.NewCloseIsolatedMarginUserStreamService().ListenKey(listenKey)
 			req.Symbol(s.exchange.IsolatedMarginSymbol)
