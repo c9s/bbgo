@@ -29,6 +29,7 @@ const (
 	EventTypeExecutionReport         EventType = "executionReport"
 	EventTypeDepthUpdate             EventType = "depthUpdate"
 	EventTypeListenKeyExpired        EventType = "listenKeyExpired"
+	EventTypeEventStreamTerminated   EventType = "eventStreamTerminated"
 	EventTypeTrade                   EventType = "trade"
 	EventTypeAggTrade                EventType = "aggTrade"
 	EventTypeForceOrder              EventType = "forceOrder"
@@ -461,6 +462,11 @@ func parseWebSocketEvent(message []byte) (interface{}, error) {
 
 	case EventTypeListenKeyExpired:
 		var event ListenKeyExpired
+		err = json.Unmarshal(message, &event)
+		return &event, err
+
+	case EventTypeEventStreamTerminated:
+		var event EventStreamTerminated
 		err = json.Unmarshal(message, &event)
 		return &event, err
 
@@ -941,6 +947,12 @@ func (k *KLine) KLine() types.KLine {
 }
 
 type ListenKeyExpired struct {
+	EventBase
+}
+
+// EventStreamTerminated is sent after the listen key of the margin user data
+// stream (V2) is closed via DELETE /sapi/v2/margin/listen-key.
+type EventStreamTerminated struct {
 	EventBase
 }
 

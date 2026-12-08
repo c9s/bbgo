@@ -701,6 +701,8 @@ func (s *Stream) dispatchEvent(e interface{}) {
 		s.EmitAlgoOrderUpdateEvent(e)
 	case *ServerShutdownEvent:
 		s.EmitServerShutdownEvent(e)
+	case *EventStreamTerminated:
+		log.Infof("user data stream terminated: %+v", e)
 
 	case *MarginCallEvent:
 	}
