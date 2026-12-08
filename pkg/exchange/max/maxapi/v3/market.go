@@ -5,7 +5,7 @@ import "github.com/c9s/bbgo/pkg/fixedpoint"
 type Market struct {
 	ID                 string           `json:"id"`
 	Name               string           `json:"name"`
-	Status             string           `json:"market_status"` // active
+	Status             string           `json:"status"` // active
 	BaseUnit           string           `json:"base_unit"`
 	BaseUnitPrecision  int              `json:"base_unit_precision"`
 	QuoteUnit          string           `json:"quote_unit"`

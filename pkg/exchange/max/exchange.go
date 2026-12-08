@@ -70,7 +70,7 @@ func (e *Exchange) Name() types.ExchangeName {
 // authenticated and scoped to the sub-account given to New.
 //
 // It is for the MAX APIs that have no place in types.Exchange: sub-account transfers,
-// the raw market list with its market_status, the convert endpoints, and so on. Prefer
+// the raw market list with its status, the convert endpoints, and so on. Prefer
 // the types.Exchange methods for anything they already cover; reaching for the client
 // ties the caller to MAX.
 func (e *Exchange) V3Client() *v3.Client {
