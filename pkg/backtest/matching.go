@@ -92,7 +92,7 @@ func (m *SimplePriceMatching) Prepare(srv service.BackTestable, exchange *Exchan
 	}
 	// set the last price
 	lastMinute := startTime.Add(-time.Minute).Truncate(time.Minute)
-	klines, err := srv.QueryKLinesBackward(exchange, m.Symbol, types.Interval1m, lastMinute, 1)
+	klines, err := srv.QueryKLinesBackward(exchange.publicExchange, m.Symbol, types.Interval1m, lastMinute, 1)
 	if err != nil {
 		return fmt.Errorf("failed to query last minute kline for symbol %s: %w", m.Symbol, err)
 	}
