@@ -611,6 +611,10 @@ func (s *Stream) createUserDataStreamEndpoint(ctx context.Context) (string, erro
 		// for all users, so it takes priority; the listenToken is the fallback.
 		endpoint, err := s.createUserDataStreamEndpointWithListenKey(ctx)
 		if err == nil {
+			// Drop the listenToken of an earlier fallback connection, so that the
+			// connect handler and the refresh worker do not send it on this stream.
+			s.listenToken = ""
+			s.listenTokenExpiration = time.Time{}
 			return endpoint, nil
 		}
 
@@ -879,6 +883,11 @@ func (s *Stream) listenTokenRefreshWorker(ctx context.Context) {
 			log.Info("listenToken refresh worker exiting due to context done")
 			return
 		case <-ticker.C:
+			// the stream switched to the margin listen key V2, which needs no listenToken
+			if len(s.listenToken) == 0 {
+				continue
+			}
+
 			log.Infof("checking listenToken expiration (%s)...", s.listenTokenExpiration)
 			if time.Until(s.listenTokenExpiration) > timeout {
 				continue

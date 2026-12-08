@@ -108,3 +108,45 @@ func TestStream_MarginListenKeyV2_BothFail(t *testing.T) {
 	assert.Contains(t, err.Error(), "-2015")
 	assert.Contains(t, err.Error(), "-3086")
 }
+
+func TestStream_MarginListenKeyV2_EmitsAuthOnConnect(t *testing.T) {
+	for _, isolated := range []bool{false, true} {
+		t.Run(fmt.Sprintf("isolated=%v", isolated), func(t *testing.T) {
+			stream := newMarginTestStream(&httptesting.MockTransport{}, isolated)
+
+			authC := make(chan struct{}, 1)
+			stream.OnAuth(func() { authC <- struct{}{} })
+
+			// connected with the V2 listen key in the URL: no listenToken to subscribe with
+			stream.handleConnect()
+
+			select {
+			case <-authC:
+			case <-time.After(time.Second):
+				t.Fatal("auth event is not emitted for the margin listen key V2 stream")
+			}
+		})
+	}
+}
+
+func TestStream_MarginListenKeyV2_ClearsStaleListenToken(t *testing.T) {
+	transport := &httptesting.MockTransport{}
+	stream := newMarginTestStream(transport, false)
+
+	// left over from an earlier connection that fell back to the listenToken
+	stream.listenToken = "stale-listen-token"
+	stream.listenTokenExpiration = time.Now().Add(time.Hour)
+
+	transport.POST("/sapi/v2/margin/listen-key", func(req *http.Request) (*http.Response, error) {
+		return httptesting.BuildResponseString(http.StatusOK, `{"listenKey":"v2-listen-key"}`), nil
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	endpoint, err := stream.createUserDataStreamEndpoint(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "wss://fstream.binance.com/private/ws/v2-listen-key", endpoint)
+	assert.Empty(t, stream.listenToken)
+	assert.True(t, stream.listenTokenExpiration.IsZero())
+}
