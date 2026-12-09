@@ -47,7 +47,7 @@ type FuturesService interface {
 	QueryDepth(context.Context, string) (types.SliceOrderBook, int64, error)
 	QueryFuturesFundingInfo(context.Context) ([]binanceapi.FuturesFundingInfo, error)
 	QueryTicker(context.Context, string) (*types.Ticker, error)
-	QueryFuturesAdlRisk(ctx context.Context, symbol string) (map[string]*binanceapi.AdlRisk, error)
+	QueryFuturesAdlRisk(ctx context.Context, symbol string) (map[string]*types.AdlRisk, error)
 }
 
 type ArbitrageRound struct {

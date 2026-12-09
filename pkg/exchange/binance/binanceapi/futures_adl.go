@@ -5,38 +5,18 @@ import (
 	"time"
 
 	"github.com/c9s/requestgen"
+
+	"github.com/c9s/bbgo/pkg/types"
 )
-
-type AdlRiskLevel string
-
-const (
-	AdlRiskLevelLow           AdlRiskLevel = "LOW"
-	AdlRiskLevelMiddle        AdlRiskLevel = "MIDDLE"
-	AdlRiskLevelHigh          AdlRiskLevel = "HIGH"
-	AdlRiskLevelExtremelyHigh AdlRiskLevel = "EXTREMELY_HIGH"
-)
-
-type AdlRisk struct {
-	Symbol     string
-	RiskLevel  AdlRiskLevel
-	UpdateTime time.Time
-}
-
-func (r *AdlRisk) String() string {
-	return fmt.Sprintf(
-		"AdlRisk{Symbol: %s, AdlRisk: %s, UpdateTime: %s}",
-		r.Symbol, r.RiskLevel, r.UpdateTime.Format(time.RFC3339),
-	)
-}
 
 type RawAdlRisk struct {
-	Symbol     string       `json:"symbol"`
-	AdlRisk    AdlRiskLevel `json:"adlRisk"`
-	UpdateTime int64        `json:"updateTime"`
+	Symbol     string             `json:"symbol"`
+	AdlRisk    types.AdlRiskLevel `json:"adlRisk"`
+	UpdateTime int64              `json:"updateTime"`
 }
 
-func (r *RawAdlRisk) ToAdlRisk() *AdlRisk {
-	return &AdlRisk{
+func (r *RawAdlRisk) ToAdlRisk() *types.AdlRisk {
+	return &types.AdlRisk{
 		Symbol:     r.Symbol,
 		RiskLevel:  r.AdlRisk,
 		UpdateTime: time.UnixMilli(r.UpdateTime),

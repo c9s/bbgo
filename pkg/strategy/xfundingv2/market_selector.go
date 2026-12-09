@@ -205,7 +205,7 @@ func (s *MarketSelector) SelectMarkets(ctx context.Context, symbols []string) ([
 
 		// if the symbol has no ADL risk found, we assume it's low risk.
 		adlRisk, found := adlRisks[idx.Symbol]
-		if found && adlRisk.RiskLevel != binanceapi.AdlRiskLevelLow {
+		if found && adlRisk.RiskLevel != types.AdlRiskLevelLow {
 			continue
 		}
 

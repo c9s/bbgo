@@ -800,8 +800,8 @@ func (e *Exchange) QueryFuturesFundingInfo(ctx context.Context) ([]binanceapi.Fu
 	return fundingInfo, nil
 }
 
-func (e *Exchange) QueryFuturesAdlRisk(ctx context.Context, symbol string) (map[string]*binanceapi.AdlRisk, error) {
-	adlRisks := make(map[string]*binanceapi.AdlRisk)
+func (e *Exchange) QueryFuturesAdlRisk(ctx context.Context, symbol string) (map[string]*types.AdlRisk, error) {
+	adlRisks := make(map[string]*types.AdlRisk)
 	var rawRisks []*binanceapi.RawAdlRisk
 	if symbol == "" {
 		req := e.futuresClient2.NewFuturesAdlRiskQuery()
