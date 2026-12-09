@@ -64,4 +64,19 @@ func TestExchange_QueryKLines_usesSourceExchange(t *testing.T) {
 
 	_, err = e.QueryKLines(context.Background(), "BTCUSDT", types.Interval1m, types.KLineQueryOptions{})
 	assert.Error(t, err)
+
+	// a spot source exchange is passed through as it is
+	spot := &struct{ types.Exchange }{}
+	recorder = &klineQueryRecorder{}
+	e = &Exchange{publicExchange: spot, srv: recorder}
+	_, err = e.QueryKLines(context.Background(), "BTCUSDT", types.Interval1m, types.KLineQueryOptions{StartTime: &now})
+	assert.NoError(t, err)
+	_, err = e.QueryKLines(context.Background(), "BTCUSDT", types.Interval1m, types.KLineQueryOptions{EndTime: &now})
+	assert.NoError(t, err)
+	assert.Error(t, (&SimplePriceMatching{Symbol: "BTCUSDT"}).Prepare(recorder, e, now))
+	if assert.Len(t, recorder.exchanges, 3) {
+		for _, ex := range recorder.exchanges {
+			assert.Same(t, spot, ex)
+		}
+	}
 }
