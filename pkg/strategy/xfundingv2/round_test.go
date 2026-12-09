@@ -109,7 +109,7 @@ func (m *mockFuturesService) QueryTicker(ctx context.Context, symbol string) (*t
 	return nil, nil
 }
 
-func (m *mockFuturesService) QueryFuturesAdlRisk(ctx context.Context, symbol string) (map[string]*binanceapi.AdlRisk, error) {
+func (m *mockFuturesService) QueryFuturesAdlRisk(ctx context.Context, symbol string) (map[string]*types.AdlRisk, error) {
 	return nil, nil
 }
 
