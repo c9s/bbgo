@@ -35,7 +35,7 @@ const (
 )
 
 type FuturesService interface {
-	batch.BinanceFuturesIncomeHistoryService
+	batch.FuturesIncomeHistoryService
 
 	TransferFuturesAccountAsset(ctx context.Context, asset string, amount fixedpoint.Value, io types.TransferDirection) error
 	QueryPremiumIndex(ctx context.Context, symbol string) (*types.PremiumIndex, error)
@@ -1020,11 +1020,11 @@ func (r *ArbitrageRound) syncFundingFeeRecords(ctx context.Context, currentTime 
 		return nil
 	}
 	r.lastFundingIncomeSyncTime = currentTime
-	q := batch.BinanceFuturesIncomeBatchQuery{
-		BinanceFuturesIncomeHistoryService: r.futuresService,
+	q := batch.FuturesIncomeBatchQuery{
+		FuturesIncomeHistoryService: r.futuresService,
 	}
 	symbol := r.futuresWorker.Symbol()
-	dataC, errC := q.Query(ctx, symbol, binanceapi.FuturesIncomeFundingFee, r.syncState.StartAt, currentTime)
+	dataC, errC := q.Query(ctx, symbol, types.FuturesIncomeFundingFee, r.syncState.StartAt, currentTime)
 	shouldContinue := true
 	for shouldContinue {
 		select {
@@ -1037,15 +1037,15 @@ func (r *ArbitrageRound) syncFundingFeeRecords(ctx context.Context, currentTime 
 				continue
 			}
 			switch income.IncomeType {
-			case binanceapi.FuturesIncomeFundingFee:
+			case types.FuturesIncomeFundingFee:
 				record := FundingFee{
 					RoundID: r.syncState.ID,
 					Asset:   income.Asset,
 					Amount:  income.Income,
-					Txn:     income.TranId,
-					Time:    income.Time.Time(),
+					Txn:     income.TxnID,
+					Time:    income.Time,
 				}
-				r.syncState.FundingFeeRecords[income.TranId] = record
+				r.syncState.FundingFeeRecords[income.TxnID] = record
 			}
 		case err, ok := <-errC:
 			if !ok {

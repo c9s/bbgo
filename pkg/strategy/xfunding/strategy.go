@@ -592,11 +592,11 @@ func (s *Strategy) syncFundingFeeRecords(ctx context.Context, since time.Time) {
 
 	defer log.Infof("sync funding fee records done")
 
-	q := batch.BinanceFuturesIncomeBatchQuery{
-		BinanceFuturesIncomeHistoryService: s.binanceFutures,
+	q := batch.FuturesIncomeBatchQuery{
+		FuturesIncomeHistoryService: s.binanceFutures,
 	}
 
-	dataC, errC := q.Query(ctx, s.Symbol, binanceapi.FuturesIncomeFundingFee, since, now)
+	dataC, errC := q.Query(ctx, s.Symbol, types.FuturesIncomeFundingFee, since, now)
 	for {
 		select {
 		case <-ctx.Done():
@@ -609,12 +609,12 @@ func (s *Strategy) syncFundingFeeRecords(ctx context.Context, since time.Time) {
 
 			log.Infof("income: %+v", income)
 			switch income.IncomeType {
-			case binanceapi.FuturesIncomeFundingFee:
+			case types.FuturesIncomeFundingFee:
 				err := s.ProfitStats.AddFundingFee(FundingFee{
 					Asset:  income.Asset,
 					Amount: income.Income,
-					Txn:    income.TranId,
-					Time:   income.Time.Time(),
+					Txn:    income.TxnID,
+					Time:   income.Time,
 				})
 				if err != nil {
 					log.WithError(err).Errorf("can not add funding fee record to ProfitStats")
