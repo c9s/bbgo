@@ -230,6 +230,13 @@ type ExchangeFundingFeeService interface {
 	QueryFundingFeeHistory(ctx context.Context, symbol string, startTime, endTime *time.Time) ([]FundingFee, error)
 }
 
+// ExchangeFuturesIncomeService queries the income history of a futures account
+type ExchangeFuturesIncomeService interface {
+	QueryFuturesIncomeHistory(
+		ctx context.Context, symbol string, incomeType FuturesIncomeType, startTime, endTime *time.Time,
+	) ([]FuturesIncome, error)
+}
+
 // TradeQueryOptions defines the parameters for querying historical trades from exchanges.
 //
 // Time Range Requirements:

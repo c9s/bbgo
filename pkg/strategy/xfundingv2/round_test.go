@@ -24,7 +24,7 @@ import (
 type mockFuturesService struct {
 	mu sync.Mutex
 
-	incomeHistory []binanceapi.FuturesIncome
+	incomeHistory []types.FuturesIncome
 	incomeErr     error
 	transferErr   error
 	transfers     []transferCall
@@ -58,9 +58,9 @@ func (m *mockFuturesService) SetIncomeError(err error) {
 }
 
 func (m *mockFuturesService) QueryFuturesIncomeHistory(
-	ctx context.Context, symbol string, incomeType binanceapi.FuturesIncomeType,
+	ctx context.Context, symbol string, incomeType types.FuturesIncomeType,
 	startTime, endTime *time.Time,
-) ([]binanceapi.FuturesIncome, error) {
+) ([]types.FuturesIncome, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -311,22 +311,22 @@ func TestArbitrageRound_TotalFundingIncome(t *testing.T) {
 		round.syncState.StartAt = time.Date(2024, 1, 1, 1, 0, 0, 0, time.UTC)
 
 		// Simulate funding fee income returned by the service
-		mockService.incomeHistory = []binanceapi.FuturesIncome{
+		mockService.incomeHistory = []types.FuturesIncome{
 			{
 				Symbol:     "BTCUSDT",
-				IncomeType: binanceapi.FuturesIncomeFundingFee,
+				IncomeType: types.FuturesIncomeFundingFee,
 				Income:     Number(0.005),
 				Asset:      "USDT",
-				TranId:     1001,
-				Time:       types.NewMillisecondTimestampFromInt(time.Date(2024, 1, 1, 8, 0, 0, 0, time.UTC).UnixMilli()),
+				TxnID:      1001,
+				Time:       time.Date(2024, 1, 1, 8, 0, 0, 0, time.UTC),
 			},
 			{
 				Symbol:     "BTCUSDT",
-				IncomeType: binanceapi.FuturesIncomeFundingFee,
+				IncomeType: types.FuturesIncomeFundingFee,
 				Income:     Number(0.003),
 				Asset:      "USDT",
-				TranId:     1002,
-				Time:       types.NewMillisecondTimestampFromInt(time.Date(2024, 1, 1, 16, 0, 0, 0, time.UTC).UnixMilli()),
+				TxnID:      1002,
+				Time:       time.Date(2024, 1, 1, 16, 0, 0, 0, time.UTC),
 			},
 		}
 
@@ -354,13 +354,13 @@ func TestArbitrageRound_TotalFundingIncome(t *testing.T) {
 
 	t.Run("accumulates new records", func(t *testing.T) {
 		// Add a third funding fee
-		mockService.incomeHistory = append(mockService.incomeHistory, binanceapi.FuturesIncome{
+		mockService.incomeHistory = append(mockService.incomeHistory, types.FuturesIncome{
 			Symbol:     "BTCUSDT",
-			IncomeType: binanceapi.FuturesIncomeFundingFee,
+			IncomeType: types.FuturesIncomeFundingFee,
 			Income:     Number(0.002),
 			Asset:      "USDT",
-			TranId:     1003,
-			Time:       types.NewMillisecondTimestampFromInt(time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC).UnixMilli()),
+			TxnID:      1003,
+			Time:       time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC),
 		})
 
 		ctx := context.Background()
