@@ -107,7 +107,26 @@ type Trade struct {
 	InsertedAt *Time `json:"insertedAt" db:"inserted_at"`
 
 	Tag string `json:"tags" db:"-"`
+
+	// Source records where the trade came from. It is set by the execution
+	// feed and is empty for a trade read straight from a stream or an API.
+	Source TradeSource `json:"source,omitempty" db:"-"`
 }
+
+// TradeSource is where a trade was received from.
+type TradeSource string
+
+const (
+	// TradeSourceStream is a trade received from the user data stream.
+	TradeSourceStream TradeSource = "stream"
+
+	// TradeSourceRest is a trade the stream missed, recovered by a REST query.
+	TradeSourceRest TradeSource = "rest"
+
+	// TradeSourceReconcile is a trade recovered while reconciling an order
+	// whose executed quantity exceeded the trades seen for it.
+	TradeSourceReconcile TradeSource = "reconcile"
+)
 
 func (trade Trade) HasTag(tag string) bool {
 	return trade.Tag == tag
