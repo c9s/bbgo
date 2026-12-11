@@ -46,7 +46,8 @@ exchangeStrategies:
       # budget, but the estimate is incomplete). interestBudgetAlert below alerts on it. It compares what
       # was charged, at the price when charged, whatever realizedPriceMode is. A session has its budgets
       # in one autoborrow instance only.
-      # It does not change how autoborrow borrows unless limitBorrow is set, and it never repays.
+      # The budget itself never repays. Borrowing and repayment are enabled separately with
+      # limitBorrow here and repayBeforeAlert under interestBudgetAlert.
       # limitBorrow: autoborrow borrows only what the budgets can still pay for, on this session. A borrow
       # is reduced to the part whose interest, to the month end at the current rate, fits what is left of
       # the budget of its asset and of the budget of the session: the budget, less what was charged, less
@@ -86,9 +87,13 @@ exchangeStrategies:
     # interestEstimate.budget is exceeded or projected to be exceeded. The message lists every budget
     # with its status and is updated in place (it says when, below the title); it is resolved when
     # no budget is over any more.
-    # It only tells you: the alert repays nothing and does not change borrowing. With
-    # interestEstimate.budget.limitBorrow the message says that borrowing is limited. It needs a budget.
+    # By default it only notifies. Set repayBeforeAlert to use available balances before paging P1
+    # for a projected breach. An asset budget can only repay that asset; a session budget can repay
+    # any debt. The asset whose repayable principal saves the most interest in USDT goes first.
+    # Balances are refreshed after each repayment; no more is repaid once the breach clears.
+    # Interest already charged over budget pages immediately. Existing safety repayments are unchanged.
     # interestBudgetAlert:
+    #   repayBeforeAlert: true   # default false; independent of budget.limitBorrow
     #   slack:
     #     channel: "channel_id"
     #     mentions:

@@ -496,6 +496,8 @@ type interestEstimateWorker struct {
 	// budgetAlerter raises the interest budget alert, nil when interestBudgetAlert is not set
 	budgetAlerter *interestBudgetAlerter
 
+	repay func(context.Context, string, fixedpoint.Value) error
+
 	// limiter limits what autoborrow borrows to the budgets, nil unless
 	// budget.limitBorrow is set. It is given the figures of every tick.
 	limiter *interestBudgetLimiter
@@ -702,7 +704,7 @@ func (w *interestEstimateWorker) tick(ctx context.Context) *interestEstimate {
 	// realized is [month start, floor(now)+1h), projected is the hours after floor(now)
 	realizedRange, hours := month.SplitAt(now)
 
-	debts := w.loadDebts(ctx)
+	debts, fresh := w.loadDebts(ctx)
 	borrowed := sortedKeys(debts)
 	configured := w.configAssets()
 	w.reportBudgetAssetsOutside(configured)
@@ -722,49 +724,68 @@ func (w *interestEstimateWorker) tick(ctx context.Context) *interestEstimate {
 	// an asset that only has rows, e.g. synced by `bbgo sync`: it is counted now
 	// and synced from the next tick
 	w.cover(sortedKeys(realized.Assets))
-	assets := w.coveredAssets()
 
 	// a rate is needed to project a debt and to value a borrow, and is reported
 	// for every autoborrow asset
 	rates := w.queryRates(ctx, unionSorted(unionSorted(configured, borrowable), borrowed))
-	projection := margininterest.ProjectAssets(assets, debts, rates, w.pricer, hours)
-	for range projection.MissingPrice {
-		w.countError("price")
-	}
-
-	var rolling []margininterest.Projection
-	for _, h := range w.config.projectionHours() {
-		rolling = append(rolling, margininterest.ProjectAssets(assets, debts, rates, w.pricer, h))
-	}
 
 	est := &interestEstimate{
 		Time:           now,
 		Month:          month.Start,
 		RemainingHours: hours,
-		Projection:     projection,
 		Realized:       realized,
 		RealizedOK:     realizedOK,
-		MonthTotalUSDT: realized.TotalUSDT.Add(projection.TotalUSDT),
-		Rolling:        rolling,
 		Unattributed:   unattributed,
 		StalePrice:     sortedKeys(w.priceFailed),
 	}
-
-	for _, asset := range est.StalePrice {
-		if _, ok := debts[asset]; ok {
-			est.StaleDebtPrice = append(est.StaleDebtPrice, asset)
-		}
-	}
-	est.RollingComplete = w.interestQueryService != nil && allComplete(rolling) && len(est.StaleDebtPrice) == 0
 
 	for asset := range w.syncFailed {
 		est.SyncFailed = append(est.SyncFailed, asset)
 	}
 	sort.Strings(est.SyncFailed)
 
+	w.projectMonth(est, debts, rates, charged)
+	if a := w.budgetAlerter; a != nil && a.repayBeforeAlert && est.hasProjectedBreach() {
+		a.update(est, true)
+		debts, fresh = w.repayProjectedBudgets(ctx, est, debts, rates, charged)
+	}
+	for range est.Projection.MissingPrice {
+		w.countError("price")
+	}
+	assets := w.coveredAssets()
+	for _, h := range w.config.projectionHours() {
+		est.Rolling = append(est.Rolling, margininterest.ProjectAssets(assets, debts, rates, w.pricer, h))
+	}
+	est.RollingComplete = w.interestQueryService != nil && allComplete(est.Rolling) && len(est.StaleDebtPrice) == 0
+
+	if w.limiter != nil {
+		w.limiter.set(w.budgetBasis(est, charged, rates))
+	}
+
+	w.log(est, rates)
+	w.publish(est)
+	if a := w.budgetAlerter; a != nil {
+		a.update(est, a.repayBeforeAlert && !fresh)
+	}
+	return est
+}
+
+// projectMonth revalues current debts without fetching the tick's rates or
+// syncing history again. Repayment changes principal, not the charges to date.
+func (w *interestEstimateWorker) projectMonth(
+	est *interestEstimate, debts types.BalanceMap, rates types.MarginNextHourlyInterestRateMap, charged margininterest.Realized,
+) {
+	est.Projection = margininterest.ProjectAssets(w.coveredAssets(), debts, rates, w.pricer, est.RemainingHours)
+	est.MonthTotalUSDT = est.Realized.TotalUSDT.Add(est.Projection.TotalUSDT)
+	est.StaleDebtPrice = nil
+	for _, asset := range est.StalePrice {
+		if _, ok := debts[asset]; ok {
+			est.StaleDebtPrice = append(est.StaleDebtPrice, asset)
+		}
+	}
 	est.MissingHistory = w.sessionHistoryMissing(est) || len(w.syncFailed) > 0
 	// every asset of the estimate is listed, borrowed or not
-	est.Assets = margininterest.MonthByAsset(projection, realized)
+	est.Assets = margininterest.MonthByAsset(est.Projection, est.Realized)
 	for asset, m := range est.Assets {
 		m.MissingHistory = w.assetHistoryMissing(est, asset)
 		if m.MissingHistory {
@@ -776,19 +797,9 @@ func (w *interestEstimateWorker) tick(ctx context.Context) *interestEstimate {
 
 	// realized is valued at the current price in the current price mode, so there
 	// every stale price counts
-	est.Complete = w.complete(est, realized) && len(est.StalePrice) == 0
+	est.Complete = w.complete(est, est.Realized) && len(est.StalePrice) == 0
 
 	w.evaluateBudgets(est, charged)
-	if w.limiter != nil {
-		w.limiter.set(w.budgetBasis(est, charged, rates))
-	}
-
-	w.log(est, rates)
-	w.publish(est)
-	if w.budgetAlerter != nil {
-		w.budgetAlerter.update(est)
-	}
-	return est
 }
 
 // complete reports whether est has every rate, every price and every row, with
@@ -887,7 +898,7 @@ func (w *interestEstimateWorker) budgetBasis(
 	return basis
 }
 
-func (w *interestEstimateWorker) loadDebts(ctx context.Context) types.BalanceMap {
+func (w *interestEstimateWorker) loadDebts(ctx context.Context) (debts types.BalanceMap, fresh bool) {
 	account, err := w.session.UpdateAccount(ctx)
 	if err != nil {
 		w.logger.WithError(err).Warnf("interest estimate: unable to update account, using the cached account")
@@ -896,10 +907,10 @@ func (w *interestEstimateWorker) loadDebts(ctx context.Context) types.BalanceMap
 	}
 
 	if account == nil {
-		return types.BalanceMap{}
+		return types.BalanceMap{}, false
 	}
 
-	return account.Balances().Debts()
+	return account.Balances().Debts(), err == nil
 }
 
 // startMonth forgets the assets covered in an earlier month. The ones that had
