@@ -281,12 +281,13 @@ func (e *Exchange) QueryAccountBalances(ctx context.Context) (types.BalanceMap, 
 func (e *Exchange) QueryKLines(
 	ctx context.Context, symbol string, interval types.Interval, options types.KLineQueryOptions,
 ) ([]types.KLine, error) {
+	// query with the source exchange, as the kline stream does: it carries the futures setting that selects the kline table
 	if options.EndTime != nil {
-		return e.srv.QueryKLinesBackward(e, symbol, interval, *options.EndTime, 1000)
+		return e.srv.QueryKLinesBackward(e.publicExchange, symbol, interval, *options.EndTime, 1000)
 	}
 
 	if options.StartTime != nil {
-		return e.srv.QueryKLinesForward(e, symbol, interval, *options.StartTime, 1000)
+		return e.srv.QueryKLinesForward(e.publicExchange, symbol, interval, *options.StartTime, 1000)
 	}
 
 	return nil, errors.New("endTime or startTime can not be nil")
