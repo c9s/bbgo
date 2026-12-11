@@ -3,6 +3,8 @@
 - Status: Accepted
 - Affected areas: `pkg/strategy/autoborrow`, `pkg/accounting/margininterest`, `pkg/service`, `pkg/bbgo` (session names), and two database tables (`margin_interests` and `margin_interest_valuations`).
 
+**Update:** The alert-only behavior described below remains the default. Operators can now [enable repayment before P1](#optional-repayment-before-p1) without changing the borrow limit or existing safety repayments.
+
 ## Goal
 
 For each margin session, we want to know how much interest the session will pay in total by the end of the month, measured in USDT. We also want to keep that total under a budget. To do that, `bbgo` needs to report the total, send an alert when the total goes over the budget, and stop the `autoborrow` strategy from borrowing past the budget.
@@ -239,6 +241,12 @@ stateDiagram-v2
 - **While the alert is open, the message notes when budgets are limiting borrowing**, so a reader immediately knows why `autoborrow` stopped borrowing.
 - **Alert state lives in memory.** If `bbgo` restarts while a session is still over budget, it opens a new alert message.
 
+#### Optional repayment before P1
+
+With `interestBudgetAlert.repayBeforeAlert: true`, a projected breach starts a separate repayment pass. A session breach covers all debts; an asset breach covers only that asset. The pass ranks eligible assets by how much month-end interest their available funds can eliminate in USDT. A repayment is capped at the smaller of available balance and debt. Unpaid interest is settled first; only the rest reduces the principal used in the projection.
+
+The pass repays the asset with the greatest saving, rereads the account and reranks. It stops as soon as the breach clears. If no available repayment can clear the remaining breach, the existing budget alert sends P1 with its configured mentions. A failed account refresh defers the projected page rather than treating a pre-repayment balance as confirmation. Interest already charged over budget pages immediately, without waiting for repayments for any other budget.
+
 ### The borrow limit
 
 The estimate, the budget, and the alert only inform an operator. The borrow limit takes action. When you turn on `limitBorrow` in the budget config, `autoborrow` only borrows as much as the remaining budgets can pay for. This option is off by default, so a budget only reports until you enable it.
@@ -299,7 +307,6 @@ How the limit runs:
 ## Follow-ups
 
 - **Repaying when an asset is removed from the config.** Right now, if you remove an asset from the `autoborrow` config while it still has debt, nothing repays it. The estimate keeps counting its interest so the budget stays accurate, but in the future `bbgo` may want to repay it automatically.
-- **Repaying debt to get back under budget.** The borrow limit does not repay existing debt when an account goes over budget. Doing that automatically could conflict with debt rebalancing, repaying high-rate debt, and repaying when new funds arrive. It could also force another strategy out of an open position.
 
 ## Alternatives considered
 

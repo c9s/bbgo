@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
 	"github.com/c9s/bbgo/pkg/accounting/margininterest"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
@@ -17,7 +18,10 @@ import (
 	"github.com/c9s/bbgo/pkg/slack/slackalert"
 	. "github.com/c9s/bbgo/pkg/testing/testhelper"
 	"github.com/c9s/bbgo/pkg/types"
+	"github.com/c9s/bbgo/pkg/types/mocks"
 )
+
+const testBTC = "BTC"
 
 type budgetComment struct {
 	alertID string
@@ -424,4 +428,184 @@ func TestInterestBudgetAlert_WorkerHasAnAlerterOnlyWhenConfigured(t *testing.T) 
 	notifier, ok := w.budgetAlerter.notifier.(*liveNoteBudgetNotifier)
 	require.True(t, ok)
 	assert.Equal(t, "c", notifier.slack.Channel)
+}
+
+// Ten hourly charges remain: each unit of USDT, ETH and BTC principal costs
+// 0.1, 1 and 2 USDT respectively. Their total projections rank USDT, ETH, BTC;
+// what available funds can actually eliminate ranks BTC (30), ETH (22), USDT (5).
+func newRepaymentTestWorker(t *testing.T, budget *InterestBudgetConfig, charged string) (*interestEstimateWorker, *fakeBudgetNotifier, *types.Account) {
+	t.Helper()
+	usdt := debtBalance("USDT", Number(50), Number(1000))
+	usdt.Locked = Number(1000)
+	eth := debtBalance("ETH", Number(62), Number(60))
+	eth.Interest = Number(40)
+	btc := debtBalance(testBTC, Number(20), Number(15))
+	btc.Interest = Number(1)
+	account := newTestAccount(Number(10), usdt, eth, btc)
+	history := &fakeHistoryStore{}
+	if charged != "" {
+		history.rows = []types.MarginInterestValuation{usdtRow(testNow, charged)}
+	}
+	rates := &fakeRateService{rates: map[string]string{"USDT": "0.01", "ETH": "0.001", testBTC: "0.0002"}}
+	w := newTestInterestWorker(t, account, rates, history)
+	w.now = func() time.Time { return time.Date(2026, 11, 30, 13, 30, 0, 0, time.UTC) }
+	w.pricer = testPrices(map[string]string{"ETH": "100", testBTC: "1000"})
+	w.config.Budget = budget
+	w.budgetAlerter = newInterestBudgetAlerter(w.session, &InterestBudgetAlertConfig{RepayBeforeAlert: true})
+	notifier := &fakeBudgetNotifier{}
+	w.budgetAlerter.notifier = notifier
+	return w, notifier, account
+}
+
+func TestBudgetRepayment_RanksAvoidableInterestAndStopsAtBudget(t *testing.T) {
+	w, notifier, account := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(160)}, "")
+	var calls []string
+	w.repay = func(_ context.Context, asset string, amount fixedpoint.Value) error {
+		require.Empty(t, notifier.updates)
+		require.Equal(t, testBTC, asset)
+		require.Equal(t, Number(16), amount) // 15 principal + 1 interest, not all 20 available
+		calls = append(calls, asset)
+		account.SetBalance(asset, debtBalance(asset, Number(4), fixedpoint.Zero))
+		return nil
+	}
+	est := w.tick(context.Background())
+	require.Equal(t, []string{testBTC}, calls)
+	assert.Equal(t, Number(160), est.Budget.MonthUSDT)
+	assert.Equal(t, margininterest.BudgetStatusOK, est.Budget.Status())
+	assert.Empty(t, notifier.updates)
+}
+
+func TestBudgetRepayment_ReranksFromRefreshedBalances(t *testing.T) {
+	w, notifier, account := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(120)}, "")
+	var calls []string
+	w.repay = func(_ context.Context, asset string, amount fixedpoint.Value) error {
+		require.Empty(t, notifier.updates)
+		calls = append(calls, asset)
+		switch asset {
+		case testBTC:
+			account.SetBalance(asset, debtBalance(asset, Number(4), fixedpoint.Zero))
+			// More USDT became available: it now saves 50, more than ETH's 22.
+			account.SetBalance("USDT", debtBalance("USDT", Number(500), Number(1000)))
+		case "USDT":
+			require.Equal(t, Number(500), amount)
+			account.SetBalance("USDT", debtBalance("USDT", fixedpoint.Zero, Number(500)))
+		default:
+			t.Fatalf("unexpected repayment of %s", asset)
+		}
+		return nil
+	}
+	est := w.tick(context.Background())
+	assert.Equal(t, []string{testBTC, "USDT"}, calls)
+	assert.Equal(t, Number(110), est.Budget.MonthUSDT)
+	assert.Empty(t, notifier.comments)
+}
+
+func TestBudgetRepayment_PagesOnlyForResidualAssetBreach(t *testing.T) {
+	budget := &InterestBudgetConfig{MonthlyUSDT: Number(200), Assets: map[string]fixedpoint.Value{"ETH": Number(37)}}
+	w, notifier, account := newRepaymentTestWorker(t, budget, "")
+	var calls []string
+	w.repay = func(_ context.Context, asset string, amount fixedpoint.Value) error {
+		require.Empty(t, notifier.updates)
+		require.Equal(t, "ETH", asset)
+		require.Equal(t, Number(62), amount)
+		calls = append(calls, asset)
+		account.SetBalance("ETH", debtBalance("ETH", fixedpoint.Zero, Number(38)))
+		return nil
+	}
+	w.tick(context.Background())
+	assert.Equal(t, []string{"ETH"}, calls)
+	require.Len(t, notifier.updates, 1)
+	require.Len(t, notifier.comments, 1)
+	assert.Contains(t, notifier.comments[0].message, "P1:")
+	assert.Contains(t, notifier.comments[0].message, "ETH budget is projected_exceeded")
+	assert.NotContains(t, notifier.comments[0].message, "Session budget")
+	assert.Equal(t, Number(38), notifier.updates[0].Budgets[1].Budget.MonthUSDT)
+}
+
+func TestBudgetRepayment_AlreadyChargedPagesImmediately(t *testing.T) {
+	t.Run("no repayment for sunk charges", func(t *testing.T) {
+		w, notifier, _ := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(10)}, "11")
+		w.repay = func(context.Context, string, fixedpoint.Value) error {
+			t.Fatal("repayment cannot undo charged interest")
+			return nil
+		}
+		w.tick(context.Background())
+		require.Len(t, notifier.comments, 1)
+		assert.Contains(t, notifier.comments[0].message, "P1:")
+		assert.Contains(t, notifier.comments[0].message, "Session budget is exceeded")
+	})
+
+	t.Run("do not wait for an independent repairable budget", func(t *testing.T) {
+		budget := &InterestBudgetConfig{MonthlyUSDT: Number(171), Assets: map[string]fixedpoint.Value{"USDT": Number(10)}}
+		w, notifier, account := newRepaymentTestWorker(t, budget, "11")
+		var calls []string
+		w.repay = func(_ context.Context, asset string, _ fixedpoint.Value) error {
+			require.Len(t, notifier.comments, 1)
+			assert.Contains(t, notifier.comments[0].message, "USDT budget is exceeded")
+			assert.NotContains(t, notifier.comments[0].message, "Session budget")
+			require.Equal(t, testBTC, asset)
+			calls = append(calls, asset)
+			account.SetBalance(asset, debtBalance(asset, Number(4), fixedpoint.Zero))
+			return nil
+		}
+		est := w.tick(context.Background())
+		assert.Equal(t, []string{testBTC}, calls)
+		assert.Equal(t, margininterest.BudgetStatusOK, est.Budget.Status())
+		assert.Equal(t, margininterest.BudgetStatusExceeded, est.AssetBudgets["USDT"].Status())
+		assert.Len(t, notifier.comments, 1)
+	})
+}
+
+func TestBudgetRepayment_FailedRepaymentDoesNotPreventTheNext(t *testing.T) {
+	w, notifier, account := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(168)}, "")
+	var calls []string
+	w.repay = func(_ context.Context, asset string, _ fixedpoint.Value) error {
+		calls = append(calls, asset)
+		if asset == testBTC {
+			return errors.New("repayment rejected")
+		}
+		require.Equal(t, "ETH", asset)
+		account.SetBalance("ETH", debtBalance("ETH", fixedpoint.Zero, Number(38)))
+		return nil
+	}
+	w.tick(context.Background())
+	assert.Equal(t, []string{testBTC, "ETH"}, calls)
+	assert.Empty(t, notifier.updates)
+}
+
+func TestBudgetRepayment_UsesFundsStillAvailableAfterPartialRepayment(t *testing.T) {
+	budget := &InterestBudgetConfig{Assets: map[string]fixedpoint.Value{"ETH": Number(38)}}
+	w, notifier, account := newRepaymentTestWorker(t, budget, "")
+	var amounts []fixedpoint.Value
+	w.repay = func(_ context.Context, asset string, amount fixedpoint.Value) error {
+		require.Equal(t, "ETH", asset)
+		amounts = append(amounts, amount)
+		if len(amounts) == 1 {
+			// Only 50 was applied: 40 interest, 10 principal. The remaining
+			// 12 available can still eliminate the last 12 USDT of excess.
+			account.SetBalance(asset, debtBalance(asset, Number(12), Number(50)))
+		} else {
+			account.SetBalance(asset, debtBalance(asset, fixedpoint.Zero, Number(38)))
+		}
+		return nil
+	}
+	w.tick(context.Background())
+	assert.Equal(t, []fixedpoint.Value{Number(62), Number(12)}, amounts)
+	assert.Empty(t, notifier.updates)
+}
+
+func TestBudgetRepayment_UnconfirmedRepaymentDoesNotPage(t *testing.T) {
+	w, notifier, account := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(160)}, "")
+	ex := mocks.NewMockExchange(gomock.NewController(t))
+	ex.EXPECT().QueryAccount(gomock.Any()).Return(account, nil).Times(2)
+	ex.EXPECT().QueryAccount(gomock.Any()).Return(nil, errors.New("account query failed"))
+	w.session.Exchange = ex
+	var calls []string
+	w.repay = func(_ context.Context, asset string, _ fixedpoint.Value) error {
+		calls = append(calls, asset)
+		return nil
+	}
+	w.tick(context.Background())
+	assert.Equal(t, []string{testBTC}, calls)
+	assert.Empty(t, notifier.updates, "the pre-repayment projection is not a confirmed residual breach")
 }
