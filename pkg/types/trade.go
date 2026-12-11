@@ -272,22 +272,30 @@ func (trade Trade) Liquidity() (o string) {
 	return o
 }
 
+// Key returns the identity of the trade.
 func (trade Trade) Key() TradeKey {
 	return TradeKey{
 		Exchange: trade.Exchange,
+		Symbol:   trade.Symbol,
 		ID:       trade.ID,
 		Side:     trade.Side,
 	}
 }
 
+// TradeKey identifies a trade. It matches the unique key of the trades table.
+//
+// Symbol is part of the key because some exchanges (Binance) number trades per
+// symbol, so the same ID can appear on two symbols of one session. Side is part
+// of the key because a self-trade carries one ID for both sides.
 type TradeKey struct {
 	Exchange ExchangeName
+	Symbol   string
 	ID       uint64
 	Side     SideType
 }
 
 func (k TradeKey) String() string {
-	return k.Exchange.String() + strconv.FormatUint(k.ID, 10) + k.Side.String()
+	return k.Exchange.String() + "-" + k.Symbol + "-" + strconv.FormatUint(k.ID, 10) + "-" + k.Side.String()
 }
 
 // Validate checks the mandatory fields of Trade and returns an error if any are invalid.

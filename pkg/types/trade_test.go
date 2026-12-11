@@ -1,6 +1,10 @@
 package types
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
 import "github.com/c9s/bbgo/pkg/fixedpoint"
 
 func Test_trimTrailingZero(t *testing.T) {
@@ -48,4 +52,19 @@ func Test_trimTrailingZero(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTrade_Key_IncludesSymbol(t *testing.T) {
+	// Binance numbers trades per symbol, so two symbols can share a trade ID
+	a := Trade{Exchange: ExchangeBinance, Symbol: "BTCUSDT", ID: 1, Side: SideTypeBuy}
+	b := Trade{Exchange: ExchangeBinance, Symbol: "ETHUSDT", ID: 1, Side: SideTypeBuy}
+	assert.NotEqual(t, a.Key(), b.Key())
+	assert.NotEqual(t, a.Key().String(), b.Key().String())
+
+	// a self-trade carries one ID for both sides
+	c := a
+	c.Side = SideTypeSell
+	assert.NotEqual(t, a.Key(), c.Key())
+
+	assert.Equal(t, "binance-BTCUSDT-1-BUY", a.Key().String())
 }
