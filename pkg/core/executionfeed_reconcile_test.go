@@ -235,3 +235,84 @@ func TestExecutionFeed_PruneOrders(t *testing.T) {
 	assert.Contains(t, feed.orders, orderKey{"BTCUSDT", 1})
 	assert.Empty(t, feed.pending)
 }
+
+func TestExecutionFeed_TrackSubmittedOrder(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	openOrderQuery := mocks.NewMockExchange(ctrl)
+	orderQuery := mocks.NewMockExchangeOrderQueryService(ctrl)
+
+	now := time.Now()
+	feed, rec := newTestFeed(t, nil, now)
+	feed.EnableOrderReconciliation(openOrderQuery, orderQuery)
+	orders := recordOrders(feed)
+
+	// the symbol is idle: nothing watches it and its activity expired long ago
+	assert.Empty(t, feed.ActiveSymbols())
+
+	// the order is submitted while the stream is down, fills at once, and the
+	// stream misses its NEW, its FILLED and its trade
+	submitted := feedOrder(1, types.OrderStatusNew, 0)
+	feed.TrackSubmittedOrder(submitted)
+	assert.Equal(t, []string{"BTCUSDT"}, feed.ActiveSymbols(), "the submit makes the symbol active")
+	assert.Empty(t, *orders, "tracking emits nothing")
+
+	// within the grace period the order is left alone
+	openOrderQuery.EXPECT().QueryOpenOrders(gomock.Any(), "BTCUSDT").Return(nil, nil)
+	feed.Reconcile(context.Background())
+
+	later := now.Add(time.Minute)
+	feed.now = func() time.Time { return later }
+
+	filled := feedOrder(1, types.OrderStatusFilled, 1)
+	gomock.InOrder(
+		openOrderQuery.EXPECT().QueryOpenOrders(gomock.Any(), "BTCUSDT").Return(nil, nil),
+		orderQuery.EXPECT().QueryOrder(gomock.Any(), types.OrderQuery{Symbol: "BTCUSDT", OrderID: "1"}).Return(&filled, nil),
+		orderQuery.EXPECT().QueryOrderTrades(gomock.Any(), filled.AsQuery()).Return([]types.Trade{
+			orderTrade(11, filled, 1, now),
+		}, nil),
+	)
+	feed.Reconcile(context.Background())
+
+	require.Len(t, *orders, 1)
+	assert.Equal(t, types.OrderStatusFilled, (*orders)[0].Status)
+	require.Len(t, rec.trades, 1)
+	assert.Equal(t, types.TradeSourceReconcile, rec.trades[0].Source)
+}
+
+func TestExecutionFeed_TrackSubmittedOrderFromCallback(t *testing.T) {
+	now := time.Now()
+	feed, _ := newTestFeed(t, nil, now)
+
+	// a strategy that hedges from its trade callback submits an order while the
+	// feed is emitting
+	feed.OnTradeUpdate(func(trade types.Trade) {
+		feed.TrackSubmittedOrder(feedOrder(2, types.OrderStatusNew, 0))
+	})
+
+	done := make(chan struct{})
+	go func() {
+		feed.HandleTrade(feedTrade("BTCUSDT", 1, now), types.TradeSourceStream)
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("TrackSubmittedOrder deadlocked inside a feed callback")
+	}
+}
+
+func TestExecutionFeed_WatchSymbolsConfig(t *testing.T) {
+	feed := NewExecutionFeed("test", types.ExchangeBinance, nil, ExecutionFeedConfig{
+		Enabled:      true,
+		WatchSymbols: []string{"ETHUSDT", "BTCUSDT"},
+	})
+
+	feed.now = func() time.Time { return time.Now().Add(30 * 24 * time.Hour) }
+	assert.Equal(t, []string{"BTCUSDT", "ETHUSDT"}, feed.ActiveSymbols(), "configured symbols never expire")
+
+	// a Watch/Unwatch pair from a strategy leaves the configured watch in place
+	feed.Watch("BTCUSDT")
+	feed.Unwatch("BTCUSDT")
+	assert.Equal(t, []string{"BTCUSDT", "ETHUSDT"}, feed.ActiveSymbols())
+}
