@@ -29,9 +29,17 @@ each trade **exactly once per process**. Consumers bind to the feed instead of
   stream reconnect, which backfills from shortly before the disconnect; and a
   periodic `QueryTrades` poll with an overlapping lookback, as the last line of
   defence.
-- **Scope.** Symbols registered with `Watch`/`Unwatch` (reference counted), plus
-  symbols with open orders or recent fills, which are tracked automatically and
-  expire after a TTL. Nothing else is polled.
+- **Scope.** Symbols registered with `Watch`/`Unwatch` (reference counted) or
+  listed in `watchSymbols`, which never expire, plus symbols with open orders or
+  recent fills, which are tracked automatically and expire after a TTL. Nothing
+  else is polled. The TTL bounds only the REST queries: the stream is merged
+  whatever the symbol, and its first order update or trade makes the symbol
+  active again.
+- **Submitted orders.** `GeneralOrderExecutor` hands every order it submits to
+  `TrackSubmittedOrder`, so an order the stream misses entirely (submitted and
+  filled during a disconnect) is still reconciled: its symbol becomes active,
+  and an order the feed has seen no update for is queried after the grace
+  period, then its trades.
 - **Trade identity** is `(exchange, symbol, id, side)`, the same as the unique
   key of the `trades` table. `types.TradeKey` gains `Symbol` for this.
 - **Order identity** is a version, not an id: see `Order.IsNewerThan` below.
@@ -113,6 +121,12 @@ once and its fee follows through `OnTradeFeeUpdate`.
 starts within `max(lookback, maxBackfill)` of now, clamped to the feed's start,
 so a seen trade is forgotten after that window plus a margin for clock skew: a
 REST query can never return a trade the feed has forgotten.
+
+**`TrackSubmittedOrder` must not take the emit lock.** The callbacks run under
+`emitMu`, and a strategy may submit an order from one of them (a hedge placed
+from a trade callback), so a submit that waited on `emitMu` would deadlock.
+It only records the order under `mu` and emits nothing; the submitter already
+holds the order.
 
 **An open-orders query races a new order.** An order submitted while the open
 orders are being read can be reported by the stream before the query returns

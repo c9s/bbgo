@@ -217,9 +217,15 @@ func (e *GeneralOrderExecutor) SubmitOrders(
 		return nil, err
 	}
 
+	feed := e.session.ExecutionFeed()
 	orderCreateCallback := func(createdOrder types.Order) {
 		e.orderStore.Add(createdOrder)
 		e.activeMakerOrders.Add(createdOrder)
+
+		// let the feed reconcile the order even if the stream misses its updates
+		if feed != nil {
+			feed.TrackSubmittedOrder(createdOrder)
+		}
 	}
 
 	defer e.tradeCollector.Process()

@@ -66,6 +66,10 @@ type ExecutionFeedConfig struct {
 	// compared with what the stream reported.
 	ReconcileInterval types.Duration `json:"reconcileInterval,omitempty" yaml:"reconcileInterval,omitempty"`
 
+	// WatchSymbols are watched for the life of the feed, as if Watch were
+	// called once for each. A watched symbol is polled whatever its activity.
+	WatchSymbols []string `json:"watchSymbols,omitempty" yaml:"watchSymbols,omitempty"`
+
 	// Filter restricts what the feed emits. Empty by default: everything on the
 	// account is emitted.
 	Filter ExecutionFeedFilter `json:"filter,omitempty" yaml:"filter,omitempty"`
@@ -221,13 +225,18 @@ func NewExecutionFeed(
 ) *ExecutionFeed {
 	config.Defaults()
 
+	watched := make(map[string]int)
+	for _, symbol := range config.WatchSymbols {
+		watched[symbol]++
+	}
+
 	return &ExecutionFeed{
 		config:      config,
 		sessionName: sessionName,
 		exchange:    exchange,
 		history:     history,
 		seen:        make(map[types.TradeKey]seenTrade),
-		watched:     make(map[string]int),
+		watched:     watched,
 		activity:    make(map[string]time.Time),
 		orders:      make(map[orderKey]*trackedOrder),
 		pending:     make(map[types.TradeKey]types.Trade),
@@ -458,6 +467,24 @@ func (f *ExecutionFeed) HandleOrder(order types.Order, source string) bool {
 	}
 
 	return true
+}
+
+// TrackSubmittedOrder registers an order this process has just submitted, so
+// that the feed reconciles it even when the stream misses every update of it:
+// its symbol becomes active, and an order the feed has seen no update for is
+// queried once the grace period has passed.
+//
+// It emits nothing, since the submitter already holds the order, and it does
+// not wait on the callbacks, so it is safe to call from a feed callback.
+func (f *ExecutionFeed) TrackSubmittedOrder(order types.Order) {
+	now := f.now()
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	if f.trackOrder(order.Symbol, order.OrderID, now) != nil {
+		f.activity[order.Symbol] = now
+	}
 }
 
 // ActiveSymbols returns the symbols the next poll reads, sorted.
