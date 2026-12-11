@@ -25,3 +25,13 @@ func (f *ExecutionFeed) EmitTradeFeeUpdate(trade types.Trade) {
 		cb(trade)
 	}
 }
+
+func (f *ExecutionFeed) OnOrderUpdate(cb func(order types.Order)) {
+	f.orderUpdateCallbacks = append(f.orderUpdateCallbacks, cb)
+}
+
+func (f *ExecutionFeed) EmitOrderUpdate(order types.Order) {
+	for _, cb := range f.orderUpdateCallbacks {
+		cb(order)
+	}
+}

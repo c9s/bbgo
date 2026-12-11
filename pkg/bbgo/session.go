@@ -193,8 +193,8 @@ type ExchangeSessionConfig struct {
 	SessionOptions map[string]any `json:"sessionOptions,omitempty" yaml:"sessionOptions,omitempty"`
 
 	// ExecutionFeedConfig enables the session's execution feed, which merges the
-	// user data stream with REST queries and emits each trade once. See
-	// ExchangeSession.ExecutionFeed.
+	// user data stream with REST queries and emits each trade and order update
+	// once. See ExchangeSession.ExecutionFeed.
 	ExecutionFeedConfig *core.ExecutionFeedConfig `json:"executionFeed,omitempty" yaml:"executionFeed,omitempty"`
 }
 
@@ -711,6 +711,8 @@ func (session *ExchangeSession) Init(ctx context.Context, environ *Environment) 
 		session.executionFeed = core.NewExecutionFeed(
 			session.Name, session.ExchangeName, history, *session.ExecutionFeedConfig,
 		)
+		orderQuery, _ := session.Exchange.(types.ExchangeOrderQueryService)
+		session.executionFeed.EnableOrderReconciliation(session.Exchange, orderQuery)
 		session.executionFeed.BindStream(session.UserDataStream)
 		session.UserDataStream.OnStart(func() {
 			go session.executionFeed.Run(ctx)
@@ -722,8 +724,8 @@ func (session *ExchangeSession) Init(ctx context.Context, environ *Environment) 
 }
 
 // ExecutionFeed returns the session's execution feed, or nil when it is not
-// enabled. Bind to it instead of UserDataStream to receive each trade once,
-// including the trades the stream missed.
+// enabled. Bind to it instead of UserDataStream to receive each trade and each
+// order state change once, including the ones the stream missed.
 func (session *ExchangeSession) ExecutionFeed() *core.ExecutionFeed {
 	return session.executionFeed
 }
