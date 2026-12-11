@@ -42,8 +42,22 @@ each trade **exactly once per process**. Consumers bind to the feed instead of
   liquidations) are emitted. Filtering is the consumer's job, as it is today:
   the trade collector keeps them pending, or, with the order filter disabled on
   futures sessions, applies them to the position on purpose. The feed offers an
-  optional filter, such as a client order id prefix, which is off by default.
+  optional filter, a client order id prefix, which is off by default. With it
+  set, a trade is held until its order is known, then emitted or dropped; a
+  trade whose order never becomes known is dropped after the retention window.
+- **Order reconciliation.** Every `reconcileInterval` the open orders of each
+  active symbol are read. An open order the stream did not report is emitted;
+  an order that left the open orders without a closing update is queried for its
+  final state; an order known only from its trades is queried, which recovers
+  the order updates of an order that filled at once; and an order whose
+  executed quantity exceeds the trades seen for it has its trades queried, once
+  per executed quantity. The trades are checked only after a grace period
+  following a stream update, because the stream usually sends an order update
+  before the trades that filled it; after a REST read they are checked at once.
 - **Configuration** lives on the session (`executionFeed:`), disabled by default.
+  `GeneralOrderExecutor` binds its order store, active order book and trade
+  collector to the feed when the session enables it, and watches its symbol
+  for the life of the process.
 - **Metrics.** Emitted trades and order updates are counted by exchange and
   source, which measures how lossy each exchange's stream really is.
 
@@ -99,6 +113,15 @@ once and its fee follows through `OnTradeFeeUpdate`.
 starts within `max(lookback, maxBackfill)` of now, clamped to the feed's start,
 so a seen trade is forgotten after that window plus a margin for clock skew: a
 REST query can never return a trade the feed has forgotten.
+
+**An open-orders query races a new order.** An order submitted while the open
+orders are being read can be reported by the stream before the query returns
+without it. Only an order last updated before the query started is taken for
+vanished.
+
+**Order updates that differ only outside the version are dropped.** The feed
+compares status and executed quantity, so an amendment that changes the price
+or quantity without a fill is not re-emitted. bbgo does not amend orders today.
 
 **`BindStream` asks for more than it uses.** `TradeCollector`, `OrderStore` and
 `ActiveOrderBook` take a whole `types.Stream` but only register trade and order

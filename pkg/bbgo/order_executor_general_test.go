@@ -75,6 +75,15 @@ func TestGeneralOrderExecutor_BindExecutionFeed(t *testing.T) {
 	orderExecutor.OrderStore().Add(order)
 	stream.EmitOrderUpdate(order)
 
+	// an order update the stream missed reaches the order store through the feed
+	partial := order
+	partial.Status = types.OrderStatusPartiallyFilled
+	partial.ExecutedQuantity = fixedpoint.NewFromFloat(0.5)
+	session.executionFeed.HandleOrder(partial, "reconcile")
+	stored, ok := orderExecutor.OrderStore().Get(order.OrderID)
+	assert.True(t, ok)
+	assert.Equal(t, types.OrderStatusPartiallyFilled, stored.Status)
+
 	trade := func(id uint64) types.Trade {
 		return types.Trade{
 			ID:       id,
