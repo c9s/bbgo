@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/c9s/bbgo/pkg/cache"
+	"github.com/c9s/bbgo/pkg/core"
 	"github.com/c9s/bbgo/pkg/envvar"
 	"github.com/c9s/bbgo/pkg/exchange/retry"
 	"github.com/c9s/bbgo/pkg/metrics"
@@ -190,6 +191,11 @@ type ExchangeSessionConfig struct {
 	Maintenance *MaintenanceConfig `json:"maintenance,omitempty" yaml:"maintenance,omitempty"`
 
 	SessionOptions map[string]any `json:"sessionOptions,omitempty" yaml:"sessionOptions,omitempty"`
+
+	// ExecutionFeedConfig enables the session's execution feed, which merges the
+	// user data stream with REST queries and emits each trade once. See
+	// ExchangeSession.ExecutionFeed.
+	ExecutionFeedConfig *core.ExecutionFeedConfig `json:"executionFeed,omitempty" yaml:"executionFeed,omitempty"`
 }
 
 // ExchangeSession presents the exchange connection Session
@@ -240,6 +246,8 @@ type ExchangeSession struct {
 	Exchange types.Exchange `json:"-" yaml:"-"`
 
 	marginInfoUpdater *MarginInfoUpdater
+
+	executionFeed *core.ExecutionFeed
 
 	// Trades collects the executed trades from the exchange
 	// map: symbol -> []trade
@@ -697,8 +705,27 @@ func (session *ExchangeSession) Init(ctx context.Context, environ *Environment) 
 		}
 	}
 
+	if !session.PublicOnly && !IsBackTesting &&
+		session.ExecutionFeedConfig != nil && session.ExecutionFeedConfig.Enabled {
+		history, _ := session.Exchange.(types.ExchangeTradeHistoryService)
+		session.executionFeed = core.NewExecutionFeed(
+			session.Name, session.ExchangeName, history, *session.ExecutionFeedConfig,
+		)
+		session.executionFeed.BindStream(session.UserDataStream)
+		session.UserDataStream.OnStart(func() {
+			go session.executionFeed.Run(ctx)
+		})
+	}
+
 	session.IsInitialized = true
 	return nil
+}
+
+// ExecutionFeed returns the session's execution feed, or nil when it is not
+// enabled. Bind to it instead of UserDataStream to receive each trade once,
+// including the trades the stream missed.
+func (session *ExchangeSession) ExecutionFeed() *core.ExecutionFeed {
+	return session.executionFeed
 }
 
 func (session *ExchangeSession) InitSymbols(ctx context.Context, environ *Environment) error {
