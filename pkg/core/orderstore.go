@@ -148,7 +148,7 @@ func (s *OrderStore) Update(o types.Order) bool {
 	return ok
 }
 
-func (s *OrderStore) BindStream(stream types.Stream) {
+func (s *OrderStore) BindStream(stream types.OrderUpdateSource) {
 	hasSymbol := s.Symbol != ""
 	stream.OnOrderUpdate(func(order types.Order) {
 		// if we have symbol defined, we should filter out the orders that we are not interested in

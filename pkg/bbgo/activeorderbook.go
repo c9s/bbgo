@@ -79,7 +79,7 @@ func (b *ActiveOrderBook) Backup() []types.SubmitOrder {
 	return b.orders.Backup()
 }
 
-func (b *ActiveOrderBook) BindStream(stream types.Stream) {
+func (b *ActiveOrderBook) BindStream(stream types.OrderUpdateSource) {
 	stream.OnOrderUpdate(b.OrderUpdateHandler)
 }
 
