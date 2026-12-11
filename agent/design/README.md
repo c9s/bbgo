@@ -8,6 +8,7 @@ agent does not rediscover the same dead ends.
 |---|---|---|
 | 0001 | [agent workspace layout](0001-agent-workspace-layout.md) | what `agent/` is for and what goes where |
 | 0002 | [CI log inspection](0002-ci-log-inspection.md) | how to find out why a GitHub Actions run failed, and why `--log-failed` is not the answer |
+| 0003 | [execution feed](0003-execution-feed.md) | a session-level feed that merges the user data stream with REST queries and emits each order update and trade once |
 
 ## Convention
 
