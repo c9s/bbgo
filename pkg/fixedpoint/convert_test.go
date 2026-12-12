@@ -137,6 +137,7 @@ func Test_Percentage(t *testing.T) {
 		{input: "-0.29", percentage: "-29%", prec: 2, formatted: "-29.00%"},
 		{input: "0.57", percentage: "57%", prec: 1, formatted: "57.0%"},
 		{input: "1.13", percentage: "113%", prec: 0, formatted: "113%"},
+		{input: "0.1234", percentage: "12.34%", prec: 8, formatted: "12.34000000%"},
 	}
 
 	for _, c := range cases {
