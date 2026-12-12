@@ -17,6 +17,7 @@ import (
 	"github.com/c9s/bbgo/pkg/datatype"
 	"github.com/c9s/bbgo/pkg/dynamic"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
+	"github.com/c9s/bbgo/pkg/marketdata"
 	"github.com/c9s/bbgo/pkg/service"
 	"github.com/c9s/bbgo/pkg/types"
 )
@@ -155,8 +156,25 @@ type Backtest struct {
 	Sessions []string                   `json:"sessions" yaml:"sessions"`
 
 	// sync 1 second interval KLines
-	SyncSecKLines bool                 `json:"syncSecKLines,omitempty" yaml:"syncSecKLines,omitempty"`
-	CsvSource     *csvsource.CsvConfig `json:"csvConfig,omitempty" yaml:"csvConfig,omitempty"`
+	SyncSecKLines bool `json:"syncSecKLines,omitempty" yaml:"syncSecKLines,omitempty"`
+
+	// CsvSource configures the legacy --csv backtest path.
+	//
+	// Deprecated: superseded by DataSources. Kept for one release; no example
+	// config in this repo uses it. See `bbgo marketdata --help`.
+	CsvSource *csvsource.CsvConfig `json:"csvConfig,omitempty" yaml:"csvConfig,omitempty"`
+
+	// DataSources declares the market data sources to replay, merged in
+	// timestamp order.
+	//
+	// It is not yet read by the backtest engine, which still consumes klines
+	// from service.BackTestable; `bbgo marketdata dump --config` exercises it in
+	// the meantime. See pkg/marketdata/registry for the available types.
+	DataSources []marketdata.SourceConfig `json:"dataSources,omitempty" yaml:"dataSources,omitempty"`
+
+	// CacheDir is where archive sources cache their downloads, so each source
+	// does not have to repeat it. Defaults to ~/.bbgo/marketdata.
+	CacheDir string `json:"cacheDir,omitempty" yaml:"cacheDir,omitempty"`
 }
 
 func (b *Backtest) GetAccount(n string) BacktestAccount {
@@ -177,7 +195,19 @@ type BacktestAccount struct {
 	MakerFeeRate fixedpoint.Value `json:"makerFeeRate,omitempty" yaml:"makerFeeRate,omitempty"`
 	TakerFeeRate fixedpoint.Value `json:"takerFeeRate,omitempty" yaml:"takerFeeRate,omitempty"`
 
+	// MakerFeePerUnit and TakerFeePerUnit are fixed fees in the quote currency, charged per unit of
+	// the filled base quantity on top of the rate-based fee. They model per-contract (per-lot)
+	// commissions, and are only supported with the quote fee mode.
+	MakerFeePerUnit fixedpoint.Value `json:"makerFeePerUnit,omitempty" yaml:"makerFeePerUnit,omitempty"`
+	TakerFeePerUnit fixedpoint.Value `json:"takerFeePerUnit,omitempty" yaml:"takerFeePerUnit,omitempty"`
+
 	PessimisticMakerFill bool `json:"pessimisticMakerFill,omitempty" yaml:"pessimisticMakerFill,omitempty"`
+
+	// ExpireOrdersOnGap cancels all resting orders when the time between two consecutive klines of
+	// the matching interval exceeds the given duration, before the kline after the gap is matched.
+	// It models day orders on markets with trading sessions: an order that is still open at the
+	// session close does not carry over to the next session. Unset (default) disables it.
+	ExpireOrdersOnGap *types.Duration `json:"expireOrdersOnGap,omitempty" yaml:"expireOrdersOnGap,omitempty"`
 
 	Balances BacktestAccountBalanceMap `json:"balances" yaml:"balances"`
 }
@@ -407,6 +437,9 @@ type Config struct {
 
 	Sessions map[string]*ExchangeSession `json:"sessions,omitempty" yaml:"sessions,omitempty"`
 
+	// ChainSessions defines the on-chain sessions, see ChainSession
+	ChainSessions map[string]*ChainSession `json:"chainSessions,omitempty" yaml:"chainSessions,omitempty"`
+
 	Logging *LoggingConfig `json:"logging,omitempty"`
 
 	ExchangeStrategies      []ExchangeStrategyMount `json:"-" yaml:"-"`
@@ -630,7 +663,12 @@ func loadCrossExchangeStrategies(config *Config, stash Stash) (err error) {
 					return err
 				}
 
-				config.CrossExchangeStrategies = append(config.CrossExchangeStrategies, val.(CrossExchangeStrategy))
+				crossExchangeStrategyInstance := val.(CrossExchangeStrategy)
+				if crossExchangeStrategyInstance == nil {
+					return fmt.Errorf("loaded cross exchange strategy instance %s is nil", id)
+				}
+
+				config.CrossExchangeStrategies = append(config.CrossExchangeStrategies, crossExchangeStrategyInstance)
 			}
 		}
 	}
@@ -720,6 +758,10 @@ func loadExchangeStrategies(config *Config, stash Stash) (err error) {
 			singleExchangeStrategyInstance, typeOk := strategyInstance.(SingleExchangeStrategy)
 			if !typeOk {
 				return fmt.Errorf("strategy %s is not a SingleExchangeStrategy", id)
+			}
+
+			if singleExchangeStrategyInstance == nil {
+				return fmt.Errorf("loaded exchange strategy instance %s is nil", id)
 			}
 
 			config.ExchangeStrategies = append(config.ExchangeStrategies, ExchangeStrategyMount{

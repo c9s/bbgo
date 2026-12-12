@@ -137,6 +137,16 @@ type ExchangeTradeService interface {
 	QueryOpenOrders(ctx context.Context, symbol string) (orders []Order, err error)
 
 	CancelOrders(ctx context.Context, orders ...Order) error
+
+	ExchangeCancelReplaceService
+}
+
+// ExchangeCancelReplaceService is the venue order-replacement capability.
+// Implementations may use a native atomic endpoint or the conservative
+// cancel-then-create fallback. They must return an error for partial or
+// ambiguous venue results.
+type ExchangeCancelReplaceService interface {
+	CancelReplace(ctx context.Context, cancelReplaceMode CancelReplaceModeType, order Order) (*Order, error)
 }
 
 type ExchangeDefaultFeeRates interface {
@@ -161,6 +171,13 @@ type ExchangeMarketDataService interface {
 	QueryTickers(ctx context.Context, symbol ...string) (map[string]Ticker, error)
 
 	QueryKLines(ctx context.Context, symbol string, interval Interval, options KLineQueryOptions) ([]KLine, error)
+}
+
+// ExchangeDepthQueryService is implemented by exchanges that can fetch a
+// full order book depth snapshot via REST (e.g. binance, okex, kucoin,
+// backpack, bitfinex).
+type ExchangeDepthQueryService interface {
+	QueryDepth(ctx context.Context, symbol string) (snapshot SliceOrderBook, finalUpdateID int64, err error)
 }
 
 type OTCExchange interface {
@@ -211,6 +228,13 @@ type ExchangeRiskService interface {
 
 type ExchangeFundingFeeService interface {
 	QueryFundingFeeHistory(ctx context.Context, symbol string, startTime, endTime *time.Time) ([]FundingFee, error)
+}
+
+// ExchangeFuturesIncomeService queries the income history of a futures account
+type ExchangeFuturesIncomeService interface {
+	QueryFuturesIncomeHistory(
+		ctx context.Context, symbol string, incomeType FuturesIncomeType, startTime, endTime *time.Time,
+	) ([]FuturesIncome, error)
 }
 
 // TradeQueryOptions defines the parameters for querying historical trades from exchanges.

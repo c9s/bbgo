@@ -11,7 +11,11 @@ import (
 
 const TradeExpiryTime = 3 * time.Hour
 const CoolTradePeriod = 1 * time.Hour
-const MaximumTradeStoreSize = 1_000
+
+// MaximumTradeStoreSize is the number of pending trades kept before the oldest
+// are pruned. A trade stays pending until its order is known, and a REST
+// recovery returns every fill on the account, including other processes' ones.
+const MaximumTradeStoreSize = 5_000
 
 type TradeStore struct {
 	// any created trades for tracking trades

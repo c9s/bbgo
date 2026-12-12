@@ -1,27 +1,101 @@
 version: 2
+
 updates:
+  # ---------------------------------------------------------------------------
+  # GitHub Actions — keep workflow actions current, grouped into one PR per run.
+  # ---------------------------------------------------------------------------
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "cron"
+      cronjob: "0 2 * * MON,THU"
+      timezone: "Asia/Taipei"
+    cooldown:
+      default-days: 3
     commit-message:
-      prefix: "dep"
+      prefix: "DEP"
+    labels:
+      - "dependencies"
+      - "github-actions"
+    open-pull-requests-limit: 3
+    groups:
+      github-actions:
+        patterns:
+          - "*"
 
+  # ---------------------------------------------------------------------------
+  # Go modules — version-update PRs are disabled (open-pull-requests-limit: 0);
+  # Dependabot still opens security updates, which are grouped into one PR.
+  # ---------------------------------------------------------------------------
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "cron"
+      cronjob: "0 2 * * MON,THU"
+      timezone: "Asia/Taipei"
+    cooldown:
+      default-days: 3
     commit-message:
-      prefix: "dep"
-    # Create pull requests only for security updates
+      prefix: "DEP"
+    labels:
+      - "dependencies"
+      - "go"
     open-pull-requests-limit: 0
+    groups:
+      gomod-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
+  # ---------------------------------------------------------------------------
+  # npm (web dashboard, backtest report, solidity contracts) — security only.
+  # ---------------------------------------------------------------------------
   - package-ecosystem: "npm"
     directories:
       - "/apps/backtest-report"
       - "/apps/frontend"
+      - "/contracts"
     schedule:
-      interval: "weekly"
+      interval: "cron"
+      cronjob: "0 2 * * MON,THU"
+      timezone: "Asia/Taipei"
+    cooldown:
+      default-days: 3
     commit-message:
-      prefix: "dep"
+      prefix: "DEP"
+    labels:
+      - "dependencies"
+      - "javascript"
     open-pull-requests-limit: 0
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+
+  # ---------------------------------------------------------------------------
+  # Docker — base images in the release Dockerfile. Patch/minor bumps only;
+  # major base-image jumps (golang 1.x -> 2.x, alpine 3 -> 4) stay manual.
+  # ---------------------------------------------------------------------------
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "cron"
+      cronjob: "0 2 * * MON,THU"
+      timezone: "Asia/Taipei"
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: "DEP"
+    labels:
+      - "dependencies"
+      - "docker"
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+    groups:
+      docker:
+        patterns:
+          - "*"

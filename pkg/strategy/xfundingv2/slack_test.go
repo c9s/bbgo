@@ -73,6 +73,10 @@ func newStrategyFixture(
 // TestNotifyInteractiveCloseRound builds an interactive close-round notification
 // and sends it through bbgo.Notify.
 func TestNotifyInteractiveCloseRound(t *testing.T) {
+	if os.Getenv("TEST_XFUNDINGV2_SLACK") == "" {
+		t.Skip("TEST_XFUNDINGV2_SLACK is not set")
+	}
+
 	slackBotToken := os.Getenv("SLACK_BOT_TOKEN")
 	slackAppToken := os.Getenv("SLACK_APP_TOKEN")
 	channel := os.Getenv("SLACK_CHANNEL")
@@ -116,7 +120,7 @@ func TestNotifyInteractiveCloseRound(t *testing.T) {
 
 	spotPrice, futuresPrice, _ := s.getLastPrices("BTCUSDT", "BTCUSDT")
 	c := newInteractiveCloseRound(round, s.slackEvtID, spotPrice, futuresPrice)
-	bbgo.Notify(c, round.NewNotification(spotPrice, futuresPrice))
+	bbgo.Notify(c, round.NewNotification(time.Now(), spotPrice, futuresPrice))
 
 	// the Slack notifier posts asynchronously and socket mode delivers clicks on
 	// its own goroutine; keep the process alive so the handler can run.

@@ -97,7 +97,7 @@ func (s *Strategy) processPendingRounds(ctx context.Context, currentTime time.Ti
 			round.FuturesSymbol(),
 		)
 		bbgo.Notify("🚀 Round started: %s", round.SpotSymbol(),
-			round.NewNotification(spotPrice, futuresPrice),
+			round.NewNotification(currentTime, spotPrice, futuresPrice),
 		)
 	}
 }
@@ -149,6 +149,10 @@ func (s *Strategy) acquireFeeAssetAndTransfer(ctx context.Context, rounds []*Arb
 		}
 	}
 	if !buyQuantity.IsZero() {
+		if s.spotSession.Connectivity != nil && !s.spotSession.Connectivity.IsConnected() {
+			return fmt.Errorf("spot session is disconnected, skip acquiring fee asset")
+		}
+
 		orderBook := s.spotOrderBooks[s.FeeSymbol]
 		bestAsk, ok := orderBook.BestAsk()
 		if !ok {

@@ -9,6 +9,7 @@ import (
 	stdlog "log"
 	"math/rand"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/c9s/bbgo/pkg/interact"
 	"github.com/c9s/bbgo/pkg/notifier/slacknotifier"
 	"github.com/c9s/bbgo/pkg/notifier/telegramnotifier"
+	"github.com/c9s/bbgo/pkg/rpcexport"
 	"github.com/c9s/bbgo/pkg/service"
 	googleservice "github.com/c9s/bbgo/pkg/service/google"
 	"github.com/c9s/bbgo/pkg/slack/slacklog"
@@ -111,6 +113,9 @@ type Environment struct {
 	PersistentService *service.PersistenceServiceFacade
 	ProfilingService  *pyroscope.Profiler
 
+	// MarginInterestValuationService values the synced margin interests in USDT
+	MarginInterestValuationService *service.MarginInterestValuationService
+
 	// external services
 	GoogleSpreadSheetService *googleservice.SpreadSheetService
 
@@ -129,6 +134,14 @@ type Environment struct {
 	environmentConfig *EnvironmentConfig
 
 	sessions map[string]*ExchangeSession
+
+	chainSessions ChainSessionMap
+
+	// rpcRegistry holds every method bbgo components have exported for
+	// remote invocation over gRPC. Lives on Environment (not Trader)
+	// since it's the more fundamental, earlier-constructed object other
+	// components naturally have access to.
+	rpcRegistry *rpcexport.Registry
 }
 
 func NewEnvironment() *Environment {
@@ -137,10 +150,19 @@ func NewEnvironment() *Environment {
 		// default trade scan time
 		syncStartTime: now.AddDate(-1, 0, 0), // defaults to sync from 1 year ago
 		sessions:      make(map[string]*ExchangeSession),
+		chainSessions: make(ChainSessionMap),
 		startTime:     now,
 
 		syncStatus: SyncNotStarted,
+
+		rpcRegistry: rpcexport.NewRegistry(),
 	}
+}
+
+// RPCRegistry returns the registry of methods bbgo components have
+// exported for remote invocation over gRPC. Always non-nil.
+func (environ *Environment) RPCRegistry() *rpcexport.Registry {
+	return environ.rpcRegistry
 }
 
 func (environ *Environment) Logger() log.FieldLogger {
@@ -177,6 +199,40 @@ func (environ *Environment) SelectSessions(names ...string) map[string]*Exchange
 	}
 
 	return sessions
+}
+
+// ChainSession returns the on-chain session by name.
+func (environ *Environment) ChainSession(name string) (*ChainSession, bool) {
+	s, ok := environ.chainSessions[name]
+	return s, ok
+}
+
+func (environ *Environment) ChainSessions() ChainSessionMap {
+	return environ.chainSessions
+}
+
+func (environ *Environment) AddChainSession(name string, session *ChainSession) {
+	environ.chainSessions[name] = session
+}
+
+// ConfigureChainSessions initializes the on-chain sessions defined in the
+// config. Each session dials its RPC endpoints and verifies the chain id, so a
+// misconfigured endpoint fails here instead of much later.
+func (environ *Environment) ConfigureChainSessions(ctx context.Context, userConfig *Config) error {
+	for name, session := range userConfig.ChainSessions {
+		if err := session.Init(ctx, name); err != nil {
+			return err
+		}
+
+		environ.AddChainSession(name, session)
+	}
+
+	return nil
+}
+
+// CloseChainSessions releases the RPC connections of all chain sessions.
+func (environ *Environment) CloseChainSessions() {
+	environ.chainSessions.Close()
 }
 
 func (environ *Environment) ConfigureDatabase(ctx context.Context, config *Config) error {
@@ -237,6 +293,7 @@ func (environ *Environment) ConfigureDatabaseDriver(
 	environ.ProfitService = &service.ProfitService{DB: db}
 	environ.PositionService = &service.PositionService{DB: db}
 	environ.MarginService = &service.MarginService{DB: db}
+	environ.MarginInterestValuationService = &service.MarginInterestValuationService{DB: db}
 	environ.WithdrawService = &service.WithdrawService{DB: db}
 	environ.DepositService = &service.DepositService{DB: db}
 	environ.SyncService = &service.SyncService{
@@ -247,18 +304,38 @@ func (environ *Environment) ConfigureDatabaseDriver(
 		WithdrawService: &service.WithdrawService{DB: db},
 		DepositService:  &service.DepositService{DB: db},
 		FuturesService:  service.NewFuturesService(db),
+
+		MarginInterestValuationService: environ.MarginInterestValuationService,
 	}
 
 	return nil
 }
 
-// AddExchangeSession adds the existing exchange session or pre-created exchange session
+// AddExchangeSession adds the existing exchange session or pre-created exchange session.
+//
+// Within one environment a session name refers to exactly one session, so it
+// panics when the name is already taken: adding two sessions under one name is
+// a mistake in the calling code, and silently replacing the first one would
+// hide it. Use Session to look a name up first when it may exist.
 func (environ *Environment) AddExchangeSession(name string, session *ExchangeSession) *ExchangeSession {
-	environ.sessions[name] = session
+	if err := environ.addSession(name, session); err != nil {
+		panic(err)
+	}
 	return session
 }
 
-// AddExchange adds the given exchange with the session name, this is the default
+// addSession adds session under name, or returns an error when the name is taken
+func (environ *Environment) addSession(name string, session *ExchangeSession) error {
+	if _, exists := environ.sessions[name]; exists {
+		return fmt.Errorf("session %q is already defined", name)
+	}
+
+	environ.sessions[name] = session
+	return nil
+}
+
+// AddExchange adds the given exchange with the session name, this is the default.
+// Like AddExchangeSession, it panics when the name is already taken.
 func (environ *Environment) AddExchange(name string, exchange types.Exchange) (session *ExchangeSession) {
 	session = NewExchangeSession(name, exchange)
 	return environ.AddExchangeSession(name, session)
@@ -287,7 +364,18 @@ func (environ *Environment) ConfigureProfiling(config *ProfilingConfig) (err err
 	return nil
 }
 
+// ConfigureExchangeSessions creates the exchange sessions of the config, or
+// the ones found in the environment variables when the config defines none.
+//
+// In a backtest it creates none. A backtest does not run on the live
+// sessions: it adds a simulated session under the name of each live session it
+// stands in for, and a session name refers to one session.
 func (environ *Environment) ConfigureExchangeSessions(userConfig *Config) error {
+	if IsBackTesting {
+		log.Warnf("backtesting: the exchange sessions of the config are not created, the backtest adds its own")
+		return nil
+	}
+
 	// if sessions are not defined, we detect the sessions automatically
 	if len(userConfig.Sessions) == 0 {
 		return environ.AddExchangesByViperKeys()
@@ -305,7 +393,9 @@ func (environ *Environment) AddExchangesByViperKeys() error {
 			}
 
 			if ex, ok := exMinimal.(types.Exchange); ok {
-				environ.AddExchange(n.String(), ex)
+				if err := environ.addSession(n.String(), NewExchangeSession(n.String(), ex)); err != nil {
+					return err
+				}
 			} else {
 				log.Errorf("exchange %T does not implement types.Exchange", exMinimal)
 			}
@@ -316,12 +406,53 @@ func (environ *Environment) AddExchangesByViperKeys() error {
 }
 
 func (environ *Environment) AddExchangesFromSessionConfig(sessions map[string]*ExchangeSession) error {
+	if err := environ.validateSessionNames(sessions); err != nil {
+		return err
+	}
+
 	for sessionName, session := range sessions {
 		if err := session.InitExchange(sessionName, nil); err != nil {
 			return err
 		}
 
-		environ.AddExchangeSession(sessionName, session)
+		if err := environ.addSession(sessionName, session); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// validateSessionNames checks the configured session names before any of them
+// is created:
+//
+//   - every name is an identifier (types.ValidateIdentifier)
+//   - no name is already taken by a session of the environment
+//
+// The name identifies the session outside the process too, e.g. as a key of
+// the rows synced for it, so a bad or a duplicate name stops bbgo here, before
+// any row is written under it. Every problem is reported, not only the first.
+func (environ *Environment) validateSessionNames(sessions map[string]*ExchangeSession) error {
+	names := make([]string, 0, len(sessions))
+	for name := range sessions {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+
+	var problems []string
+	for _, name := range names {
+		if err := types.ValidateIdentifier(name); err != nil {
+			problems = append(problems, err.Error())
+			continue
+		}
+
+		if _, exists := environ.sessions[name]; exists {
+			problems = append(problems, fmt.Sprintf("session %q is already defined", name))
+		}
+	}
+
+	if len(problems) > 0 {
+		return fmt.Errorf("invalid session name: %s", strings.Join(problems, "; "))
 	}
 
 	return nil
@@ -370,6 +501,12 @@ func (environ *Environment) StartTime() time.Time {
 func (environ *Environment) SetSyncStartTime(t time.Time) *Environment {
 	environ.syncStartTime = t
 	return environ
+}
+
+// SyncStartTime returns the start time of the sync: sync.since after the
+// startup sync, otherwise the default of one year ago.
+func (environ *Environment) SyncStartTime() time.Time {
+	return environ.syncStartTime
 }
 
 func (environ *Environment) BindSync(config *SyncConfig) {
@@ -600,6 +737,7 @@ func (environ *Environment) syncWithUserConfig(ctx context.Context, userConfig *
 
 		if userConfig.Sync.MarginHistory {
 			if err := environ.SyncService.SyncMarginHistory(ctx, session.Exchange,
+				session.Name,
 				since,
 				userConfig.Sync.MarginAssets...); err != nil {
 				return err

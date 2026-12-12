@@ -41,8 +41,8 @@ func TestSplitHedge_BalanceWeightedQuote(t *testing.T) {
 	})
 
 	// Create hedge markets and connect streams
-	hm1 := NewHedgeMarket(&HedgeMarketConfig{SymbolSelector: market.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: Number(1)}, s1, market)
-	hm2 := NewHedgeMarket(&HedgeMarketConfig{SymbolSelector: market.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: Number(1)}, s2, market)
+	hm1 := NewHedgeMarket(&HedgeMarketConfig{SymbolSelector: market.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: Number(1)}, s1, market, &Strategy{})
+	hm2 := NewHedgeMarket(&HedgeMarketConfig{SymbolSelector: market.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: Number(1)}, s2, market, &Strategy{})
 
 	assert.NoError(t, hm1.stream.Connect(ctx))
 	assert.NoError(t, hm2.stream.Connect(ctx))
@@ -98,7 +98,7 @@ func TestSplitHedge_BalanceWeightedQuote_ZeroWeights(t *testing.T) {
 		"USDT": types.NewBalance("USDT", Number(0)),
 	})
 
-	hm := NewHedgeMarket(&HedgeMarketConfig{SymbolSelector: market.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: Number(1)}, s, market)
+	hm := NewHedgeMarket(&HedgeMarketConfig{SymbolSelector: market.Symbol, HedgeInterval: hedgeInterval, QuotingDepth: Number(1)}, s, market, &Strategy{})
 	assert.NoError(t, hm.stream.Connect(ctx))
 
 	md.EmitBookSnapshot(types.SliceOrderBook{

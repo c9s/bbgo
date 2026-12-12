@@ -18,7 +18,7 @@ import (
  * Market sets
  */
 func (g *GetWalletClosedOrdersRequest) Market(market string) *GetWalletClosedOrdersRequest {
-	g.market = market
+	g.market = &market
 	return g
 }
 
@@ -76,16 +76,18 @@ func (g *GetWalletClosedOrdersRequest) GetQueryParameters() (url.Values, error) 
 func (g *GetWalletClosedOrdersRequest) GetParameters() (map[string]interface{}, error) {
 	var params = map[string]interface{}{}
 	// check market field -> json key market
-	market := g.market
+	if g.market != nil {
+		market := *g.market
 
-	// TEMPLATE check-required
-	if len(market) == 0 {
-		return nil, fmt.Errorf("market is required, empty string given")
+		// TEMPLATE check-required
+		if len(market) == 0 {
+		}
+		// END TEMPLATE check-required
+
+		// assign parameter of market
+		params["market"] = market
+	} else {
 	}
-	// END TEMPLATE check-required
-
-	// assign parameter of market
-	params["market"] = market
 	// check timestamp field -> json key timestamp
 	if g.timestamp != nil {
 		timestamp := *g.timestamp
@@ -106,7 +108,20 @@ func (g *GetWalletClosedOrdersRequest) GetParameters() (map[string]interface{}, 
 		orderBy := *g.orderBy
 
 		// TEMPLATE check-required
+		if len(orderBy) == 0 {
+		}
 		// END TEMPLATE check-required
+
+		// TEMPLATE check-valid-values
+		switch orderBy {
+		case OrderByAsc, OrderByDesc, OrderByAscUpdatedAt, OrderByDescUpdatedAt:
+			params["order_by"] = orderBy
+
+		default:
+			return nil, fmt.Errorf("order_by value %v is invalid", orderBy)
+
+		}
+		// END TEMPLATE check-valid-values
 
 		// assign parameter of orderBy
 		params["order_by"] = orderBy
@@ -166,7 +181,21 @@ func (g *GetWalletClosedOrdersRequest) GetSlugParameters() (map[string]interface
 	walletType := g.walletType
 
 	// TEMPLATE check-required
+	if len(walletType) == 0 {
+		return nil, fmt.Errorf("walletType is required, empty string given")
+	}
 	// END TEMPLATE check-required
+
+	// TEMPLATE check-valid-values
+	switch walletType {
+	case WalletTypeSpot, WalletTypeMargin:
+		params["walletType"] = walletType
+
+	default:
+		return nil, fmt.Errorf("walletType value %v is invalid", walletType)
+
+	}
+	// END TEMPLATE check-valid-values
 
 	// assign parameter of walletType
 	params["walletType"] = walletType

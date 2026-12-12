@@ -20,9 +20,9 @@ type GetWalletTradesRequest struct {
 
 	walletType WalletType `param:"walletType,slug,required"`
 
-	market    string     `param:"market,required"`
-	timestamp *time.Time `param:"timestamp,milliseconds,omitempty"`
-	fromID    *uint64    `param:"from_id,omitempty"`
-	order     *string    `param:"order,omitempty" validValues:"asc,desc"`
+	market    *string    `param:"market"`
+	timestamp *time.Time `param:"timestamp,milliseconds"`
+	fromID    *uint64    `param:"from_id"`
+	order     *string    `param:"order" validValues:"asc,desc"`
 	limit     *uint64    `param:"limit"`
 }

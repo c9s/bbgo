@@ -9,6 +9,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/valyala/fastjson"
 
+	v3 "github.com/c9s/bbgo/pkg/exchange/max/maxapi/v3"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
 )
@@ -19,17 +20,17 @@ type BaseEvent struct {
 }
 
 type OrderUpdate struct {
-	Event     string    `json:"e"`
-	ID        uint64    `json:"i"`
-	Side      string    `json:"sd"`
-	OrderType OrderType `json:"ot"`
+	Event     string       `json:"e"`
+	ID        uint64       `json:"i"`
+	Side      string       `json:"sd"`
+	OrderType v3.OrderType `json:"ot"`
 
 	Price     fixedpoint.Value `json:"p"`
 	StopPrice fixedpoint.Value `json:"sp"`
 
 	Volume       fixedpoint.Value `json:"v"`
 	AveragePrice fixedpoint.Value `json:"ap"`
-	State        OrderState       `json:"S"`
+	State        v3.OrderState    `json:"S"`
 	Market       string           `json:"M"`
 
 	RemainingVolume fixedpoint.Value `json:"rv"`

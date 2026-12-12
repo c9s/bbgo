@@ -11,6 +11,7 @@ import (
 
 	"github.com/c9s/bbgo/pkg/depth"
 	maxapi "github.com/c9s/bbgo/pkg/exchange/max/maxapi"
+	v3 "github.com/c9s/bbgo/pkg/exchange/max/maxapi/v3"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
 )
@@ -57,6 +58,7 @@ func NewStream(ex *Exchange) *Stream {
 		debts:          make(map[string]maxapi.Debt, 20),
 		exchange:       ex,
 	}
+	stream.SetLogger(log)
 	stream.SetEndpointCreator(stream.getEndpoint)
 	stream.SetParser(maxapi.ParseMessage)
 	stream.SetDispatcher(stream.dispatchEvent)
@@ -185,7 +187,7 @@ func (s *Stream) handleConnect() {
 			APIKey: apiKey,
 			Nonce:  nonce,
 
-			Signature: maxapi.SignPayload(strconv.FormatInt(nonce, 10), apiSecret),
+			Signature: v3.SignPayload(strconv.FormatInt(nonce, 10), apiSecret),
 
 			ID: uuid.New().String(),
 
@@ -274,7 +276,7 @@ func (s *Stream) handleBookEvent(ex *Exchange) func(e maxapi.BookEvent) {
 				// the depth of websocket orderbook event is 50 by default, so we use 50 as limit here
 				return ex.QueryDepth(context.Background(), e.Market, bookDepth)
 			}, 3*time.Second)
-			f.SetLogger(logrus.WithFields(logrus.Fields{"exchange": "max", "symbol": symbol, "component": "depthBuffer"}))
+			f.SetLogger(logrus.WithFields(logrus.Fields{"exchange": ID, "symbol": symbol, "component": "depthBuffer"}))
 			f.OnReady(func(snapshot types.SliceOrderBook, updates []depth.Update) {
 				s.EmitBookSnapshot(snapshot)
 				for _, u := range updates {

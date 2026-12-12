@@ -11,15 +11,39 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/c9s/bbgo/pkg/bbgo"
-	"github.com/c9s/bbgo/pkg/core"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
 )
 
 var defaultUpdateInterval = time.Minute
 
+// DeadlineBehavior is what the executor does once the deadline has passed with
+// quantity still unfilled.
+type DeadlineBehavior int
+
+const (
+	// DeadlineMarketOrder sends the remaining quantity as one market order.
+	DeadlineMarketOrder DeadlineBehavior = iota
+
+	// DeadlineStop cancels the open order and finishes, leaving the rest unfilled.
+	DeadlineStop
+)
+
+// BalanceProvider returns the balances that cap the size of the next order.
+type BalanceProvider func(ctx context.Context) (types.BalanceMap, error)
+
 // FixedQuantityExecutor is a TWAP executor that places orders on the exchange using the exchange's stream API.
 // It uses a fixed target quantity to place orders.
+//
+// It runs in one of two modes:
+//
+//   - standalone (NewFixedQuantityExecutor): it opens a market data stream and a user
+//     data stream of its own, and keeps its own position. This is what the
+//     `bbgo execute-order` command uses.
+//   - session (NewSessionExecutor): it shares the streams of an existing
+//     bbgo.ExchangeSession and submits through the caller's GeneralOrderExecutor, so the
+//     fills land on the caller's position. Use it to run many executors at once, or to
+//     resume an execution from a persisted position.
 type FixedQuantityExecutor struct {
 	exchange types.Exchange
 
@@ -28,6 +52,11 @@ type FixedQuantityExecutor struct {
 	symbol                        string
 	side                          types.SideType
 	targetQuantity, sliceQuantity fixedpoint.Value
+
+	// quoteBudget caps the quote amount spent by buys or received by sells; zero means
+	// no cap. Executors that share one quote balance need it, since a cap taken from
+	// the balance cannot be divided between them.
+	quoteBudget fixedpoint.Value
 
 	// updateInterval is a fixed update interval for placing new order
 	updateInterval time.Duration
@@ -46,6 +75,11 @@ type FixedQuantityExecutor struct {
 	// deadlineTime is the deadline time for the order execution
 	deadlineTime *time.Time
 
+	// deadlineBehavior is what happens once deadlineTime has passed
+	deadlineBehavior DeadlineBehavior
+
+	balanceProvider BalanceProvider
+
 	executionCtx    context.Context
 	cancelExecution context.CancelFunc
 
@@ -59,11 +93,13 @@ type FixedQuantityExecutor struct {
 
 	userDataStream types.Stream
 
+	// ownsStreams is true when the executor opened the streams itself, and so connects
+	// and closes them. In session mode the session owns them.
+	ownsStreams bool
+
 	orderUpdateRateLimit *rate.Limiter
-	activeMakerOrders    *bbgo.ActiveOrderBook
-	orderStore           *core.OrderStore
-	position             *types.Position
-	tradeCollector       *core.TradeCollector
+
+	backend backend
 
 	logger logrus.FieldLogger
 
@@ -92,48 +128,22 @@ func NewFixedQuantityExecutor(
 	orderBook.BindStream(marketDataStream)
 
 	userDataStream := exchange.NewStream()
-	orderStore := core.NewOrderStore(symbol)
-	position := types.NewPositionFromMarket(market)
-	tradeCollector := core.NewTradeCollector(symbol, position, orderStore)
-	orderStore.BindStream(userDataStream)
 
-	activeMakerOrders := bbgo.NewActiveOrderBook(symbol)
+	b := newExchangeBackend(exchange, symbol, market)
+	b.bindStream(userDataStream)
 
-	e := &FixedQuantityExecutor{
-		exchange:       exchange,
-		symbol:         symbol,
-		side:           side,
-		market:         market,
-		targetQuantity: targetQuantity,
-		sliceQuantity:  sliceQuantity,
-		updateInterval: defaultUpdateInterval,
-		logger: logrus.WithFields(logrus.Fields{
-			"executor": "twapStream",
-			"symbol":   symbol,
-		}),
+	e := newExecutor(exchange, symbol, market, side, targetQuantity, sliceQuantity, b)
+	e.marketDataStream = marketDataStream
+	e.orderBook = orderBook
+	e.userDataStream = userDataStream
+	e.ownsStreams = true
+	e.balanceProvider = exchange.QueryAccountBalances
 
-		marketDataStream: marketDataStream,
-		orderBook:        orderBook,
-
-		userDataStream: userDataStream,
-
-		activeMakerOrders: activeMakerOrders,
-		orderStore:        orderStore,
-		tradeCollector:    tradeCollector,
-		position:          position,
-		done:              NewDoneSignal(),
-
-		userDataStreamConnectC:   make(chan struct{}),
-		marketDataStreamConnectC: make(chan struct{}),
-	}
-
-	e.tradeCollector.OnTrade(func(trade types.Trade, profit fixedpoint.Value, netProfit fixedpoint.Value) {
+	b.tradeCollector.OnTrade(func(trade types.Trade, profit fixedpoint.Value, netProfit fixedpoint.Value) {
 		e.logger.Info(trade.String())
 	})
-	e.tradeCollector.BindStream(e.userDataStream)
 
-	activeMakerOrders.OnFilled(e.handleFilledOrder)
-	activeMakerOrders.BindStream(e.userDataStream)
+	b.activeMakerOrders.OnFilled(e.handleFilledOrder)
 
 	e.marketDataStream.OnConnect(func() {
 		e.logger.Info("market data stream on connect")
@@ -151,8 +161,79 @@ func NewFixedQuantityExecutor(
 	return e
 }
 
+// NewSessionExecutor runs the execution on an existing session: the order book is
+// bound to session.MarketDataStream and orders go through orderExecutor, so many
+// executors share one pair of stream connections and the fills land on
+// orderExecutor's position.
+//
+// The caller owns the subscriptions: subscribe types.BookChannel for symbol on the
+// session before it connects, or resubscribe afterwards. The caller also binds
+// orderExecutor (Bind, BindEnvironment) before Start.
+//
+// Because the remaining quantity is the target less the base of orderExecutor's
+// position, an executor given a position restored from a previous run carries on from
+// where that run stopped.
+func NewSessionExecutor(
+	session *bbgo.ExchangeSession,
+	orderExecutor *bbgo.GeneralOrderExecutor,
+	symbol string,
+	market types.Market,
+	side types.SideType,
+	targetQuantity, sliceQuantity fixedpoint.Value,
+) *FixedQuantityExecutor {
+	orderBook := types.NewStreamBook(symbol, session.ExchangeName)
+	orderBook.BindStream(session.MarketDataStream)
+
+	e := newExecutor(session.Exchange, symbol, market, side, targetQuantity, sliceQuantity, orderExecutor)
+	e.marketDataStream = session.MarketDataStream
+	e.orderBook = orderBook
+	e.userDataStream = session.UserDataStream
+	e.ownsStreams = false
+	e.balanceProvider = func(ctx context.Context) (types.BalanceMap, error) {
+		return session.GetAccount().Balances(), nil
+	}
+
+	orderExecutor.ActiveMakerOrders().OnFilled(e.handleFilledOrder)
+	return e
+}
+
+func newExecutor(
+	exchange types.Exchange,
+	symbol string,
+	market types.Market,
+	side types.SideType,
+	targetQuantity, sliceQuantity fixedpoint.Value,
+	b backend,
+) *FixedQuantityExecutor {
+	return &FixedQuantityExecutor{
+		exchange:       exchange,
+		symbol:         symbol,
+		side:           side,
+		market:         market,
+		targetQuantity: targetQuantity,
+		sliceQuantity:  sliceQuantity,
+		updateInterval: defaultUpdateInterval,
+		logger: logrus.WithFields(logrus.Fields{
+			"executor": "twapStream",
+			"symbol":   symbol,
+		}),
+
+		backend: b,
+		done:    NewDoneSignal(),
+
+		userDataStreamConnectC:   make(chan struct{}),
+		marketDataStreamConnectC: make(chan struct{}),
+	}
+}
+
 func (e *FixedQuantityExecutor) SetDeadlineTime(t time.Time) {
 	e.deadlineTime = &t
+}
+
+// SetDeadlineBehavior sets what happens once the deadline has passed; the default is
+// DeadlineMarketOrder.
+func (e *FixedQuantityExecutor) SetDeadlineBehavior(behavior DeadlineBehavior) {
+	e.deadlineBehavior = behavior
 }
 
 func (e *FixedQuantityExecutor) SetDelayInterval(delayInterval time.Duration) {
@@ -169,6 +250,37 @@ func (e *FixedQuantityExecutor) SetNumOfTicks(numOfTicks int) {
 
 func (e *FixedQuantityExecutor) SetStopPrice(price fixedpoint.Value) {
 	e.stopPrice = price
+}
+
+// SetQuoteBudget caps the quote amount the execution spends (buy) or receives (sell),
+// as measured on the position. Zero, the default, means no cap.
+func (e *FixedQuantityExecutor) SetQuoteBudget(budget fixedpoint.Value) {
+	e.quoteBudget = budget
+}
+
+// SetBalanceProvider replaces how the balances that cap each order are read. The
+// standalone executor queries the exchange; the session executor reads the session
+// account.
+func (e *FixedQuantityExecutor) SetBalanceProvider(provider BalanceProvider) {
+	e.balanceProvider = provider
+}
+
+func (e *FixedQuantityExecutor) SetLogger(logger logrus.FieldLogger) {
+	e.logger = logger
+}
+
+func (e *FixedQuantityExecutor) SetOrderUpdateRateLimit(rateLimit *rate.Limiter) {
+	e.orderUpdateRateLimit = rateLimit
+}
+
+// Position is the position the fills of this execution are added to.
+func (e *FixedQuantityExecutor) Position() *types.Position {
+	return e.backend.Position()
+}
+
+// OnTrade registers a callback for each trade of this execution.
+func (e *FixedQuantityExecutor) OnTrade(cb func(trade types.Trade, profit, netProfit fixedpoint.Value)) {
+	e.backend.TradeCollector().OnTrade(cb)
 }
 
 func (e *FixedQuantityExecutor) connectMarketData(ctx context.Context) {
@@ -193,42 +305,85 @@ func (e *FixedQuantityExecutor) handleFilledOrder(order types.Order) {
 	e.cancelContextIfTargetQuantityFilled()
 }
 
+// cancelContextIfTargetQuantityFilled ends the execution once the target quantity is
+// filled or the quote budget is used up, and reports whether it did.
 func (e *FixedQuantityExecutor) cancelContextIfTargetQuantityFilled() bool {
 	// ensure that the trades are processed
-	e.tradeCollector.Process()
+	e.backend.TradeCollector().Process()
 
 	// now get the base quantity from the position
-	base := e.position.GetBase()
+	base := e.backend.Position().GetBase()
 
 	if base.Abs().Sub(e.targetQuantity).Compare(e.market.MinQuantity.Neg()) >= 0 {
 		e.logger.Infof("position is filled with target quantity, canceling the order execution context")
 		e.cancelExecution()
 		return true
 	}
+
+	if e.isQuoteBudgetExhausted() {
+		e.logger.Infof("quote budget %s is used up, canceling the order execution context", e.quoteBudget.String())
+		e.cancelExecution()
+		return true
+	}
+
 	return false
 }
 
-func (e *FixedQuantityExecutor) SetOrderUpdateRateLimit(rateLimit *rate.Limiter) {
-	e.orderUpdateRateLimit = rateLimit
+// remainingQuoteBudget is the quote amount left to spend, or zero with ok == false when
+// there is no budget.
+func (e *FixedQuantityExecutor) remainingQuoteBudget() (remaining fixedpoint.Value, ok bool) {
+	if e.quoteBudget.Sign() <= 0 {
+		return fixedpoint.Zero, false
+	}
+
+	used := e.backend.Position().GetQuote().Abs()
+	return e.quoteBudget.Sub(used), true
+}
+
+func (e *FixedQuantityExecutor) isQuoteBudgetExhausted() bool {
+	remaining, ok := e.remainingQuoteBudget()
+	if !ok {
+		return false
+	}
+
+	// what is left must still buy an order the market accepts
+	return remaining.Compare(e.market.MinNotional) < 0
 }
 
 func (e *FixedQuantityExecutor) cancelActiveOrders(ctx context.Context) error {
-	gracefulCtx, gracefulCancel := context.WithTimeout(ctx, 30*time.Second)
+	// ActiveOrderBook.GracefulCancel calls the exchange even when there is nothing to
+	// cancel; skip that, since many executors finish together in session mode
+	if e.backend.ActiveMakerOrders().NumOfOrders() == 0 {
+		return nil
+	}
+
+	gracefulCtx, gracefulCancel := context.WithTimeout(ctx, gracefulCancelTimeout)
 	defer gracefulCancel()
-	return e.activeMakerOrders.GracefulCancel(gracefulCtx, e.exchange)
+	return e.backend.GracefulCancel(gracefulCtx)
+}
+
+func (e *FixedQuantityExecutor) isDeadlineStop() bool {
+	return e.deadlineBehavior == DeadlineStop && e.isDeadlineExceeded()
 }
 
 func (e *FixedQuantityExecutor) orderUpdater(ctx context.Context) {
 	defer func() {
-		if err := e.cancelActiveOrders(ctx); err != nil {
+		// the execution context is canceled by now, so cancel the open orders on a
+		// context of their own
+		if err := e.cancelActiveOrders(context.Background()); err != nil {
 			e.logger.WithError(err).Error("cancel active orders error")
 		}
 
-		e.cancelUserDataStream()
+		if e.ownsStreams {
+			e.cancelUserDataStream()
+		}
+
 		e.done.Emit()
 	}()
 
-	ticker := time.NewTimer(e.updateInterval)
+	// a ticker, not a timer: the periodic update must keep firing when the order book
+	// is quiet, or a deadline would never be noticed
+	ticker := time.NewTicker(e.updateInterval)
 	defer ticker.Stop()
 
 	monitor := bbgo.NewBboMonitor()
@@ -239,6 +394,11 @@ func (e *FixedQuantityExecutor) orderUpdater(ctx context.Context) {
 			return
 
 		case <-e.orderBook.C:
+			if e.isDeadlineStop() {
+				e.logger.Infof("deadline %s passed, stopping the execution", e.deadlineTime)
+				return
+			}
+
 			changed := monitor.UpdateFromBook(e.orderBook)
 			if !changed {
 				continue
@@ -256,6 +416,11 @@ func (e *FixedQuantityExecutor) orderUpdater(ctx context.Context) {
 			}
 
 		case <-ticker.C:
+			if e.isDeadlineStop() {
+				e.logger.Infof("deadline %s passed, stopping the execution", e.deadlineTime)
+				return
+			}
+
 			changed := monitor.UpdateFromBook(e.orderBook)
 			if !changed {
 				continue
@@ -296,9 +461,11 @@ func (e *FixedQuantityExecutor) updateOrder(ctx context.Context) error {
 	numOfTicks := fixedpoint.NewFromInt(int64(e.numOfTicks))
 	tickSpread := tickSize.Mul(numOfTicks)
 
+	activeMakerOrders := e.backend.ActiveMakerOrders()
+
 	// check and see if we need to cancel the existing active orders
-	for e.activeMakerOrders.NumOfOrders() > 0 {
-		orders := e.activeMakerOrders.Orders()
+	for activeMakerOrders.NumOfOrders() > 0 {
+		orders := activeMakerOrders.Orders()
 		if len(orders) > 1 {
 			e.logger.Warnf("found more than 1 %s open orders on the orderbook", e.symbol)
 		}
@@ -310,7 +477,7 @@ func (e *FixedQuantityExecutor) updateOrder(ctx context.Context) error {
 
 		remainingQuantity := order.Quantity.Sub(order.ExecutedQuantity)
 		if remainingQuantity.Compare(e.market.MinQuantity) <= 0 {
-			logrus.Infof("order remaining quantity %s is less than the market minimal quantity %s, skip updating order", remainingQuantity.String(), e.market.MinQuantity.String())
+			e.logger.Infof("order remaining quantity %s is less than the market minimal quantity %s, skip updating order", remainingQuantity.String(), e.market.MinQuantity.String())
 			return nil
 		}
 
@@ -319,7 +486,7 @@ func (e *FixedQuantityExecutor) updateOrder(ctx context.Context) error {
 		// DO NOT UPDATE IF:
 		//   tickSpread > 0 AND current order price == second price + tickSpread
 		//   current order price == first price
-		logrus.Infof("orderPrice = %s, best price = %s, second level price = %s, tickSpread = %s",
+		e.logger.Infof("orderPrice = %s, best price = %s, second level price = %s, tickSpread = %s",
 			orderPrice.String(),
 			first.Price.String(),
 			second.Price.String(),
@@ -330,7 +497,7 @@ func (e *FixedQuantityExecutor) updateOrder(ctx context.Context) error {
 			if tickSpread.Sign() > 0 && orderPrice.Compare(second.Price.Add(tickSpread)) == 0 {
 				e.logger.Infof("the current order is already on the best ask price %s, skip update", orderPrice.String())
 				return nil
-			} else if orderPrice == first.Price {
+			} else if orderPrice.Compare(first.Price) == 0 {
 				e.logger.Infof("the current order is already on the best bid price %s, skip update", orderPrice.String())
 				return nil
 			}
@@ -339,7 +506,7 @@ func (e *FixedQuantityExecutor) updateOrder(ctx context.Context) error {
 			if tickSpread.Sign() > 0 && orderPrice.Compare(second.Price.Sub(tickSpread)) == 0 {
 				e.logger.Infof("the current order is already on the best ask price %s, skip update", orderPrice.String())
 				return nil
-			} else if orderPrice == first.Price {
+			} else if orderPrice.Compare(first.Price) == 0 {
 				e.logger.Infof("the current order is already on the best ask price %s, skip update", orderPrice.String())
 				return nil
 			}
@@ -350,10 +517,14 @@ func (e *FixedQuantityExecutor) updateOrder(ctx context.Context) error {
 		}
 	}
 
-	e.tradeCollector.Process()
+	e.backend.TradeCollector().Process()
 
 	if e.delayInterval > 0 {
-		time.Sleep(e.delayInterval)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(e.delayInterval):
+		}
 	}
 
 	orderForm, err := e.generateOrder()
@@ -367,18 +538,8 @@ func (e *FixedQuantityExecutor) updateOrder(ctx context.Context) error {
 }
 
 func (e *FixedQuantityExecutor) submitOrder(ctx context.Context, orderForm types.SubmitOrder) error {
-	createdOrder, err := e.exchange.SubmitOrder(ctx, orderForm)
-	if err != nil {
-		return err
-	}
-
-	if createdOrder != nil {
-		e.orderStore.Add(*createdOrder)
-		e.activeMakerOrders.Add(*createdOrder)
-		e.tradeCollector.Process()
-	}
-
-	return nil
+	_, err := e.backend.SubmitOrders(ctx, orderForm)
+	return err
 }
 
 func (e *FixedQuantityExecutor) getNewPrice() (fixedpoint.Value, error) {
@@ -414,7 +575,7 @@ func (e *FixedQuantityExecutor) getNewPrice() (fixedpoint.Value, error) {
 		switch e.side {
 		case types.SideTypeSell:
 			if newPrice.Compare(e.stopPrice) < 0 {
-				logrus.Infof("%s order price %s is lower than the stop sell price %s, setting order price to the stop sell price %s",
+				e.logger.Infof("%s order price %s is lower than the stop sell price %s, setting order price to the stop sell price %s",
 					e.symbol,
 					newPrice.String(),
 					e.stopPrice.String(),
@@ -424,7 +585,7 @@ func (e *FixedQuantityExecutor) getNewPrice() (fixedpoint.Value, error) {
 
 		case types.SideTypeBuy:
 			if newPrice.Compare(e.stopPrice) > 0 {
-				logrus.Infof("%s order price %s is higher than the stop buy price %s, setting order price to the stop buy price %s",
+				e.logger.Infof("%s order price %s is higher than the stop buy price %s, setting order price to the stop buy price %s",
 					e.symbol,
 					newPrice.String(),
 					e.stopPrice.String(),
@@ -438,7 +599,7 @@ func (e *FixedQuantityExecutor) getNewPrice() (fixedpoint.Value, error) {
 }
 
 func (e *FixedQuantityExecutor) getRemainingQuantity() fixedpoint.Value {
-	base := e.position.GetBase()
+	base := e.backend.Position().GetBase()
 	return e.targetQuantity.Sub(base.Abs())
 }
 
@@ -464,6 +625,17 @@ func (e *FixedQuantityExecutor) calculateNewOrderQuantity(price fixedpoint.Value
 
 		e.cancelExecution()
 		return fixedpoint.Zero, nil
+	}
+
+	// the quote budget caps the order like the remaining quantity does
+	if remainingQuote, ok := e.remainingQuoteBudget(); ok {
+		if remainingQuote.Compare(e.market.MinNotional) < 0 {
+			e.logger.Infof("the remaining quote budget %s is less than the min notional %s, stopping", remainingQuote.String(), e.market.MinNotional.String())
+			e.cancelExecution()
+			return fixedpoint.Zero, nil
+		}
+
+		remainingQuantity = fixedpoint.Min(remainingQuantity, e.market.TruncateQuantity(remainingQuote.Div(price)))
 	}
 
 	// if deadline exceeded, we should return the remaining quantity
@@ -495,9 +667,11 @@ func (e *FixedQuantityExecutor) generateOrder() (*types.SubmitOrder, error) {
 	orderQuantity, err := e.calculateNewOrderQuantity(newPrice)
 	if err != nil {
 		return nil, err
+	} else if orderQuantity.IsZero() {
+		return nil, nil
 	}
 
-	balances, err := e.exchange.QueryAccountBalances(e.executionCtx)
+	balances, err := e.balanceProvider(e.executionCtx)
 	if err != nil {
 		return nil, err
 	}
@@ -510,13 +684,13 @@ func (e *FixedQuantityExecutor) generateOrder() (*types.SubmitOrder, error) {
 		}
 
 	case types.SideTypeBuy:
-		// check base balance for sell, try to sell as more as possible
+		// check quote balance for buy, try to buy as more as possible
 		if b, ok := balances[e.market.QuoteCurrency]; ok {
 			orderQuantity = e.market.AdjustQuantityByMaxAmount(orderQuantity, newPrice, b.Available)
 		}
 	}
 
-	if e.isDeadlineExceeded() {
+	if e.isDeadlineExceeded() && e.deadlineBehavior == DeadlineMarketOrder {
 		return &types.SubmitOrder{
 			Symbol:   e.symbol,
 			Side:     e.side,
@@ -543,6 +717,15 @@ func (e *FixedQuantityExecutor) Start(ctx context.Context) error {
 	}
 
 	e.executionCtx, e.cancelExecution = context.WithCancel(ctx)
+
+	if !e.ownsStreams {
+		// the session's streams are already connected, or will be by the session;
+		// the order updater prices as soon as the first book snapshot arrives
+		e.logger.Infof("starting order updater on the session streams...")
+		go e.orderUpdater(e.executionCtx) //nolint:contextcheck // executionCtx is derived from ctx above
+		return nil
+	}
+
 	e.userDataStreamCtx, e.cancelUserDataStream = context.WithCancel(ctx)
 
 	go e.connectMarketData(e.executionCtx)
@@ -584,7 +767,7 @@ func (e *FixedQuantityExecutor) Done() <-chan struct{} {
 // 1. Stop the order updater (by using the execution context)
 // 2. The order updater cancels all open orders and closes the user data stream
 func (e *FixedQuantityExecutor) Shutdown(shutdownCtx context.Context) {
-	e.tradeCollector.Process()
+	e.backend.TradeCollector().Process()
 
 	e.mu.Lock()
 	if e.cancelExecution != nil {

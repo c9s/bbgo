@@ -37,7 +37,7 @@ func (s *TradingService) SubmitOrder(ctx context.Context, request *pb.SubmitOrde
 		return nil, fmt.Errorf("session %s not found", sessionName)
 	}
 
-	submitOrders := toSubmitOrders(request.SubmitOrders)
+	submitOrders := ToSubmitOrders(request.SubmitOrders)
 	for i := range submitOrders {
 		if market, ok := session.Market(submitOrders[i].Symbol); ok {
 			submitOrders[i].Market = market
@@ -56,7 +56,7 @@ func (s *TradingService) SubmitOrder(ctx context.Context, request *pb.SubmitOrde
 	}
 
 	for _, createdOrder := range createdOrders {
-		resp.Orders = append(resp.Orders, transOrder(session, createdOrder))
+		resp.Orders = append(resp.Orders, TransOrder(session, createdOrder))
 	}
 
 	return resp, err
@@ -130,7 +130,7 @@ func (s *UserDataService) Subscribe(request *pb.UserDataRequest, server pb.UserD
 		err := server.Send(&pb.UserData{
 			Channel: pb.Channel_ORDER,
 			Event:   pb.Event_UPDATE,
-			Orders:  []*pb.Order{transOrder(session, order)},
+			Orders:  []*pb.Order{TransOrder(session, order)},
 		})
 		if err != nil {
 			log.WithError(err).Errorf("grpc: can not send user data")
@@ -140,7 +140,7 @@ func (s *UserDataService) Subscribe(request *pb.UserDataRequest, server pb.UserD
 		err := server.Send(&pb.UserData{
 			Channel: pb.Channel_TRADE,
 			Event:   pb.Event_UPDATE,
-			Trades:  []*pb.Trade{transTrade(session, trade)},
+			Trades:  []*pb.Trade{TransTrade(session, trade)},
 		})
 		if err != nil {
 			log.WithError(err).Errorf("grpc: can not send user data")
@@ -151,7 +151,7 @@ func (s *UserDataService) Subscribe(request *pb.UserDataRequest, server pb.UserD
 		err := server.Send(&pb.UserData{
 			Channel:  pb.Channel_BALANCE,
 			Event:    pb.Event_UPDATE,
-			Balances: transBalances(session, balances),
+			Balances: TransBalances(session, balances),
 		})
 		if err != nil {
 			log.WithError(err).Errorf("grpc: can not send user data")
@@ -170,7 +170,7 @@ func (s *UserDataService) Subscribe(request *pb.UserDataRequest, server pb.UserD
 	err = server.Send(&pb.UserData{
 		Channel:  pb.Channel_BALANCE,
 		Event:    pb.Event_SNAPSHOT,
-		Balances: transBalances(session, balances),
+		Balances: TransBalances(session, balances),
 	})
 	if err != nil {
 		log.WithError(err).Errorf("grpc: can not send user data")
@@ -204,7 +204,7 @@ func (s *MarketDataService) Subscribe(request *pb.SubscribeRequest, server pb.Ma
 			return fmt.Errorf("exchange %s not found", sub.Exchange)
 		}
 
-		ss, err := toSubscriptions(sub)
+		ss, err := ToSubscriptions(sub)
 		if err != nil {
 			return err
 		}
@@ -228,24 +228,24 @@ func (s *MarketDataService) Subscribe(request *pb.SubscribeRequest, server pb.Ma
 		}
 
 		stream.OnMarketTrade(func(trade types.Trade) {
-			if err := server.Send(transMarketTrade(session, trade)); err != nil {
+			if err := server.Send(TransMarketTrade(session, trade)); err != nil {
 				log.WithError(err).Error("grpc stream send error")
 			}
 		})
 
 		stream.OnBookSnapshot(func(book types.SliceOrderBook) {
-			if err := server.Send(transBook(session, book, pb.Event_SNAPSHOT)); err != nil {
+			if err := server.Send(TransBook(session, book, pb.Event_SNAPSHOT)); err != nil {
 				log.WithError(err).Error("grpc stream send error")
 			}
 		})
 
 		stream.OnBookUpdate(func(book types.SliceOrderBook) {
-			if err := server.Send(transBook(session, book, pb.Event_UPDATE)); err != nil {
+			if err := server.Send(TransBook(session, book, pb.Event_UPDATE)); err != nil {
 				log.WithError(err).Error("grpc stream send error")
 			}
 		})
 		stream.OnKLineClosed(func(kline types.KLine) {
-			err := server.Send(transKLineResponse(session, kline))
+			err := server.Send(TransKLineResponse(session, kline))
 			if err != nil {
 				log.WithError(err).Error("grpc stream send error")
 			}
@@ -304,7 +304,7 @@ func (s *MarketDataService) QueryKLines(ctx context.Context, request *pb.QueryKL
 			}
 
 			for _, kline := range klines {
-				response.Klines = append(response.Klines, transKLine(session, kline))
+				response.Klines = append(response.Klines, TransKLine(session, kline))
 			}
 
 			return response, nil
@@ -318,6 +318,16 @@ type Server struct {
 	Config  *bbgo.Config
 	Environ *bbgo.Environment
 	Trader  *bbgo.Trader
+
+	// EnableCoreGRPC turns on CoreRPCService, which lets a caller list
+	// and invoke methods bbgo has exported for remote control. It is
+	// gated separately from the rest of this gRPC server because it can
+	// expose mutating control over live state.
+	EnableCoreGRPC bool
+
+	// CoreGRPCToken is the shared bearer token required on every
+	// CoreRPCService call. Only meaningful when EnableCoreGRPC is true.
+	CoreGRPCToken string
 }
 
 func (s *Server) ListenAndServe(bind string) error {
@@ -326,7 +336,9 @@ func (s *Server) ListenAndServe(bind string) error {
 		return errors.Wrapf(err, "failed to bind network at %s", bind)
 	}
 
-	var grpcServer = grpc.NewServer()
+	// CoreRPCInterceptor only gates/audits calls to CoreRPCService; it is
+	// a no-op pass-through for the other services registered below.
+	var grpcServer = grpc.NewServer(grpc.UnaryInterceptor(CoreRPCInterceptor(s.CoreGRPCToken)))
 	pb.RegisterMarketDataServiceServer(grpcServer, &MarketDataService{
 		Config:  s.Config,
 		Environ: s.Environ,
@@ -344,6 +356,14 @@ func (s *Server) ListenAndServe(bind string) error {
 		Environ: s.Environ,
 		Trader:  s.Trader,
 	})
+
+	if s.EnableCoreGRPC {
+		pb.RegisterCoreRPCServiceServer(grpcServer, &CoreRPCService{
+			Config:  s.Config,
+			Environ: s.Environ,
+			Trader:  s.Trader,
+		})
+	}
 
 	reflection.Register(grpcServer)
 

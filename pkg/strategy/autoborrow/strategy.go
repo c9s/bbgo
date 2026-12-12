@@ -83,14 +83,57 @@ type Strategy struct {
 
 	Assets []MarginAssetConfig `json:"assets"`
 
+	MarginAssetInfoCacheTTL types.Duration `json:"marginAssetInfoCacheTTL"`
+
+	// InterestEstimate logs and exports the margin interest of the UTC calendar month (realized + projected)
+	// and the projections over the next rolling months of 30 x 24 hours
+	InterestEstimate *InterestEstimateConfig `json:"interestEstimate,omitempty"`
+
+	// InterestBudgetAlert alerts when a budget of interestEstimate.budget is
+	// exceeded or projected to be exceeded. It needs a budget.
+	InterestBudgetAlert *InterestBudgetAlertConfig `json:"interestBudgetAlert,omitempty"`
+
 	ExchangeSession *bbgo.ExchangeSession
 
+	// Environment is injected; its MarginService provides the realized interest
+	Environment *bbgo.Environment
+
 	marginBorrowRepay types.MarginBorrowRepayService
+	marginAssetInfo   marginAssetInfoCache
 	logger            logrus.FieldLogger
+
+	// activity holds today's activity note of each asset
+	activity assetActivity
+
+	// postLiveNote posts the activity notes, bbgo.PostLiveNote when nil
+	postLiveNote func(obj livenote.Object, opts ...livenote.Option)
 }
 
 func (s *Strategy) ID() string {
 	return ID
+}
+
+func (s *Strategy) Defaults() error {
+	if s.MarginAssetInfoCacheTTL == 0 {
+		s.MarginAssetInfoCacheTTL = types.Duration(30 * time.Minute)
+	}
+	return nil
+}
+
+// Validate checks the interest estimate config and the interest budget alert, if set
+func (s *Strategy) Validate() error {
+	if s.InterestEstimate != nil {
+		if err := s.InterestEstimate.Validate(); err != nil {
+			return err
+		}
+	}
+
+	// an alert needs a budget to watch: do not ignore it silently
+	if s.InterestBudgetAlert != nil && (s.InterestEstimate == nil || !s.InterestEstimate.hasBudget()) {
+		return fmt.Errorf("interestBudgetAlert is set but no interest budget is, set interestEstimate.budget")
+	}
+
+	return nil
 }
 
 func (s *Strategy) Initialize() error {
@@ -150,14 +193,14 @@ func (s *Strategy) tryToRepayAnyDebt(ctx context.Context) {
 			continue
 		}
 
-		bbgo.Notify(&MarginAction{
+		s.commentAssetActivity(b.Currency, &MarginAction{
 			Exchange:       s.ExchangeSession.ExchangeName,
 			Action:         "Repay",
 			Asset:          b.Currency,
 			Amount:         toRepay,
 			MarginLevel:    curMarginLevel,
 			MinMarginLevel: minMarginLevel,
-		})
+		}, nil)
 
 		log.Infof("repaying %f %s", toRepay.Float64(), b.Currency)
 		if err := s.marginBorrowRepay.RepayMarginAsset(context.Background(), b.Currency, toRepay); err != nil {
@@ -260,14 +303,14 @@ func (s *Strategy) reBalanceDebt(ctx context.Context) {
 
 		log.Infof("%s repay %f", marginAsset.Asset, toRepay.Float64())
 
-		bbgo.Notify(&MarginAction{
+		s.commentAssetActivity(b.Currency, &MarginAction{
 			Exchange:       s.ExchangeSession.ExchangeName,
 			Action:         fmt.Sprintf("Repay for Debt Ratio %f < Minimal Debt Ratio %f", debtRatio.Float64(), marginAsset.DebtRatio.Float64()),
 			Asset:          b.Currency,
 			Amount:         toRepay,
 			MarginLevel:    account.MarginLevel,
 			MinMarginLevel: minMarginLevel,
-		})
+		}, nil)
 
 		if err := s.marginBorrowRepay.RepayMarginAsset(context.Background(), b.Currency, toRepay); err != nil {
 			log.WithError(err).Errorf("margin repay error")
@@ -290,7 +333,15 @@ func (s *Strategy) reBalanceDebt(ctx context.Context) {
 	}
 }
 
+// repayRetryDelay is how long checkAndBorrow waits after each repay attempt
+// before re-checking the margin level.
+var repayRetryDelay = 5 * time.Second
+
 func (s *Strategy) checkAndBorrow(ctx context.Context) {
+	// the notes show the balance after all the repays and borrows of the run,
+	// from the account the run queried last
+	defer s.refreshAssetActivity()
+
 	s.reBalanceDebt(ctx)
 
 	if s.MinMarginLevel.IsZero() {
@@ -304,7 +355,6 @@ func (s *Strategy) checkAndBorrow(ctx context.Context) {
 	}
 
 	minMarginLevel := s.MinMarginLevel
-	curMarginLevel := account.MarginLevel
 
 	log.Infof("%s: current margin level: %s, margin ratio: %s, margin tolerance: %s",
 		s.ExchangeSession.Name,
@@ -329,7 +379,7 @@ func (s *Strategy) checkAndBorrow(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(time.Second * 5):
+		case <-time.After(repayRetryDelay):
 		}
 
 		// update account info after the repay
@@ -340,6 +390,15 @@ func (s *Strategy) checkAndBorrow(ctx context.Context) {
 		}
 	}
 
+	// the repays above may not be enough to recover the margin level
+	if account.MarginLevel.Compare(minMarginLevel) < 0 {
+		log.Warnf("%s: margin level %f is still below min margin level %f after repaying, skip autoborrow",
+			s.ExchangeSession.Name,
+			account.MarginLevel.Float64(),
+			minMarginLevel.Float64())
+		return
+	}
+
 	balances := account.Balances()
 	if len(balances) == 0 {
 		log.Warn("balance is empty, skip autoborrow")
@@ -347,113 +406,168 @@ func (s *Strategy) checkAndBorrow(ctx context.Context) {
 	}
 
 	for _, marginAsset := range s.Assets {
-		changed := false
-
 		if marginAsset.Low.IsZero() {
 			log.Warnf("margin asset low balance is not set: %+v", marginAsset)
 			continue
 		}
 
+		// an asset we have never held is a zero balance, so that every borrow limit below still applies to it
 		b, ok := balances[marginAsset.Asset]
-		if ok {
-			toBorrow := marginAsset.Low.Sub(b.Total())
-			if toBorrow.Sign() < 0 {
-				log.Infof("balance %f > low %f. no need to borrow asset %+v",
-					b.Total().Float64(),
-					marginAsset.Low.Float64(),
-					marginAsset)
-				continue
-			}
+		if !ok {
+			b = types.NewZeroBalance(marginAsset.Asset)
+		}
 
-			if !marginAsset.MaxQuantityPerBorrow.IsZero() {
-				toBorrow = fixedpoint.Min(toBorrow, marginAsset.MaxQuantityPerBorrow)
-			}
+		toBorrow := marginAsset.Low.Sub(b.Total())
+		if toBorrow.Sign() < 0 {
+			log.Infof("balance %f > low %f. no need to borrow asset %+v",
+				b.Total().Float64(),
+				marginAsset.Low.Float64(),
+				marginAsset)
+			continue
+		}
 
-			if !marginAsset.MaxTotalBorrow.IsZero() {
-				// check if we over borrow
-				newTotalBorrow := toBorrow.Add(b.Borrowed)
-				if newTotalBorrow.Compare(marginAsset.MaxTotalBorrow) > 0 {
-					toBorrow = toBorrow.Sub(newTotalBorrow.Sub(marginAsset.MaxTotalBorrow))
-					if toBorrow.Sign() < 0 {
-						log.Warnf("margin asset %s is over borrowed, skip", marginAsset.Asset)
-						continue
-					}
+		if !marginAsset.MaxQuantityPerBorrow.IsZero() {
+			toBorrow = fixedpoint.Min(toBorrow, marginAsset.MaxQuantityPerBorrow)
+		}
+
+		if !marginAsset.MaxTotalBorrow.IsZero() {
+			// check if we over borrow
+			newTotalBorrow := toBorrow.Add(b.Borrowed)
+			if newTotalBorrow.Compare(marginAsset.MaxTotalBorrow) > 0 {
+				toBorrow = toBorrow.Sub(newTotalBorrow.Sub(marginAsset.MaxTotalBorrow))
+				if toBorrow.Sign() < 0 {
+					log.Warnf("margin asset %s is over borrowed, skip", marginAsset.Asset)
+					continue
 				}
 			}
-
-			maxBorrowable, err2 := s.marginBorrowRepay.QueryMarginAssetMaxBorrowable(ctx, marginAsset.Asset)
-			if err2 != nil {
-				s.logger.WithError(err2).Warnf("max borrowable query error")
-				continue
-			}
-
-			if toBorrow.Compare(maxBorrowable) > 0 {
-				bbgo.Notify("Trying to borrow %f %s, which is greater than the max borrowable amount %f, will adjust borrow amount to %f",
-					toBorrow.Float64(),
-					marginAsset.Asset,
-					maxBorrowable.Float64(),
-					maxBorrowable.Float64())
-
-				toBorrow = fixedpoint.Min(maxBorrowable, toBorrow)
-			}
-
-			if toBorrow.IsZero() {
-				continue
-			}
-
-			bbgo.Notify(&MarginAction{
-				Exchange:       s.ExchangeSession.ExchangeName,
-				Action:         "Borrow",
-				Asset:          marginAsset.Asset,
-				Amount:         toBorrow,
-				MarginLevel:    account.MarginLevel,
-				MinMarginLevel: minMarginLevel,
-			})
-			log.Infof("sending borrow request %f %s", toBorrow.Float64(), marginAsset.Asset)
-			if err := s.marginBorrowRepay.BorrowMarginAsset(ctx, marginAsset.Asset, toBorrow); err != nil {
-				log.WithError(err).Errorf("borrow error")
-				continue
-			}
-			changed = true
-		} else {
-			// available balance is less than marginAsset.Low, we should trigger borrow
-			toBorrow := marginAsset.Low
-
-			if !marginAsset.MaxQuantityPerBorrow.IsZero() {
-				toBorrow = fixedpoint.Min(toBorrow, marginAsset.MaxQuantityPerBorrow)
-			}
-
-			if toBorrow.IsZero() {
-				continue
-			}
-
-			bbgo.Notify(&MarginAction{
-				Exchange:       s.ExchangeSession.ExchangeName,
-				Action:         "Borrow",
-				Asset:          marginAsset.Asset,
-				Amount:         toBorrow,
-				MarginLevel:    curMarginLevel,
-				MinMarginLevel: minMarginLevel,
-			})
-
-			log.Infof("sending borrow request %f %s", toBorrow.Float64(), marginAsset.Asset)
-			if err := s.marginBorrowRepay.BorrowMarginAsset(ctx, marginAsset.Asset, toBorrow); err != nil {
-				log.WithError(err).Errorf("borrow error")
-				continue
-			}
-
-			changed = true
 		}
 
-		// if debt is changed, we need to update account
-		if changed {
-			account, err = s.ExchangeSession.UpdateAccount(ctx)
+		// the interest budgets of the session, when they limit borrowing: checked
+		// before the exchange is asked, a refused borrow needs no query. The account
+		// is read again after every borrow, so the debts of this run are counted.
+		toBorrow = s.limitBorrowToBudget(marginAsset.Asset, toBorrow, account.Balances().Debts())
+		if toBorrow.IsZero() {
+			continue
+		}
+
+		maxBorrowable, err2 := s.marginBorrowRepay.QueryMarginAssetMaxBorrowable(ctx, marginAsset.Asset)
+		if err2 != nil {
+			s.logger.WithError(err2).Warnf("max borrowable query error")
+			continue
+		}
+
+		if toBorrow.Compare(maxBorrowable) > 0 {
+			s.commentAssetActivity(marginAsset.Asset, fmt.Sprintf("Trying to borrow %f %s, which is greater than the max borrowable amount %f, will adjust borrow amount to %f",
+				toBorrow.Float64(),
+				marginAsset.Asset,
+				maxBorrowable.Float64(),
+				maxBorrowable.Float64()), nil)
+
+			toBorrow = fixedpoint.Min(maxBorrowable, toBorrow)
+		}
+
+		if toBorrow.IsZero() {
+			continue
+		}
+
+		minBorrow := marginAsset.MinQuantityPerBorrow
+		if service, ok := s.marginBorrowRepay.(types.MarginAssetInfoService); ok {
+			info, err := s.marginAssetInfo.get(ctx, service, s.getAssetStringSlice(), marginAsset.Asset, time.Now(), s.MarginAssetInfoCacheTTL.Duration())
 			if err != nil {
-				log.WithError(err).Errorf("can not update account")
-				return
+				s.logger.WithError(err).WithField("asset", marginAsset.Asset).Warn("margin asset information query failed, continuing with configured minimum borrow floor")
+			} else {
+				if !info.IsBorrowable {
+					s.logger.WithField("asset", marginAsset.Asset).Warn("margin asset is not borrowable, skip autoborrow")
+					continue
+				}
+				minBorrow = fixedpoint.Max(minBorrow, info.MinBorrow)
 			}
+		}
+
+		if toBorrow.Compare(minBorrow) < 0 {
+			log.WithFields(logrus.Fields{
+				"asset":     marginAsset.Asset,
+				"amount":    toBorrow.String(),
+				"minBorrow": minBorrow.String(),
+			}).Info("borrow amount below minimum, skip autoborrow")
+			continue
+		}
+
+		s.commentAssetActivity(marginAsset.Asset, &MarginAction{
+			Exchange:       s.ExchangeSession.ExchangeName,
+			Action:         "Borrow",
+			Asset:          marginAsset.Asset,
+			Amount:         toBorrow,
+			MarginLevel:    account.MarginLevel,
+			MinMarginLevel: minMarginLevel,
+		}, nil)
+		log.Infof("sending borrow request %f %s", toBorrow.Float64(), marginAsset.Asset)
+		if err := s.marginBorrowRepay.BorrowMarginAsset(ctx, marginAsset.Asset, toBorrow); err != nil {
+			log.WithError(err).Errorf("borrow error")
+			continue
+		}
+
+		// the borrow is charged once right away, and the budgets count that charge
+		if limiter := interestBudgetLimiterOf(s.ExchangeSession); limiter != nil {
+			limiter.borrowed(marginAsset.Asset, toBorrow)
+		}
+
+		// debt is changed, we need to update account
+		account, err = s.ExchangeSession.UpdateAccount(ctx)
+		if err != nil {
+			log.WithError(err).Errorf("can not update account")
+			return
 		}
 	}
+}
+
+// limitBorrowToBudget returns how much of quantity of asset the interest
+// budgets of the session allow to borrow, given the debts the account has now.
+// It is quantity when the session has no budget that limits borrowing.
+func (s *Strategy) limitBorrowToBudget(asset string, quantity fixedpoint.Value, debts types.BalanceMap) fixedpoint.Value {
+	limiter := interestBudgetLimiterOf(s.ExchangeSession)
+	if limiter == nil {
+		return quantity
+	}
+
+	allowed, limit := limiter.limit(asset, quantity, debts)
+
+	// the borrow loop asks again on every run: the counter counts every time, the
+	// log says a limit once, when it changes
+	changed := limiter.changed(asset, limit)
+	if !limit.limited() {
+		if changed {
+			s.logger.WithField("asset", asset).Info("borrow is no longer limited by the interest budget")
+		}
+		return allowed
+	}
+
+	interestBudgetBorrowLimitedMetrics.WithLabelValues(
+		s.ExchangeSession.Name, s.ExchangeSession.ExchangeName.String(), asset, string(limit.Reason),
+	).Inc()
+
+	if !changed {
+		return allowed
+	}
+
+	entry := s.logger.WithFields(logrus.Fields{
+		"asset":   asset,
+		"amount":  quantity.String(),
+		"allowed": allowed.String(),
+		"reason":  string(limit.Reason),
+		"budget":  limit.Budget,
+	})
+
+	// a budget that is used up is the limit doing its job. A limit that cannot
+	// be computed is a fault of the estimate, and it stops every borrow under it.
+	switch limit.Reason {
+	case borrowLimitUnknown, borrowLimitNoEstimate:
+		entry.Warn("borrow refused: the interest budget is not known")
+	default:
+		entry.Info("borrow limited by the interest budget")
+	}
+
+	return allowed
 }
 
 func (s *Strategy) run(ctx context.Context, interval time.Duration) {
@@ -490,9 +604,9 @@ func (s *Strategy) handleBalanceUpdate(balances types.BalanceMap) {
 }
 
 func (s *Strategy) handleBinanceBalanceUpdateEvent(event *binance.BalanceUpdateEvent) {
-	bbgo.Notify(event)
-
 	account := s.ExchangeSession.GetAccount()
+
+	s.commentAssetActivity(event.Asset, event, account)
 
 	delta := event.Delta
 
@@ -524,14 +638,14 @@ func (s *Strategy) handleBinanceBalanceUpdateEvent(event *binance.BalanceUpdateE
 			return
 		}
 
-		bbgo.Notify(&MarginAction{
+		s.commentAssetActivity(b.Currency, &MarginAction{
 			Exchange:       s.ExchangeSession.ExchangeName,
 			Action:         "Repay",
 			Asset:          b.Currency,
 			Amount:         toRepay,
 			MarginLevel:    curMarginLevel,
 			MinMarginLevel: minMarginLevel,
-		})
+		}, account)
 
 		if err := s.marginBorrowRepay.RepayMarginAsset(context.Background(), event.Asset, toRepay); err != nil {
 			log.WithError(err).Errorf("margin repay error")
@@ -597,7 +711,8 @@ func (s *Strategy) Run(ctx context.Context, orderExecutor bbgo.OrderExecutor, se
 
 	s.logger = logrus.WithFields(logrus.Fields{
 		"strategy": ID,
-		"exchange": s.ExchangeSession.Name,
+		"session":  s.ExchangeSession.Name,
+		"exchange": s.ExchangeSession.ExchangeName,
 	})
 
 	if !session.Margin {
@@ -627,6 +742,21 @@ func (s *Strategy) Run(ctx context.Context, orderExecutor bbgo.OrderExecutor, se
 
 	if s.MarginHighInterestRateAlertConfig != nil {
 		go newMarginHighInterestRateWorker(s, s.MarginHighInterestRateAlertConfig).Run(ctx)
+	}
+
+	if cfg := s.InterestEstimate; cfg != nil && cfg.Interval.Duration() > 0 {
+		worker := newInterestEstimateWorker(s, session, cfg)
+		worker.syncedStore = bbgo.GetIsolationFromContext(ctx).GetPersistenceService().
+			NewStore(syncedStoreNamespace, session.ExchangeName.String(), session.Name)
+		release, err := worker.claimBudget()
+		if err != nil {
+			return err
+		}
+
+		go func() {
+			defer release()
+			worker.Run(ctx)
+		}()
 	}
 
 	go s.run(ctx, s.Interval.Duration())

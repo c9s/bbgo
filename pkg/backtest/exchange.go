@@ -82,14 +82,21 @@ func NewExchange(
 ) (*Exchange, error) {
 	ex := sourceExchange
 
+	configAccount := config.GetAccount(sourceName.String())
+	if err := validateFeePerUnit(config.FeeMode, configAccount); err != nil {
+		return nil, err
+	}
+
+	if gap := configAccount.ExpireOrdersOnGap; gap != nil && gap.Duration() < 0 {
+		return nil, fmt.Errorf("backtest: expireOrdersOnGap can not be negative, got %s", gap.Duration())
+	}
+
 	markets, err := cache.LoadExchangeMarketsWithCache(context.Background(), ex)
 	if err != nil {
 		return nil, err
 	}
 
 	startTime := config.StartTime.Time()
-	configAccount := config.GetAccount(sourceName.String())
-
 	account := &types.Account{
 		MakerFeeRate: configAccount.MakerFeeRate,
 		TakerFeeRate: configAccount.TakerFeeRate,
@@ -137,6 +144,7 @@ func (e *Exchange) resetMatchingBooks() {
 }
 
 func (e *Exchange) _addMatchingBook(symbol string, market types.Market) {
+	configAccount := e.config.GetAccount(e.sourceName.String())
 	matching := &SimplePriceMatching{
 		Symbol:               symbol,
 		currentTime:          e.currentTime,
@@ -144,7 +152,12 @@ func (e *Exchange) _addMatchingBook(symbol string, market types.Market) {
 		Market:               market,
 		closedOrders:         make(map[uint64]types.Order),
 		feeModeFunction:      getFeeModeFunction(e.config.FeeMode),
-		pessimisticMakerFill: e.config.GetAccount(e.sourceName.String()).PessimisticMakerFill,
+		makerFeePerUnit:      configAccount.MakerFeePerUnit,
+		takerFeePerUnit:      configAccount.TakerFeePerUnit,
+		pessimisticMakerFill: configAccount.PessimisticMakerFill,
+	}
+	if configAccount.ExpireOrdersOnGap != nil {
+		matching.expireOrdersOnGap = configAccount.ExpireOrdersOnGap.Duration()
 	}
 	e.matchingBooks[symbol] = matching
 }
@@ -268,12 +281,13 @@ func (e *Exchange) QueryAccountBalances(ctx context.Context) (types.BalanceMap, 
 func (e *Exchange) QueryKLines(
 	ctx context.Context, symbol string, interval types.Interval, options types.KLineQueryOptions,
 ) ([]types.KLine, error) {
+	// query with the source exchange, as the kline stream does: it carries the futures setting that selects the kline table
 	if options.EndTime != nil {
-		return e.srv.QueryKLinesBackward(e, symbol, interval, *options.EndTime, 1000)
+		return e.srv.QueryKLinesBackward(e.publicExchange, symbol, interval, *options.EndTime, 1000)
 	}
 
 	if options.StartTime != nil {
-		return e.srv.QueryKLinesForward(e, symbol, interval, *options.StartTime, 1000)
+		return e.srv.QueryKLinesForward(e.publicExchange, symbol, interval, *options.StartTime, 1000)
 	}
 
 	return nil, errors.New("endTime or startTime can not be nil")

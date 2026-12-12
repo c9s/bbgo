@@ -75,8 +75,15 @@ func (s *Stream) handleConnect() {
 		case UserDataStreamFutures:
 			go s.EmitAuth()
 		case UserDataStreamMargin, UserDataStreamIsolatedMargin:
-			// Skip subscription if listenToken is missing or expired
-			if len(s.listenToken) == 0 || time.Now().After(s.listenTokenExpiration) {
+			// No listenToken: the stream is connected with the margin listen key V2
+			// in its URL, which already authenticates it; there is nothing to subscribe.
+			if len(s.listenToken) == 0 {
+				go s.EmitAuth()
+				return
+			}
+
+			// Skip subscription if listenToken is expired
+			if time.Now().After(s.listenTokenExpiration) {
 				return
 			}
 

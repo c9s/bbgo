@@ -436,3 +436,17 @@ func toGlobalPositionSide(positionSide string) types.PositionType {
 		return types.PositionType(positionSide)
 	}
 }
+
+func toGlobalFuturesIncome(income binanceapi.FuturesIncome) types.FuturesIncome {
+	return types.FuturesIncome{
+		Exchange:   types.ExchangeBinance,
+		Symbol:     income.Symbol,
+		IncomeType: types.FuturesIncomeType(income.IncomeType),
+		Income:     income.Income,
+		Asset:      income.Asset,
+		Info:       income.Info,
+		Time:       income.Time.Time(),
+		TxnID:      income.TranId,
+		TradeID:    income.TradeId,
+	}
+}

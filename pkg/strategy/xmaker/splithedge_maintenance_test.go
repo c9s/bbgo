@@ -39,14 +39,14 @@ func TestSplitHedge_MaintenanceSkip(t *testing.T) {
 		SymbolSelector: market.Symbol,
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   depth,
-	}, session1, market)
+	}, session1, market, &Strategy{})
 	assert.NoError(t, hm1.stream.Connect(ctx))
 
 	hm2 := NewHedgeMarket(&HedgeMarketConfig{
 		SymbolSelector: market.Symbol,
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   depth,
-	}, session2, market)
+	}, session2, market, &Strategy{})
 	assert.NoError(t, hm2.stream.Connect(ctx))
 
 	orderBook := types.SliceOrderBook{

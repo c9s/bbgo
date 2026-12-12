@@ -24,7 +24,7 @@ import (
 type mockFuturesService struct {
 	mu sync.Mutex
 
-	incomeHistory []binanceapi.FuturesIncome
+	incomeHistory []types.FuturesIncome
 	incomeErr     error
 	transferErr   error
 	transfers     []transferCall
@@ -58,9 +58,9 @@ func (m *mockFuturesService) SetIncomeError(err error) {
 }
 
 func (m *mockFuturesService) QueryFuturesIncomeHistory(
-	ctx context.Context, symbol string, incomeType binanceapi.FuturesIncomeType,
+	ctx context.Context, symbol string, incomeType types.FuturesIncomeType,
 	startTime, endTime *time.Time,
-) ([]binanceapi.FuturesIncome, error) {
+) ([]types.FuturesIncome, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -89,6 +89,28 @@ func (m *mockFuturesService) QueryPositionRisk(ctx context.Context, symbol ...st
 
 func (m *mockFuturesService) SetLeverage(ctx context.Context, symbol string, leverage int) error {
 	return nil
+}
+
+func (m *mockFuturesService) QueryTakerBuySellVolumes(
+	ctx context.Context, symbol string, interval types.Interval, options types.TradeQueryOptions,
+) ([]binanceapi.FuturesTakerBuySellVolume, error) {
+	return nil, nil
+}
+
+func (m *mockFuturesService) QueryDepth(ctx context.Context, symbol string) (types.SliceOrderBook, int64, error) {
+	return types.SliceOrderBook{}, 0, nil
+}
+
+func (m *mockFuturesService) QueryFuturesFundingInfo(ctx context.Context) ([]binanceapi.FuturesFundingInfo, error) {
+	return nil, nil
+}
+
+func (m *mockFuturesService) QueryTicker(ctx context.Context, symbol string) (*types.Ticker, error) {
+	return nil, nil
+}
+
+func (m *mockFuturesService) QueryFuturesAdlRisk(ctx context.Context, symbol string) (map[string]*types.AdlRisk, error) {
+	return nil, nil
 }
 
 func newTestArbitrageRound(t *testing.T, ctrl *gomock.Controller, fundingIntervalHours, minHoldingIntervals int, nextFundingTime time.Time) (*ArbitrageRound, *mockFuturesService) {
@@ -289,22 +311,22 @@ func TestArbitrageRound_TotalFundingIncome(t *testing.T) {
 		round.syncState.StartAt = time.Date(2024, 1, 1, 1, 0, 0, 0, time.UTC)
 
 		// Simulate funding fee income returned by the service
-		mockService.incomeHistory = []binanceapi.FuturesIncome{
+		mockService.incomeHistory = []types.FuturesIncome{
 			{
 				Symbol:     "BTCUSDT",
-				IncomeType: binanceapi.FuturesIncomeFundingFee,
+				IncomeType: types.FuturesIncomeFundingFee,
 				Income:     Number(0.005),
 				Asset:      "USDT",
-				TranId:     1001,
-				Time:       types.NewMillisecondTimestampFromInt(time.Date(2024, 1, 1, 8, 0, 0, 0, time.UTC).UnixMilli()),
+				TxnID:      1001,
+				Time:       time.Date(2024, 1, 1, 8, 0, 0, 0, time.UTC),
 			},
 			{
 				Symbol:     "BTCUSDT",
-				IncomeType: binanceapi.FuturesIncomeFundingFee,
+				IncomeType: types.FuturesIncomeFundingFee,
 				Income:     Number(0.003),
 				Asset:      "USDT",
-				TranId:     1002,
-				Time:       types.NewMillisecondTimestampFromInt(time.Date(2024, 1, 1, 16, 0, 0, 0, time.UTC).UnixMilli()),
+				TxnID:      1002,
+				Time:       time.Date(2024, 1, 1, 16, 0, 0, 0, time.UTC),
 			},
 		}
 
@@ -332,13 +354,13 @@ func TestArbitrageRound_TotalFundingIncome(t *testing.T) {
 
 	t.Run("accumulates new records", func(t *testing.T) {
 		// Add a third funding fee
-		mockService.incomeHistory = append(mockService.incomeHistory, binanceapi.FuturesIncome{
+		mockService.incomeHistory = append(mockService.incomeHistory, types.FuturesIncome{
 			Symbol:     "BTCUSDT",
-			IncomeType: binanceapi.FuturesIncomeFundingFee,
+			IncomeType: types.FuturesIncomeFundingFee,
 			Income:     Number(0.002),
 			Asset:      "USDT",
-			TranId:     1003,
-			Time:       types.NewMillisecondTimestampFromInt(time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC).UnixMilli()),
+			TxnID:      1003,
+			Time:       time.Date(2024, 1, 2, 0, 0, 0, 0, time.UTC),
 		})
 
 		ctx := context.Background()
@@ -764,4 +786,16 @@ func TestArbitrageRound_FollowerUsesTakerOrders(t *testing.T) {
 	// executor configs stay in sync with their workers
 	assert.Equal(t, TWAPOrderTypeTaker, round.SpotWorker().Executor().syncState.Config.OrderType)
 	assert.Equal(t, TWAPOrderTypeMaker, round.FuturesWorker().Executor().syncState.Config.OrderType)
+}
+
+func TestArbitrageRound_Cleanup(t *testing.T) {
+	for _, state := range []RoundState{RoundPending, RoundOpening, RoundReady, RoundClosing} {
+		t.Run("Cleanup_Should_Error_"+state.String(), func(t *testing.T) {
+			round := &ArbitrageRound{}
+			ctx := context.Background()
+			round.syncState.State = state
+			err := round.Cleanup(ctx, nil)
+			assert.Error(t, err)
+		})
+	}
 }

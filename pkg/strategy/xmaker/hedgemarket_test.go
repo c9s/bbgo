@@ -36,7 +36,7 @@ func Test_NewHedgeMarket(t *testing.T) {
 		SymbolSelector: "BTCUSDT",
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   depth,
-	}, session, market)
+	}, session, market, &Strategy{})
 
 	// the connectivity waiting is blocking, so we need to run it in a goroutine
 	go func() {
@@ -94,7 +94,7 @@ func TestHedgeMarket_Hedge(t *testing.T) {
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   depth,
 		SyncOrder:      types.BoolPtr(false),
-	}, session, market)
+	}, session, market, &Strategy{})
 
 	err := hm.stream.Connect(ctx)
 	assert.NoError(t, err)
@@ -127,7 +127,7 @@ func TestHedgeMarket_GetBaseQuoteAvailableBalances(t *testing.T) {
 		SymbolSelector: "BTCUSDT",
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   Number(1.0),
-	}, session, market)
+	}, session, market, &Strategy{})
 
 	// Satisfy the Connect call expectation from newMockSession
 	err := hm.stream.Connect(ctx)
@@ -150,7 +150,7 @@ func TestHedgeMarket_GetQuotePriceBySessionBalances(t *testing.T) {
 		SymbolSelector: "BTCUSDT",
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   Number(1.0),
-	}, session, market)
+	}, session, market, &Strategy{})
 
 	// Connect underlying mock stream (expected by newMockSession)
 	err := hm.stream.Connect(ctx)
@@ -172,6 +172,96 @@ func TestHedgeMarket_GetQuotePriceBySessionBalances(t *testing.T) {
 	// With zero taker fee rate by default, the prices should match raw computed levels
 	assert.InEpsilon(t, 10000.0, bid.Float64(), 1e-9)
 	assert.InEpsilon(t, 10010.0, ask.Float64(), 1e-9)
+}
+
+func TestHedgeMarket_BindBookUpdateMonitor_ReconnectsWhenStale(t *testing.T) {
+	ctx := context.Background()
+	mockCtrl := gomock.NewController(t)
+	defer mockCtrl.Finish()
+
+	market := Market("BTCUSDT")
+	session, _, _ := newMockSession(mockCtrl, ctx, market.Symbol)
+
+	hm := NewHedgeMarket(&HedgeMarketConfig{
+		SymbolSelector: "BTCUSDT",
+		HedgeInterval:  hedgeInterval,
+		QuotingDepth:   Number(1.0),
+	}, session, market, &Strategy{})
+
+	hm.BindBookUpdateMonitor(&types.StreamBookMonitor{
+		Enabled:           true,
+		StaleThreshold:    types.Duration(time.Hour),
+		ReconnectCooldown: types.Duration(time.Hour),
+	})
+
+	err := hm.stream.Connect(ctx)
+	assert.NoError(t, err)
+
+	// no snapshot/update has ever arrived on the websocket stream, so the
+	// book is stale by definition (see types.StreamBookMonitor.IsStale):
+	// the first price read reconnects the book stream, and the second one,
+	// within the cooldown, must not reconnect again.
+	hm.stream.(*mocks.MockStream).EXPECT().Reconnect().Times(1)
+
+	hm.GetQuotePrice()
+	hm.GetQuotePrice()
+}
+
+func TestHedgeMarket_BindBookUpdateMonitor_NoReconnectWhenFresh(t *testing.T) {
+	ctx := context.Background()
+	mockCtrl := gomock.NewController(t)
+	defer mockCtrl.Finish()
+
+	market := Market("BTCUSDT")
+	session, marketDataStream, _ := newMockSession(mockCtrl, ctx, market.Symbol)
+
+	hm := NewHedgeMarket(&HedgeMarketConfig{
+		SymbolSelector: "BTCUSDT",
+		HedgeInterval:  hedgeInterval,
+		QuotingDepth:   Number(1.0),
+	}, session, market, &Strategy{})
+
+	hm.BindBookUpdateMonitor(&types.StreamBookMonitor{
+		Enabled:        true,
+		StaleThreshold: types.Duration(time.Hour),
+	})
+
+	err := hm.stream.Connect(ctx)
+	assert.NoError(t, err)
+
+	marketDataStream.EmitBookSnapshot(types.SliceOrderBook{
+		Symbol: market.Symbol,
+		Bids:   types.PriceVolumeSlice{{Price: Number(10000), Volume: Number(100)}},
+		Asks:   types.PriceVolumeSlice{{Price: Number(10010), Volume: Number(100)}},
+	})
+
+	// the book is fresh, so no Reconnect is expected: gomock fails the test
+	// on any unexpected call to the mock stream's Reconnect.
+	bid, ask := hm.GetQuotePrice()
+	assert.InEpsilon(t, 10000.0, bid.Float64(), 1e-9)
+	assert.InEpsilon(t, 10010.0, ask.Float64(), 1e-9)
+}
+
+func TestCloneBookUpdateMonitor(t *testing.T) {
+	template := &types.StreamBookMonitor{
+		Enabled:           true,
+		StaleThreshold:    types.Duration(5 * time.Second),
+		ReconnectCooldown: types.Duration(time.Minute),
+	}
+
+	clone1 := cloneBookUpdateMonitor(template)
+	clone2 := cloneBookUpdateMonitor(template)
+
+	// SplitHedge/SyntheticHedge clone this template once per HedgeMarket;
+	// each must get its own instance since StreamBookMonitor.Bind holds
+	// per-book mutable state (lastEventTime, the bound staleMetric).
+	assert.NotSame(t, clone1, clone2)
+	assert.Equal(t, template.Enabled, clone1.Enabled)
+	assert.Equal(t, template.StaleThreshold, clone1.StaleThreshold)
+	assert.Equal(t, template.Enabled, clone2.Enabled)
+	assert.Equal(t, template.StaleThreshold, clone2.StaleThreshold)
+	assert.Equal(t, template.ReconnectCooldown, clone1.ReconnectCooldown)
+	assert.Equal(t, template.ReconnectCooldown, clone2.ReconnectCooldown)
 }
 
 func TestHedgeMarket_RedispatchPositionAfterFailure(t *testing.T) {
@@ -209,7 +299,7 @@ func TestHedgeMarket_RedispatchPositionAfterFailure(t *testing.T) {
 		HedgeInterval:  hedgeInterval,
 		QuotingDepth:   depth,
 		SyncOrder:      types.BoolPtr(false),
-	}, session, market)
+	}, session, market, &Strategy{})
 
 	mainPosition := bbgo.NewPositionExposure("BTCUSDT")
 	redispatchTriggered := false
@@ -279,7 +369,7 @@ func TestHedgeMarket_startAndHedge(t *testing.T) {
 		HedgeInterval:  largeInterval,
 		QuotingDepth:   depth,
 		SyncOrder:      types.BoolPtr(false),
-	}, session, market)
+	}, session, market, &Strategy{})
 
 	// the connectivity waiting is blocking, so we need to run it in a goroutine
 	go func() {

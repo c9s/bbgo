@@ -23,20 +23,20 @@ import (
 
 	"github.com/c9s/bbgo/pkg/core"
 	"github.com/c9s/bbgo/pkg/envvar"
-	maxapi "github.com/c9s/bbgo/pkg/exchange/max/maxapi"
 	"github.com/c9s/bbgo/pkg/profile/timeprofile"
+	"github.com/c9s/bbgo/pkg/types"
 	"github.com/c9s/bbgo/pkg/util/apikey"
 	"github.com/c9s/bbgo/pkg/version"
 	"github.com/c9s/requestgen"
 )
 
 var log = logrus.WithFields(logrus.Fields{
-	"exchange": "max",
+	"exchange": types.ExchangeMax,
 	"api":      "v3",
 })
 
 const (
-	// ProductionAPIURL is the official MAX API v2 Endpoint
+	// ProductionAPIURL is the official MAX API v3 endpoint
 	ProductionAPIURL = "https://max-api.maicoin.com/api/v3"
 
 	UserAgent = "bbgo/" + version.Version
@@ -61,14 +61,6 @@ var ServerTimestamp = time.Now().Unix()
 var reqCount uint64 = 1
 
 var disableUserAgentHeader = false
-
-// create type alias
-type WalletType = maxapi.WalletType
-type OrderByType = maxapi.OrderByType
-type OrderType = maxapi.OrderType
-
-type Order = maxapi.Order
-type Account = maxapi.Account
 
 func init() {
 	// update the server time offset in the background if API key is set
@@ -130,10 +122,6 @@ type Client struct {
 
 	ApiKeyRotator *apikey.RoundTripBalancer
 
-	apiKeyNonce map[string]int64
-
-	mu sync.Mutex
-
 	MarginService     *MarginService
 	SubAccountService *SubAccountService
 }
@@ -157,8 +145,6 @@ func newClient(baseURL string) *Client {
 			HttpClient: core.HttpClient,
 			BaseURL:    u,
 		},
-
-		apiKeyNonce: make(map[string]int64),
 	}
 	client.MarginService = &MarginService{Client: client}
 	client.SubAccountService = &SubAccountService{Client: client}
@@ -237,7 +223,7 @@ func (c *Client) NewAuthenticatedRequest(
 		return nil, err
 	}
 	encoded := base64.StdEncoding.EncodeToString(payloadToSignBytes)
-	signature := signPayload(encoded, apiSecret)
+	signature := SignPayload(encoded, apiSecret)
 
 	// marshal actual request body payload
 	payloadBytes, err := json.Marshal(payload)
@@ -284,24 +270,33 @@ func (c *Client) SelectApiKey() (string, string) {
 	return apiKey, apiSecret
 }
 
+// lastNonces holds the last nonce issued for each API key in this process.
+//
+// It is shared by all clients: MAX accepts each nonce once per API key
+// (error 2006 otherwise), and two clients with the same key, such as a spot
+// and a margin session, would otherwise issue the same nonce within a second.
+var lastNonces = struct {
+	sync.Mutex
+	byKey map[string]int64
+}{byKey: make(map[string]int64)}
+
+// GetNonce returns the next nonce for apiKey: the server time in milliseconds,
+// at one-second resolution, bumped to stay above the last nonce issued for the
+// key by any client in this process.
 func (c *Client) GetNonce(apiKey string) int64 {
 	// nonce 是以正整數表示的時間戳記，代表了從 Unix epoch 到當前時間所經過的毫秒數(ms)。
 	// nonce 與伺服器的時間差不得超過正負30秒，每個 nonce 只能使用一次。
-	c.mu.Lock()
-	now := time.Now()
-	seconds := now.Unix()
 	offset := atomic.LoadInt64(&ServerTimeOffset)
-	next := (seconds + offset) * 1000
-	if last, ok := c.apiKeyNonce[apiKey]; ok {
-		if next <= last {
-			next = last + 1
-		}
+	next := (time.Now().Unix() + offset) * 1000
+
+	lastNonces.Lock()
+	defer lastNonces.Unlock()
+
+	if last, ok := lastNonces.byKey[apiKey]; ok && next <= last {
+		next = last + 1
 	}
 
-	c.apiKeyNonce[apiKey] = next
-	c.mu.Unlock()
-
-	// (seconds+offset)*1000 -> convert seconds to milliseconds
+	lastNonces.byKey[apiKey] = next
 	return next
 }
 
@@ -310,24 +305,9 @@ func (c *Client) SetSubAccount(subAccount string) *Client {
 	return c
 }
 
-func castPayload(payload interface{}) ([]byte, error) {
-	if payload == nil {
-		return nil, nil
-	}
-
-	switch v := payload.(type) {
-	case string:
-		return []byte(v), nil
-
-	case []byte:
-		return v, nil
-	}
-
-	body, err := json.Marshal(payload)
-	return body, err
-}
-
-func signPayload(payload string, secret string) string {
+// SignPayload signs the payload with HMAC-SHA256 and returns it hex-encoded,
+// as MAX expects in X-MAX-SIGNATURE and in the WebSocket auth message.
+func SignPayload(payload string, secret string) string {
 	var sig = hmac.New(sha256.New, []byte(secret))
 	_, err := sig.Write([]byte(payload))
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -15,14 +16,15 @@ import (
 	"go.uber.org/multierr"
 	"golang.org/x/time/rate"
 
-	maxapi "github.com/c9s/bbgo/pkg/exchange/max/maxapi"
 	v3 "github.com/c9s/bbgo/pkg/exchange/max/maxapi/v3"
 	"github.com/c9s/bbgo/pkg/exchange/retry"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
 )
 
-var log = logrus.WithField("exchange", "max")
+const ID = types.ExchangeMax
+
+var log = logrus.WithField("exchange", ID)
 
 func init() {
 	_ = types.ExchangeTradeHistoryService(&Exchange{})
@@ -62,6 +64,17 @@ func New(key, secret, subAccount string) *Exchange {
 
 func (e *Exchange) Name() types.ExchangeName {
 	return types.ExchangeMax
+}
+
+// V3Client is the MAX v3 REST client this exchange was built with, already
+// authenticated and scoped to the sub-account given to New.
+//
+// It is for the MAX APIs that have no place in types.Exchange: sub-account transfers,
+// the raw market list with its status, the convert endpoints, and so on. Prefer
+// the types.Exchange methods for anything they already cover; reaching for the client
+// ties the caller to MAX.
+func (e *Exchange) V3Client() *v3.Client {
+	return e.v3client
 }
 
 func (e *Exchange) QueryTicker(ctx context.Context, symbol string) (*types.Ticker, error) {
@@ -267,7 +280,7 @@ func (e *Exchange) QueryOpenOrders(ctx context.Context, symbol string) ([]types.
 	var orderMap types.OrderMap = make(types.OrderMap)
 	var limit uint = 1000
 	for {
-		req := e.v3client.NewGetWalletOpenOrdersRequest(walletType).Market(market).Timestamp(since).OrderBy(maxapi.OrderByAsc).Limit(limit)
+		req := e.v3client.NewGetWalletOpenOrdersRequest(walletType).Market(market).Timestamp(since).OrderBy(v3.OrderByAsc).Limit(limit)
 		maxOrders, err := req.Do(ctx)
 		if err != nil {
 			return nil, err
@@ -307,7 +320,7 @@ func (e *Exchange) QueryClosedOrders(
 	ctx context.Context, symbol string, since, until time.Time, lastOrderID uint64,
 ) ([]types.Order, error) {
 	if !since.IsZero() || !until.IsZero() {
-		return e.queryClosedOrdersByTime(ctx, symbol, since, until, maxapi.OrderByAsc)
+		return e.queryClosedOrdersByTime(ctx, symbol, since, until, v3.OrderByAsc)
 	}
 
 	return e.queryClosedOrdersByLastOrderID(ctx, symbol, lastOrderID)
@@ -316,7 +329,7 @@ func (e *Exchange) QueryClosedOrders(
 func (e *Exchange) QueryClosedOrdersDesc(
 	ctx context.Context, symbol string, since, until time.Time, lastOrderID uint64,
 ) ([]types.Order, error) {
-	closedOrders, err := e.queryClosedOrdersByTime(ctx, symbol, since, until, maxapi.OrderByDesc)
+	closedOrders, err := e.queryClosedOrdersByTime(ctx, symbol, since, until, v3.OrderByDesc)
 	if lastOrderID == 0 {
 		return closedOrders, err
 	}
@@ -372,7 +385,7 @@ func (e *Exchange) queryClosedOrdersByLastOrderID(
 }
 
 func (e *Exchange) queryClosedOrdersByTime(
-	ctx context.Context, symbol string, since, until time.Time, orderByType maxapi.OrderByType,
+	ctx context.Context, symbol string, since, until time.Time, orderByType v3.OrderByType,
 ) (orders []types.Order, err error) {
 	if err := e.closedOrderQueryLimiter.Wait(ctx); err != nil {
 		return orders, err
@@ -401,14 +414,14 @@ func (e *Exchange) queryClosedOrdersByTime(
 		OrderBy(orderByType)
 
 	switch orderByType {
-	case maxapi.OrderByAsc:
+	case v3.OrderByAsc:
 		req.Timestamp(since)
-	case maxapi.OrderByDesc:
+	case v3.OrderByDesc:
 		req.Timestamp(until)
-	case maxapi.OrderByAscUpdatedAt:
+	case v3.OrderByAscUpdatedAt:
 		// not implement yet
 		return nil, fmt.Errorf("unsupported order by type: %s", orderByType)
-	case maxapi.OrderByDescUpdatedAt:
+	case v3.OrderByDescUpdatedAt:
 		// not implement yet
 		return nil, fmt.Errorf("unsupported order by type: %s", orderByType)
 	default:
@@ -590,9 +603,9 @@ func (e *Exchange) SubmitOrder(ctx context.Context, order types.SubmitOrder) (cr
 		return nil, err
 	}
 
-	walletType := maxapi.WalletTypeSpot
+	walletType := v3.WalletTypeSpot
 	if e.MarginSettings.IsMargin {
-		walletType = maxapi.WalletTypeMargin
+		walletType = v3.WalletTypeMargin
 	}
 
 	o := order
@@ -602,8 +615,8 @@ func (e *Exchange) SubmitOrder(ctx context.Context, order types.SubmitOrder) (cr
 	}
 
 	// case IOC type
-	if orderType == maxapi.OrderTypeLimit && o.TimeInForce == types.TimeInForceIOC {
-		orderType = maxapi.OrderTypeIOCLimit
+	if orderType == v3.OrderTypeLimit && o.TimeInForce == types.TimeInForceIOC {
+		orderType = v3.OrderTypeIOCLimit
 	}
 
 	var quantityString string
@@ -673,7 +686,7 @@ func (e *Exchange) SubmitOrder(ctx context.Context, order types.SubmitOrder) (cr
 
 			if responseErr.StatusCode >= 400 {
 				if responseErr.IsJSON() {
-					var maxError maxapi.ErrorResponse
+					var maxError v3.ErrorResponse
 					if decodeErr := responseErr.DecodeJSON(&maxError); decodeErr != nil {
 						logger.WithError(decodeErr).Errorf("unable to decode max api error response: %s", responseErr.Response.Body)
 						return nil, errors.Join(err, decodeErr)
@@ -794,7 +807,7 @@ func (e *Exchange) QuerySpotAccount(ctx context.Context) (*types.Account, error)
 		TakerFeeRate: fixedpoint.NewFromFloat(userInfo.Current.TakerFee), // 0.15% = 0.0015
 	}
 
-	balances, err := e.queryBalances(ctx, maxapi.WalletTypeSpot)
+	balances, err := e.queryBalances(ctx, v3.WalletTypeSpot)
 	if err != nil {
 		return nil, err
 	}
@@ -851,15 +864,15 @@ func (e *Exchange) QueryAccount(ctx context.Context) (*types.Account, error) {
 }
 
 func (e *Exchange) QueryAccountBalances(ctx context.Context) (types.BalanceMap, error) {
-	walletType := maxapi.WalletTypeSpot
+	walletType := v3.WalletTypeSpot
 	if e.MarginSettings.IsMargin {
-		walletType = maxapi.WalletTypeMargin
+		walletType = v3.WalletTypeMargin
 	}
 
 	return e.queryBalances(ctx, walletType)
 }
 
-func (e *Exchange) queryBalances(ctx context.Context, walletType maxapi.WalletType) (types.BalanceMap, error) {
+func (e *Exchange) queryBalances(ctx context.Context, walletType v3.WalletType) (types.BalanceMap, error) {
 	if err := e.accountQueryLimiter.Wait(ctx); err != nil {
 		return nil, err
 	}
@@ -1013,8 +1026,8 @@ func (e *Exchange) QueryDepositHistory(
 			return nil, err
 		}
 
-		for i := len(deposits) - 1; i >= 0; i-- {
-			d := deposits[i]
+		for _, d := range slices.Backward(deposits) {
+
 			if _, ok := txIDs[d.TxID]; ok {
 				continue
 			}
@@ -1114,9 +1127,9 @@ func (e *Exchange) buildFromIdTradesRequest(
 	symbol string, options *types.TradeQueryOptions, lastTrade *types.Trade,
 ) *v3.GetWalletTradesRequest {
 	market := toLocalSymbol(symbol)
-	walletType := maxapi.WalletTypeSpot
+	walletType := v3.WalletTypeSpot
 	if e.MarginSettings.IsMargin {
-		walletType = maxapi.WalletTypeMargin
+		walletType = v3.WalletTypeMargin
 	}
 
 	req := e.v3client.NewGetWalletTradesRequest(walletType)
@@ -1147,9 +1160,9 @@ func (e *Exchange) buildTimeRangeOnlyTradesRequest(
 	symbol string, options *types.TradeQueryOptions,
 ) *v3.GetWalletTradesRequest {
 	market := toLocalSymbol(symbol)
-	walletType := maxapi.WalletTypeSpot
+	walletType := v3.WalletTypeSpot
 	if e.MarginSettings.IsMargin {
-		walletType = maxapi.WalletTypeMargin
+		walletType = v3.WalletTypeMargin
 	}
 
 	req := e.v3client.NewGetWalletTradesRequest(walletType)
@@ -1172,9 +1185,9 @@ func (e *Exchange) queryTradesByID(ctx context.Context, symbol string, tradeID u
 	}
 
 	market := toLocalSymbol(symbol)
-	walletType := maxapi.WalletTypeSpot
+	walletType := v3.WalletTypeSpot
 	if e.MarginSettings.IsMargin {
-		walletType = maxapi.WalletTypeMargin
+		walletType = v3.WalletTypeMargin
 	}
 	req := e.v3client.NewGetWalletTradesRequest(walletType)
 	req.Market(market).Limit(1)
@@ -1217,7 +1230,7 @@ func (e *Exchange) QueryRewards(ctx context.Context, startTime time.Time) ([]typ
 // QueryKLines returns the klines from the MAX exchange API.
 // The KLine API of the MAX exchange uses inclusive time range
 //
-// https://max-api.maicoin.com/api/v2/k?market=btctwd&limit=10&period=1&timestamp=1620202440
+// https://max-api.maicoin.com/api/v3/k?market=btctwd&limit=10&period=1&timestamp=1620202440
 // The above query will return a kline that starts with 1620202440 (unix timestamp) without endTime.
 // We need to calculate the endTime by ourself.
 func (e *Exchange) QueryKLines(
@@ -1333,12 +1346,12 @@ func (e *Exchange) QueryMarginAssetMaxBorrowable(
 	return amount, fmt.Errorf("borrowing limit of %s not found", asset)
 }
 
-func (e *Exchange) getWalletType() maxapi.WalletType {
+func (e *Exchange) getWalletType() v3.WalletType {
 	if e.MarginSettings.IsMargin {
-		return maxapi.WalletTypeMargin
+		return v3.WalletTypeMargin
 	}
 
-	return maxapi.WalletTypeSpot
+	return v3.WalletTypeSpot
 }
 
 // DefaultFeeRates returns the MAX VIP 0 fee schedule
@@ -1388,7 +1401,7 @@ func convertCancelOrderResponses(resps []v3.OrderCancelResponse, err error) ([]t
 		return nil, fmt.Errorf("cancel orders error: %w", err)
 	}
 
-	var maxOrders []maxapi.Order
+	var maxOrders []v3.Order
 	for _, resp := range resps {
 		if resp.Error != nil {
 			log.Warnf("cancel order error: %s", *resp.Error)

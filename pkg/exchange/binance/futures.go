@@ -560,14 +560,12 @@ func (e *Exchange) GetFuturesClient() *binanceapi.FuturesRestClient {
 }
 
 // QueryFuturesIncomeHistory queries the income history on the binance futures account
-// This is more binance futures specific API, the convert function is not designed yet.
-// TODO: consider other futures platforms and design the common data structure for this
 func (e *Exchange) QueryFuturesIncomeHistory(
-	ctx context.Context, symbol string, incomeType binanceapi.FuturesIncomeType, startTime, endTime *time.Time,
-) ([]binanceapi.FuturesIncome, error) {
+	ctx context.Context, symbol string, incomeType types.FuturesIncomeType, startTime, endTime *time.Time,
+) ([]types.FuturesIncome, error) {
 	req := e.futuresClient2.NewFuturesGetIncomeHistoryRequest()
 	req.Symbol(symbol)
-	req.IncomeType(incomeType)
+	req.IncomeType(binanceapi.FuturesIncomeType(incomeType))
 	if startTime != nil {
 		req.StartTime(*startTime)
 	}
@@ -577,14 +575,23 @@ func (e *Exchange) QueryFuturesIncomeHistory(
 	}
 
 	resp, err := req.Do(ctx)
-	return resp, err
+	if err != nil {
+		return nil, err
+	}
+
+	incomes := make([]types.FuturesIncome, 0, len(resp))
+	for _, income := range resp {
+		incomes = append(incomes, toGlobalFuturesIncome(income))
+	}
+
+	return incomes, nil
 }
 
 func (e *Exchange) QueryFundingFeeHistory(
 	ctx context.Context, symbol string, startTime, endTime *time.Time,
 ) ([]types.FundingFee, error) {
 	resp, err := e.QueryFuturesIncomeHistory(
-		ctx, symbol, binanceapi.FuturesIncomeFundingFee, startTime, endTime,
+		ctx, symbol, types.FuturesIncomeFundingFee, startTime, endTime,
 	)
 	if err != nil {
 		return nil, err
@@ -597,8 +604,8 @@ func (e *Exchange) QueryFundingFeeHistory(
 			Symbol:   income.Symbol,
 			Asset:    income.Asset,
 			Amount:   income.Income,
-			Txn:      income.TranId,
-			Time:     income.Time.Time(),
+			Txn:      income.TxnID,
+			Time:     income.Time,
 		})
 	}
 
@@ -800,8 +807,8 @@ func (e *Exchange) QueryFuturesFundingInfo(ctx context.Context) ([]binanceapi.Fu
 	return fundingInfo, nil
 }
 
-func (e *Exchange) QueryFuturesAdlRisk(ctx context.Context, symbol string) (map[string]*binanceapi.AdlRisk, error) {
-	adlRisks := make(map[string]*binanceapi.AdlRisk)
+func (e *Exchange) QueryFuturesAdlRisk(ctx context.Context, symbol string) (map[string]*types.AdlRisk, error) {
+	adlRisks := make(map[string]*types.AdlRisk)
 	var rawRisks []*binanceapi.RawAdlRisk
 	if symbol == "" {
 		req := e.futuresClient2.NewFuturesAdlRiskQuery()

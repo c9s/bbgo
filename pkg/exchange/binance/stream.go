@@ -15,6 +15,7 @@ import (
 
 	"github.com/adshao/go-binance/v2"
 	"github.com/adshao/go-binance/v2/futures"
+	"golang.org/x/time/rate"
 
 	"github.com/c9s/bbgo/pkg/types"
 )
@@ -41,6 +42,10 @@ import (
 // DEPRECATED (2025-10-06): listenKey keep alive is deprecated, use new listenToken method
 const listenKeyKeepAliveInterval = 15 * time.Minute
 const listenTokenKeepAliveInterval = 15 * time.Minute
+
+// MarginListenKeyV2WebSocketURL is the user data stream endpoint for the margin
+// listen key V2 (/sapi/v2/margin/listen-key); connect to <url>/<listenKey>.
+const MarginListenKeyV2WebSocketURL = "wss://fstream.binance.com/private/ws"
 
 type WebSocketCommand struct {
 	// request ID is required
@@ -108,6 +113,9 @@ type Stream struct {
 	algoOrderUpdateEventCallbacks     []func(e *AlgoOrderUpdateEvent)
 	serverShutdownEventCallbacks      []func(e *ServerShutdownEvent)
 
+	// futures websocket api (ws-fapi) event callbacks
+	futuresAccountStatusEventCallbacks []func(e *FuturesAccountStatusEvent)
+
 	errorCallbacks []func(e *ErrorEvent)
 
 	// depthBuffers is used for storing the depth info
@@ -128,6 +136,24 @@ type Stream struct {
 	futuresAuxStream  *types.StandardStream
 	futuresPublicSubs []types.Subscription // cached /public subscriptions
 	futuresMarketSubs []types.Subscription // cached /market subscriptions
+
+	// futuresAccountStatusStream polls v2/account.status over the futures WebSocket API.
+	// Only created for futures user data streams when EnableFuturesAccountStatusUpdate is called.
+	futuresAccountStatusStream   *types.StandardStream
+	futuresAccountStatusInterval time.Duration
+	futuresWsApiRequestID        uint64
+
+	// ctx is the base context passed to Connect, e.g. used to start the futures account status stream
+	ctx context.Context
+
+	// futuresWsApiErrorLimiter rate limits the error logs of the futures websocket api responses
+	futuresWsApiErrorLimiter *rate.Limiter
+
+	// futuresWsApiWriteMu serializes the account status requests with the close frame written by Close
+	futuresWsApiWriteMu sync.Mutex
+
+	// logger is the base logger of the stream and its side streams, see SetLogger
+	logger logrus.FieldLogger
 }
 
 func NewStream(ex *Exchange, client *binance.Client, futuresClient *futures.Client) *Stream {
@@ -143,6 +169,7 @@ func NewStream(ex *Exchange, client *binance.Client, futuresClient *futures.Clie
 		riskBalances: make(map[string]*RiskBalance),
 	}
 
+	stream.SetLogger(log)
 	stream.SetParser(parseWebSocketEvent)
 	stream.SetDispatcher(stream.dispatchEvent)
 	stream.SetEndpointCreator(stream.createEndpoint)
@@ -163,7 +190,7 @@ func NewStream(ex *Exchange, client *binance.Client, futuresClient *futures.Clie
 				f.CheckPreviousID()
 			}
 
-			f.SetLogger(logrus.WithFields(logrus.Fields{"exchange": "binance", "symbol": e.Symbol, "component": "depthBuffer"}))
+			f.SetLogger(logrus.WithFields(logrus.Fields{"exchange": ID, "symbol": e.Symbol, "component": "depthBuffer"}))
 			f.OnReady(func(snapshot types.SliceOrderBook, updates []depth.Update) {
 				stream.EmitBookSnapshot(snapshot)
 				for _, u := range updates {
@@ -181,6 +208,12 @@ func NewStream(ex *Exchange, client *binance.Client, futuresClient *futures.Clie
 			Time:   e.EventBase.Time.Time(),
 			Bids:   e.Bids,
 			Asks:   e.Asks,
+			// The update ids live on depth.Update, but OnPush and OnReady emit
+			// only the inner SliceOrderBook, so without this every event
+			// reaching OnBookUpdate carried LastUpdateId 0 while snapshots from
+			// QueryDepth carried a real one. Any consumer validating book
+			// continuity — or recording the stream for replay — needs it.
+			LastUpdateId: e.FinalUpdateID,
 		}, e.FirstUpdateID, e.FinalUpdateID, e.PreviousUpdateID); err != nil {
 			log.WithError(err).Warnf("found missing %s update event", e.Symbol)
 		}
@@ -213,6 +246,7 @@ func NewStream(ex *Exchange, client *binance.Client, futuresClient *futures.Clie
 	stream.OnDisconnect(stream.handleDisconnect)
 	stream.OnConnect(stream.handleConnect)
 	stream.SetBeforeConnect(stream.handleBeforeConnect)
+	stream.OnStart(stream.handleStart)
 	stream.OnListenKeyExpired(func(e *ListenKeyExpired) {
 		log.Warnf("listen key expired, triggering reconnect: %+v", e)
 		stream.Reconnect()
@@ -257,7 +291,33 @@ func (s *Stream) updateRiskBalance(ctx context.Context) error {
 	return nil
 }
 
+// handleStart is called once Connect has connected the user data stream.
+func (s *Stream) handleStart() {
+	s.startFuturesAccountStatusStream()
+}
+
+// SetLogger sets the base logger of the stream, and of the side streams it opens later: they
+// add the "endpoint" field to it, which tells their connections apart from the main one.
+// It should be called before Connect.
+func (s *Stream) SetLogger(logger logrus.FieldLogger) {
+	s.logger = logger
+	s.StandardStream.SetLogger(logger)
+}
+
+// sideStreamLogger is the logger of a side stream connecting to the given endpoint.
+func (s *Stream) sideStreamLogger(endpoint string) logrus.FieldLogger {
+	var logger logrus.FieldLogger = log
+	if s.logger != nil {
+		logger = s.logger
+	}
+	return logger.WithField("endpoint", endpoint)
+}
+
 func (s *Stream) handleBeforeConnect(ctx context.Context) error {
+	// keep the base context for the goroutines started after connect,
+	// e.g. the account status stream started from OnStart
+	s.ctx = ctx
+
 	if s.exchange.IsMargin {
 		if err := s.updateRiskBalance(ctx); err != nil {
 			return err
@@ -267,15 +327,28 @@ func (s *Stream) handleBeforeConnect(ctx context.Context) error {
 	return nil
 }
 
-// Close closes the stream and, if present, the auxiliary futures /public stream.
+// Close closes the stream and, if present, the auxiliary futures /public stream
+// and the futures account status stream.
 func (s *Stream) Close() error {
 	s.ConnLock.Lock()
 	auxStream := s.futuresAuxStream
+	accountStatusStream := s.futuresAccountStatusStream
 	s.ConnLock.Unlock()
 
 	if auxStream != nil {
 		if err := auxStream.Close(); err != nil {
 			log.WithError(err).Warn("futures aux stream close error")
+		}
+	}
+
+	if accountStatusStream != nil {
+		// hold the write lock so that Close never writes the close frame concurrently with a request;
+		// Close cancels the connection context first, so the poller stops writing afterwards.
+		s.futuresWsApiWriteMu.Lock()
+		err := accountStatusStream.Close()
+		s.futuresWsApiWriteMu.Unlock()
+		if err != nil {
+			log.WithError(err).Warn("futures account status stream close error")
 		}
 	}
 	return s.StandardStream.Close()
@@ -292,6 +365,9 @@ func (s *Stream) writeSubscriptions() error {
 // Only called once; handleConnect guards with futuresAuxStream != nil check.
 func (s *Stream) initFuturesAuxStream() {
 	aux := types.NewStandardStream()
+	aux.SetLogger(s.sideStreamLogger("public"))
+	// the "stream" log field; a bare StandardStream reads PublicOnly for its logs only
+	aux.SetPublicOnly()
 	aux.SetParser(parseWebSocketEvent)
 	aux.SetDispatcher(s.dispatchEvent)
 	aux.SetEndpointCreator(func(ctx context.Context) (string, error) {
@@ -500,6 +576,10 @@ func (s *Stream) getPublicEndpointUrl() string {
 }
 
 func (s *Stream) getUserDataStreamEndpointUrl(listenKey string) string {
+	if s.useMarginListenKeyV2() {
+		return MarginListenKeyV2WebSocketURL + "/" + listenKey
+	}
+
 	if s.exchange.IsFutures {
 		return s.getFuturesPrivateEndpointUrl(listenKey)
 	}
@@ -526,12 +606,36 @@ func (s *Stream) createEndpoint(ctx context.Context) (string, error) {
 }
 
 func (s *Stream) createUserDataStreamEndpoint(ctx context.Context) (string, error) {
-	// Use new listenToken method (recommended as of 2025-10-06)
-	if s.exchange.IsMargin && !s.exchange.useListenKey {
-		return s.createUserDataStreamEndpointWithListenToken(ctx)
+	if s.useMarginListenKeyV2() {
+		// The margin listen key V2 (2026-11-24) serves cross and isolated margin
+		// for all users, so it takes priority; the listenToken is the fallback.
+		endpoint, err := s.createUserDataStreamEndpointWithListenKey(ctx)
+		if err == nil {
+			// Drop the listenToken of an earlier fallback connection, so that the
+			// connect handler and the refresh worker do not send it on this stream.
+			s.listenToken = ""
+			s.listenTokenExpiration = time.Time{}
+			return endpoint, nil
+		}
+
+		log.WithError(err).Warn("failed to create margin listen key (v2), falling back to listenToken")
+
+		endpoint, err2 := s.createUserDataStreamEndpointWithListenToken(ctx)
+		if err2 != nil {
+			return "", fmt.Errorf("margin listen key (v2) error: %w, listenToken error: %w", err, err2)
+		}
+
+		return endpoint, nil
 	}
 
 	return s.createUserDataStreamEndpointWithListenKey(ctx)
+}
+
+// useMarginListenKeyV2 reports whether the margin listen key requests go to the
+// V2 endpoints (/sapi/v2/margin/listen-key) rather than the deprecated v1 ones,
+// which are only used when EnableListenKey() is set.
+func (s *Stream) useMarginListenKeyV2() bool {
+	return s.exchange.IsMargin && !s.exchange.useListenKey
 }
 
 func (s *Stream) createUserDataStreamEndpointWithListenKey(ctx context.Context) (string, error) {
@@ -629,6 +733,8 @@ func (s *Stream) dispatchEvent(e interface{}) {
 		s.EmitAlgoOrderUpdateEvent(e)
 	case *ServerShutdownEvent:
 		s.EmitServerShutdownEvent(e)
+	case *EventStreamTerminated:
+		log.Infof("user data stream terminated: %+v", e)
 
 	case *MarginCallEvent:
 	}
@@ -661,6 +767,21 @@ func (s *Stream) fetchListenToken(ctx context.Context) (string, time.Time, error
 
 func (s *Stream) fetchListenKey(ctx context.Context) (string, error) {
 	if s.exchange.IsMargin {
+		if s.useMarginListenKeyV2() {
+			// one account-wide listen key for cross and isolated margin; no symbol parameter
+			debug("margin mode is enabled, requesting margin user stream listen key (v2)...")
+			resp, err := s.exchange.client2.NewCreateMarginListenKeyV2Request().Do(ctx)
+			if err != nil {
+				return "", err
+			}
+
+			if resp.ListenKey == "" {
+				return "", fmt.Errorf("empty margin listen key (v2) returned")
+			}
+
+			return resp.ListenKey, nil
+		}
+
 		if s.exchange.IsIsolatedMargin {
 			debug("isolated margin %s is enabled, requesting margin user stream listen key...", s.exchange.IsolatedMarginSymbol)
 			req := s.client.NewStartIsolatedMarginUserStreamService()
@@ -687,6 +808,11 @@ func (s *Stream) fetchListenKey(ctx context.Context) (string, error) {
 func (s *Stream) keepaliveListenKey(ctx context.Context, listenKey string) error {
 	debug("keepalive listen key: %s", util.MaskKey(listenKey))
 	if s.exchange.IsMargin {
+		if s.useMarginListenKeyV2() {
+			_, err := s.exchange.client2.NewKeepaliveMarginListenKeyV2Request().Do(ctx)
+			return err
+		}
+
 		if s.exchange.IsIsolatedMargin {
 			req := s.client.NewKeepaliveIsolatedMarginUserStreamService().ListenKey(listenKey)
 			req.Symbol(s.exchange.IsolatedMarginSymbol)
@@ -707,6 +833,14 @@ func (s *Stream) closeListenKey(ctx context.Context, listenKey string) (err erro
 	debug("closing listen key: %s", util.MaskKey(listenKey))
 
 	if s.exchange.IsMargin {
+		if s.useMarginListenKeyV2() {
+			// The V2 listen key is account-wide and shared by every margin session
+			// (cross and isolated) of this account; closing it would terminate the
+			// other sessions' streams, so it is left to expire 1 hour after the last keepalive.
+			debug("margin listen key (v2) is shared by the account, not closing it")
+			return nil
+		}
+
 		if s.exchange.IsIsolatedMargin {
 			req := s.client.NewCloseIsolatedMarginUserStreamService().ListenKey(listenKey)
 			req.Symbol(s.exchange.IsolatedMarginSymbol)
@@ -749,6 +883,11 @@ func (s *Stream) listenTokenRefreshWorker(ctx context.Context) {
 			log.Info("listenToken refresh worker exiting due to context done")
 			return
 		case <-ticker.C:
+			// the stream switched to the margin listen key V2, which needs no listenToken
+			if len(s.listenToken) == 0 {
+				continue
+			}
+
 			log.Infof("checking listenToken expiration (%s)...", s.listenTokenExpiration)
 			if time.Until(s.listenTokenExpiration) > timeout {
 				continue

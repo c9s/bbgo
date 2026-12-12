@@ -844,3 +844,11 @@ func TestAlgoOrderUpdateEvent_OrderFutures(t *testing.T) {
 		assert.Zero(t, order.ActualOrderId)
 	})
 }
+
+func TestParseEventStreamTerminated(t *testing.T) {
+	e, err := parseWebSocketEvent([]byte(`{"e":"eventStreamTerminated","E":1793646860552}`))
+	assert.NoError(t, err)
+
+	_, ok := e.(*EventStreamTerminated)
+	assert.True(t, ok)
+}

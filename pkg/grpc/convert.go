@@ -12,7 +12,8 @@ import (
 	"github.com/c9s/bbgo/pkg/types"
 )
 
-func toSubscriptions(sub *pb.Subscription) (types.Subscription, error) {
+// ToSubscriptions converts a protobuf subscription into a types.Subscription; it returns an error for an unsupported channel.
+func ToSubscriptions(sub *pb.Subscription) (types.Subscription, error) {
 	switch sub.Channel {
 	case pb.Channel_TRADE:
 		return types.Subscription{
@@ -42,7 +43,8 @@ func toSubscriptions(sub *pb.Subscription) (types.Subscription, error) {
 	return types.Subscription{}, fmt.Errorf("unsupported subscription channel: %s", sub.Channel)
 }
 
-func transPriceVolume(srcPvs types.PriceVolumeSlice) (pvs []*pb.PriceVolume) {
+// TransPriceVolume converts a price/volume slice into protobuf price volumes.
+func TransPriceVolume(srcPvs types.PriceVolumeSlice) (pvs []*pb.PriceVolume) {
 	for _, srcPv := range srcPvs {
 		pvs = append(pvs, &pb.PriceVolume{
 			Price:  srcPv.Price.String(),
@@ -52,7 +54,8 @@ func transPriceVolume(srcPvs types.PriceVolumeSlice) (pvs []*pb.PriceVolume) {
 	return pvs
 }
 
-func transBook(session *bbgo.ExchangeSession, book types.SliceOrderBook, event pb.Event) *pb.MarketData {
+// TransBook converts an order book of the session into a protobuf book market data event.
+func TransBook(session *bbgo.ExchangeSession, book types.SliceOrderBook, event pb.Event) *pb.MarketData {
 	return &pb.MarketData{
 		Session:  session.Name,
 		Exchange: session.ExchangeName.String(),
@@ -62,13 +65,14 @@ func transBook(session *bbgo.ExchangeSession, book types.SliceOrderBook, event p
 		Depth: &pb.Depth{
 			Exchange: session.ExchangeName.String(),
 			Symbol:   book.Symbol,
-			Asks:     transPriceVolume(book.Asks),
-			Bids:     transPriceVolume(book.Bids),
+			Asks:     TransPriceVolume(book.Asks),
+			Bids:     TransPriceVolume(book.Bids),
 		},
 	}
 }
 
-func toOrderType(orderType pb.OrderType) types.OrderType {
+// ToOrderType converts a protobuf order type into a types.OrderType, falling back to a limit order for unknown types.
+func ToOrderType(orderType pb.OrderType) types.OrderType {
 	switch orderType {
 	case pb.OrderType_MARKET:
 		return types.OrderTypeMarket
@@ -81,7 +85,8 @@ func toOrderType(orderType pb.OrderType) types.OrderType {
 	return types.OrderTypeLimit
 }
 
-func toSide(side pb.Side) types.SideType {
+// ToSide converts a protobuf side into a types.SideType, falling back to buy for unknown sides.
+func ToSide(side pb.Side) types.SideType {
 	switch side {
 	case pb.Side_BUY:
 		return types.SideTypeBuy
@@ -94,13 +99,14 @@ func toSide(side pb.Side) types.SideType {
 	return types.SideTypeBuy
 }
 
-func toSubmitOrders(pbOrders []*pb.SubmitOrder) (submitOrders []types.SubmitOrder) {
+// ToSubmitOrders converts protobuf submit orders into types.SubmitOrder values.
+func ToSubmitOrders(pbOrders []*pb.SubmitOrder) (submitOrders []types.SubmitOrder) {
 	for _, pbOrder := range pbOrders {
 		submitOrders = append(submitOrders, types.SubmitOrder{
 			ClientOrderID: pbOrder.ClientOrderId,
 			Symbol:        pbOrder.Symbol,
-			Side:          toSide(pbOrder.Side),
-			Type:          toOrderType(pbOrder.OrderType),
+			Side:          ToSide(pbOrder.Side),
+			Type:          ToOrderType(pbOrder.OrderType),
 			Price:         fixedpoint.MustNewFromString(pbOrder.Price),
 			Quantity:      fixedpoint.MustNewFromString(pbOrder.Quantity),
 			StopPrice:     fixedpoint.MustNewFromString(pbOrder.StopPrice),
@@ -111,7 +117,8 @@ func toSubmitOrders(pbOrders []*pb.SubmitOrder) (submitOrders []types.SubmitOrde
 	return submitOrders
 }
 
-func transBalances(session *bbgo.ExchangeSession, balances types.BalanceMap) (pbBalances []*pb.Balance) {
+// TransBalances converts the balances of the session into protobuf balances.
+func TransBalances(session *bbgo.ExchangeSession, balances types.BalanceMap) (pbBalances []*pb.Balance) {
 	for _, b := range balances {
 		pbBalances = append(pbBalances, &pb.Balance{
 			Exchange:  session.ExchangeName.String(),
@@ -123,7 +130,8 @@ func transBalances(session *bbgo.ExchangeSession, balances types.BalanceMap) (pb
 	return pbBalances
 }
 
-func transTrade(session *bbgo.ExchangeSession, trade types.Trade) *pb.Trade {
+// TransTrade converts a trade of the session into a protobuf trade.
+func TransTrade(session *bbgo.ExchangeSession, trade types.Trade) *pb.Trade {
 	return &pb.Trade{
 		Session:     session.Name,
 		Exchange:    trade.Exchange.String(),
@@ -132,14 +140,15 @@ func transTrade(session *bbgo.ExchangeSession, trade types.Trade) *pb.Trade {
 		Price:       trade.Price.String(),
 		Quantity:    trade.Quantity.String(),
 		CreatedAt:   trade.Time.UnixMilli(),
-		Side:        transSide(trade.Side),
+		Side:        TransSide(trade.Side),
 		FeeCurrency: trade.FeeCurrency,
 		Fee:         trade.Fee.String(),
 		Maker:       trade.IsMaker,
 	}
 }
 
-func transMarketTrade(session *bbgo.ExchangeSession, marketTrade types.Trade) *pb.MarketData {
+// TransMarketTrade converts a market trade of the session into a protobuf trade market data event.
+func TransMarketTrade(session *bbgo.ExchangeSession, marketTrade types.Trade) *pb.MarketData {
 	return &pb.MarketData{
 		Session:  session.Name,
 		Exchange: session.ExchangeName.String(),
@@ -154,7 +163,7 @@ func transMarketTrade(session *bbgo.ExchangeSession, marketTrade types.Trade) *p
 				Price:       marketTrade.Price.String(),
 				Quantity:    marketTrade.Quantity.String(),
 				CreatedAt:   marketTrade.Time.UnixMilli(),
-				Side:        transSide(marketTrade.Side),
+				Side:        TransSide(marketTrade.Side),
 				FeeCurrency: marketTrade.FeeCurrency,
 				Fee:         marketTrade.Fee.String(),
 				Maker:       marketTrade.IsMaker,
@@ -163,7 +172,8 @@ func transMarketTrade(session *bbgo.ExchangeSession, marketTrade types.Trade) *p
 	}
 }
 
-func transSide(side types.SideType) pb.Side {
+// TransSide converts a types.SideType into a protobuf side, falling back to sell for unknown sides.
+func TransSide(side types.SideType) pb.Side {
 	switch side {
 	case types.SideTypeBuy:
 		return pb.Side_BUY
@@ -174,7 +184,8 @@ func transSide(side types.SideType) pb.Side {
 	return pb.Side_SELL
 }
 
-func transOrderType(orderType types.OrderType) pb.OrderType {
+// TransOrderType converts a types.OrderType into a protobuf order type, falling back to limit for unknown types.
+func TransOrderType(orderType types.OrderType) pb.OrderType {
 	switch orderType {
 	case types.OrderTypeLimit:
 		return pb.OrderType_LIMIT
@@ -189,13 +200,14 @@ func transOrderType(orderType types.OrderType) pb.OrderType {
 	return pb.OrderType_LIMIT
 }
 
-func transOrder(session *bbgo.ExchangeSession, order types.Order) *pb.Order {
+// TransOrder converts an order into a protobuf order.
+func TransOrder(session *bbgo.ExchangeSession, order types.Order) *pb.Order {
 	return &pb.Order{
 		Exchange:         order.Exchange.String(),
 		Symbol:           order.Symbol,
 		Id:               strconv.FormatUint(order.OrderID, 10),
-		Side:             transSide(order.Side),
-		OrderType:        transOrderType(order.Type),
+		Side:             TransSide(order.Side),
+		OrderType:        TransOrderType(order.Type),
 		Price:            order.Price.String(),
 		StopPrice:        order.StopPrice.String(),
 		Status:           string(order.Status),
@@ -207,7 +219,8 @@ func transOrder(session *bbgo.ExchangeSession, order types.Order) *pb.Order {
 	}
 }
 
-func transKLine(session *bbgo.ExchangeSession, kline types.KLine) *pb.KLine {
+// TransKLine converts a kline of the session into a protobuf kline.
+func TransKLine(session *bbgo.ExchangeSession, kline types.KLine) *pb.KLine {
 	return &pb.KLine{
 		Session:     session.Name,
 		Exchange:    kline.Exchange.String(),
@@ -219,19 +232,20 @@ func transKLine(session *bbgo.ExchangeSession, kline types.KLine) *pb.KLine {
 		Volume:      kline.Volume.String(),
 		QuoteVolume: kline.QuoteVolume.String(),
 		StartTime:   kline.StartTime.UnixMilli(),
-		EndTime:     kline.StartTime.UnixMilli(),
+		EndTime:     kline.EndTime.UnixMilli(),
 		Closed:      kline.Closed,
 	}
 }
 
-func transKLineResponse(session *bbgo.ExchangeSession, kline types.KLine) *pb.MarketData {
+// TransKLineResponse converts a kline of the session into a protobuf kline market data event.
+func TransKLineResponse(session *bbgo.ExchangeSession, kline types.KLine) *pb.MarketData {
 	return &pb.MarketData{
 		Session:      session.Name,
 		Exchange:     kline.Exchange.String(),
 		Symbol:       kline.Symbol,
 		Channel:      pb.Channel_KLINE,
 		Event:        pb.Event_UPDATE,
-		Kline:        transKLine(session, kline),
+		Kline:        TransKLine(session, kline),
 		SubscribedAt: 0,
 	}
 }

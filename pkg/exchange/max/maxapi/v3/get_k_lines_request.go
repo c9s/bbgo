@@ -1,14 +1,14 @@
 package v3
 
+//go:generate -command GetRequest requestgen -method GET
+//go:generate -command PostRequest requestgen -method POST
+//go:generate -command DeleteRequest requestgen -method DELETE
+
 import (
 	"time"
 
 	"github.com/c9s/requestgen"
 )
-
-//go:generate -command GetRequest requestgen -method GET
-//go:generate -command PostRequest requestgen -method POST
-//go:generate -command DeleteRequest requestgen -method DELETE
 
 type KLineData []float64
 
@@ -16,10 +16,10 @@ type KLineData []float64
 type GetKLinesRequest struct {
 	client requestgen.APIClient
 
-	market    string    `param:"market,required"`
-	limit     *int      `param:"limit"`
-	period    *int      `param:"period"`
-	timestamp time.Time `param:"timestamp,seconds"`
+	market    string     `param:"market,required"`
+	limit     *int       `param:"limit"`
+	period    *int       `param:"period"`
+	timestamp *time.Time `param:"timestamp,seconds"`
 }
 
 func (c *Client) NewGetKLinesRequest() *GetKLinesRequest {

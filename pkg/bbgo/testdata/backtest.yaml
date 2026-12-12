@@ -17,6 +17,9 @@ backtest:
     binance:
       makerFeeRate: 15
       takerFeeRate: 15
+      makerFeePerUnit: 0.4
+      takerFeePerUnit: 0.5
+      expireOrdersOnGap: 15m
       balances:
         BTC: 1.0
         USDT: 5000.0

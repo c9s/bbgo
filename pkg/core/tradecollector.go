@@ -121,7 +121,7 @@ type TradeCollector struct {
 	positionUpdateCallbacks []func(position *types.Position)
 	profitCallbacks         []func(trade types.Trade, profit *types.Profit)
 
-	boundStream map[types.Stream]struct{}
+	boundStream map[types.TradeUpdateSource]struct{}
 
 	disableOrderFilter bool
 
@@ -141,7 +141,7 @@ func NewTradeCollector(symbol string, position *types.Position, orderStore *Orde
 		doneTrades:  make(map[types.TradeKey]struct{}),
 		position:    position,
 		orderStore:  orderStore,
-		boundStream: make(map[types.Stream]struct{}),
+		boundStream: make(map[types.TradeUpdateSource]struct{}),
 	}
 }
 
@@ -178,11 +178,11 @@ func (c *TradeCollector) QueueTrade(trade types.Trade) {
 }
 
 // BindStreamForBackground bind the stream callback for background processing
-func (c *TradeCollector) BindStreamForBackground(stream types.Stream) {
+func (c *TradeCollector) BindStreamForBackground(stream types.TradeUpdateSource) {
 	stream.OnTradeUpdate(c.QueueTrade)
 }
 
-func (c *TradeCollector) BindStream(stream types.Stream) {
+func (c *TradeCollector) BindStream(stream types.TradeUpdateSource) {
 	// this prevents double binding
 	if _, ok := c.boundStream[stream]; ok {
 		return
