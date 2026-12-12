@@ -1,6 +1,7 @@
 package indicator
 
 import (
+	"math"
 	"testing"
 
 	"github.com/c9s/bbgo/pkg/types"
@@ -31,4 +32,22 @@ func Test_EMV(t *testing.T) {
 	emv.Update(64.69, 63.65, 40672116)
 	emv.Update(64.26, 63.68, 35627200)
 	assert.InDelta(t, -0.03, emv.Last(0), Delta)
+}
+
+func Test_EMVZeroVolumeOrRangeStaysFinite(t *testing.T) {
+	emv := &EMV{
+		EMVScale:       100000000,
+		IntervalWindow: types.IntervalWindow{Window: 3},
+	}
+	emv.Update(10, 8, 1e8)
+	emv.Update(12, 10, 0)
+	emv.Update(11, 11, 0)
+	emv.Update(13, 11, 1e8)
+
+	assert.InDelta(t, 0, emv.Values.rawValues.Last(2), 1e-12)
+	assert.InDelta(t, 0, emv.Values.rawValues.Last(1), 1e-12)
+	assert.InDelta(t, 2, emv.Values.rawValues.Last(0), 1e-9)
+	assert.False(t, math.IsNaN(emv.Last(0)))
+	assert.False(t, math.IsInf(emv.Last(0), 0))
+	assert.InDelta(t, 2.0/3.0, emv.Last(0), 1e-9)
 }

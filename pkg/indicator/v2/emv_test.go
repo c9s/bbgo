@@ -1,6 +1,7 @@
 package indicatorv2
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -68,4 +69,30 @@ func TestEMV_DefaultScale(t *testing.T) {
 	assert.InDeltaSlice(t, []float64{4, -0.25}, []float64(emv.Raw.Slice), 1e-9)
 	assert.Equal(t, 1, emv.Length())
 	assert.InDelta(t, 1.875, emv.Last(0), 1e-9)
+}
+
+func TestEMV_ZeroVolumeOrRangeStaysFinite(t *testing.T) {
+	stream := &KLineStream{}
+	emv := EMV(stream, 3, 100000000)
+	stream.BackFill([]types.KLine{
+		{High: fixedpoint.NewFromFloat(10), Low: fixedpoint.NewFromFloat(8), Volume: fixedpoint.NewFromFloat(1e8)},
+		// volume is zero while the range is not: distance / 0 is Inf
+		{High: fixedpoint.NewFromFloat(12), Low: fixedpoint.NewFromFloat(10), Volume: fixedpoint.Zero},
+		// both range and volume are zero: 0/0 is NaN
+		{High: fixedpoint.NewFromFloat(11), Low: fixedpoint.NewFromFloat(11), Volume: fixedpoint.Zero},
+		// a normal candle must pull the average back to a finite value
+		{High: fixedpoint.NewFromFloat(13), Low: fixedpoint.NewFromFloat(11), Volume: fixedpoint.NewFromFloat(1e8)},
+	})
+
+	// raw: 0, 0, then (12 - 11) / (1e8/1e8/2) = 2
+	assert.InDeltaSlice(t, []float64{0, 0, 2}, []float64(emv.Raw.Slice), 1e-9)
+	for i := 0; i < emv.Raw.Length(); i++ {
+		v := emv.Raw.Last(i)
+		assert.False(t, math.IsNaN(v), "raw EMV must stay finite")
+		assert.False(t, math.IsInf(v, 0), "raw EMV must stay finite")
+	}
+	assert.Equal(t, 1, emv.Length())
+	assert.InDelta(t, 2.0/3.0, emv.Last(0), 1e-9)
+	assert.False(t, math.IsNaN(emv.Last(0)), "smoothed EMV must recover")
+	assert.False(t, math.IsInf(emv.Last(0), 0), "smoothed EMV must recover")
 }
