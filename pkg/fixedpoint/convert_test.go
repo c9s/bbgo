@@ -123,6 +123,32 @@ func Test_FormatString(t *testing.T) {
 	}
 }
 
+func Test_Percentage(t *testing.T) {
+	cases := []struct {
+		input      string
+		percentage string
+		prec       int
+		formatted  string
+	}{
+		{input: "0.0123", percentage: "1.23%", prec: 2, formatted: "1.23%"},
+		{input: "0.0115", percentage: "1.15%", prec: 2, formatted: "1.15%"},
+		{input: "0.145", percentage: "14.5%", prec: 2, formatted: "14.50%"},
+		{input: "0.29", percentage: "29%", prec: 2, formatted: "29.00%"},
+		{input: "-0.29", percentage: "-29%", prec: 2, formatted: "-29.00%"},
+		{input: "0.57", percentage: "57%", prec: 1, formatted: "57.0%"},
+		{input: "1.13", percentage: "113%", prec: 0, formatted: "113%"},
+		{input: "0.1234", percentage: "12.34%", prec: 8, formatted: "12.34000000%"},
+	}
+
+	for _, c := range cases {
+		t.Run(c.input, func(t *testing.T) {
+			v := MustNewFromString(c.input)
+			assert.Equal(t, c.percentage, v.Percentage())
+			assert.Equal(t, c.formatted, v.FormatPercentage(c.prec))
+		})
+	}
+}
+
 func Test_Trunc(t *testing.T) {
 	cases := []struct {
 		input    string
