@@ -11,6 +11,7 @@ import (
 	"github.com/c9s/bbgo/pkg/exchange/bitget"
 	"github.com/c9s/bbgo/pkg/exchange/bybit"
 	"github.com/c9s/bbgo/pkg/exchange/coinbase"
+	"github.com/c9s/bbgo/pkg/exchange/kraken"
 	"github.com/c9s/bbgo/pkg/exchange/kucoin"
 	"github.com/c9s/bbgo/pkg/exchange/max"
 	"github.com/c9s/bbgo/pkg/exchange/okex"
@@ -93,6 +94,12 @@ var factories = map[types.ExchangeName]Factory{
 		EnvLoader: DefaultEnvVarLoader,
 		Constructor: func(options Options) (types.Exchange, error) {
 			return backpack.New(options[OptionKeyAPIKey], options[OptionKeyAPISecret])
+		},
+	},
+	types.ExchangeKraken: {
+		EnvLoader: DefaultEnvVarLoader,
+		Constructor: func(options Options) (types.Exchange, error) {
+			return kraken.New(options[OptionKeyAPIKey], options[OptionKeyAPISecret])
 		},
 	},
 }

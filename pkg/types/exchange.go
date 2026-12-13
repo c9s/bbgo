@@ -40,6 +40,7 @@ var SupportedExchanges = map[ExchangeName]struct{}{
 	ExchangeCoinBase: {},
 	ExchangeBitfinex: {},
 	ExchangeBackpack: {},
+	ExchangeKraken:   {},
 	// note: we are not using "backtest"
 }
 

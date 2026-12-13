@@ -165,6 +165,10 @@ Exchange-specific notes, to read before extending that adapter:
 - **Backpack** — `doc/development/exchange-backpack.md`. ed25519 signing and the per-endpoint
   "instruction" binding, the spot/perp symbol collapse, order-id and timestamp quirks, order
   book side ordering, the WebSocket envelope, and what a futures/perp PR has to change.
+- **Kraken** — `doc/development/exchange-kraken.md`. Spot and Futures are separate systems
+  (Futures belongs in its own package); the four names of a Spot pair and the registry that
+  joins them, JSON-body signing and nonces, the book truncation the client must do, and the
+  partial execution reports the stream merges.
 
 Generated files (`*_requestgen.go`, `*_callbacks.go`) are committed — re-run
 `go generate ./pkg/exchange/<name>/...` and commit the result when you change their inputs.

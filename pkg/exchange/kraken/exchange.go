@@ -98,13 +98,9 @@ func (e *Exchange) GetClient() *krakenapi.RestClient {
 	return e.client
 }
 
-// NewStream returns the websocket stream.
-//
-// The WebSocket v2 stream is not implemented yet; until it is, this returns a bare stream
-// with no endpoint, and the exchange is not registered in the exchange factory.
+// NewStream returns the WebSocket v2 stream.
 func (e *Exchange) NewStream() types.Stream {
-	s := types.NewStandardStream()
-	return &s
+	return NewStream(e, e.client)
 }
 
 func (e *Exchange) SupportedInterval() map[types.Interval]int {
