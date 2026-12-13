@@ -1,0 +1,77 @@
+{
+ "accounts": {
+  "cash": {
+   "balances": {
+    "xbt": "141.31756797",
+    "xrp": "52465.1254"
+   },
+   "type": "cashAccount"
+  },
+  "fi_xbtusd": {
+   "auxiliary": {
+    "af": 141.31756797,
+    "funding": 0,
+    "pnl": 0,
+    "pv": 141.31756797,
+    "usd": 0
+   },
+   "balances": {
+    "xbt": "141.31756797",
+    "xrp": "0"
+   },
+   "currency": "xbt",
+   "marginRequirements": {
+    "im": 0,
+    "lt": 0,
+    "mm": 0,
+    "tt": 0
+   },
+   "triggerEstimates": {
+    "im": 0,
+    "lt": 0,
+    "mm": 0,
+    "tt": 0
+   },
+   "type": "marginAccount"
+  },
+  "flex": {
+   "type": "multiCollateralMarginAccount",
+   "currencies": {
+    "XBT": {
+     "quantity": 0.1185308247,
+     "value": 4998.721054420551,
+     "collateral": 4886.49976674881,
+     "available": 0.1185308247
+    },
+    "USD": {
+     "quantity": 5000,
+     "value": 5000,
+     "collateral": 5000,
+     "available": 5000
+    },
+    "EUR": {
+     "quantity": 4540.5837374453,
+     "value": 4999.137289089901,
+     "collateral": 4886.906656949836,
+     "available": 4540.5837374453
+    }
+   },
+   "balanceValue": 34995.52,
+   "portfolioValue": 34995.52,
+   "collateralValue": 34122.66,
+   "initialMargin": 0,
+   "initialMarginWithOrders": 0,
+   "maintenanceMargin": 0,
+   "pnl": 0,
+   "spotMarginPnl": 0,
+   "futuresPnl": 0,
+   "unrealizedFunding": 0,
+   "totalUnrealized": 0,
+   "totalUnrealizedAsMargin": 0,
+   "marginEquity": 34122.66,
+   "availableMargin": 34122.66
+  }
+ },
+ "result": "success",
+ "serverTime": "2016-02-25T09:45:53.818Z"
+}

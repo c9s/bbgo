@@ -12,6 +12,7 @@ import (
 	"github.com/c9s/bbgo/pkg/exchange/bybit"
 	"github.com/c9s/bbgo/pkg/exchange/coinbase"
 	"github.com/c9s/bbgo/pkg/exchange/kraken"
+	"github.com/c9s/bbgo/pkg/exchange/krakenfutures"
 	"github.com/c9s/bbgo/pkg/exchange/kucoin"
 	"github.com/c9s/bbgo/pkg/exchange/max"
 	"github.com/c9s/bbgo/pkg/exchange/okex"
@@ -24,6 +25,9 @@ const (
 	OptionKeyAPIPassphrase = "API_PASSPHRASE"
 	OptionKeyAPIPrivateKey = "API_PRIVATE_KEy"
 	OptionKeyAPISubAccount = "API_SUB_ACCOUNT" // for exchanges like Coinbase Pro which support sub accounts
+
+	// OptionKeyDemo selects the demo environment of exchanges that have one (Kraken Futures).
+	OptionKeyDemo = "DEMO"
 )
 
 // Options is a map of exchange options used to initialize an exchange
@@ -102,6 +106,16 @@ var factories = map[types.ExchangeName]Factory{
 			return kraken.New(options[OptionKeyAPIKey], options[OptionKeyAPISecret])
 		},
 	},
+	types.ExchangeKrakenFutures: {
+		EnvLoader: DemoEnvVarLoader,
+		Constructor: func(options Options) (types.Exchange, error) {
+			if options[OptionKeyDemo] == "1" || options[OptionKeyDemo] == "true" {
+				return krakenfutures.NewDemo(options[OptionKeyAPIKey], options[OptionKeyAPISecret])
+			}
+
+			return krakenfutures.New(options[OptionKeyAPIKey], options[OptionKeyAPISecret])
+		},
+	},
 }
 
 func Register(name types.ExchangeName, factory Factory) {
@@ -177,4 +191,16 @@ func DefaultEnvVarLoader(varPrefix string) (Options, error) {
 		OptionKeyAPIPassphrase: passphrase,
 		OptionKeyAPIPrivateKey: privateKey,
 	}, nil
+}
+
+// DemoEnvVarLoader is DefaultEnvVarLoader plus <prefix>_DEMO, which selects the demo
+// environment of the exchange.
+func DemoEnvVarLoader(varPrefix string) (Options, error) {
+	options, err := DefaultEnvVarLoader(varPrefix)
+	if err != nil {
+		return nil, err
+	}
+
+	options[OptionKeyDemo] = os.Getenv(varPrefix + "_DEMO")
+	return options, nil
 }
