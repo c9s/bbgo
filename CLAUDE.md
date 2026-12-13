@@ -168,7 +168,9 @@ Exchange-specific notes, to read before extending that adapter:
 - **Kraken** — `doc/development/exchange-kraken.md`. Spot and Futures are separate systems
   (Futures belongs in its own package); the four names of a Spot pair and the registry that
   joins them, JSON-body signing and nonces, the book truncation the client must do, and the
-  partial execution reports the stream merges.
+  partial execution reports the stream merges. Its section 11 covers `krakenfutures`: the
+  signing path, `sendStatus` rejections inside a "success", the ascending bids, the PF_ symbol
+  mapping, and the two rate limit pools.
 
 Generated files (`*_requestgen.go`, `*_callbacks.go`) are committed — re-run
 `go generate ./pkg/exchange/<name>/...` and commit the result when you change their inputs.
