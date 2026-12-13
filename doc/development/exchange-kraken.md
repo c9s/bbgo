@@ -361,10 +361,23 @@ api package (`krakenfuturesapi`), host, keys and wallet. Things that are easy to
 - **History.** The trades and closed orders come from `/api/history/v3/executions` and
   `/orders`, in unix milliseconds, paged by continuation token. A closed order is the last
   cancellation, rejection, or fully filling update of its id.
-- **WebSocket.** The Derivatives WebSocket v1 is retired on 2027-03-01; the stream will use the
-  Unified WebSocket (`wss://uws.kraken.com/v2`), the spot v2 format with `asset_class:
-  derivatives`. Its private side needs a token from the **Spot** REST `GetWebSocketsToken`,
-  i.e. a Kraken spot api key; a Derivatives key does not work there.
+- **WebSocket.** The stream uses the Unified WebSocket (`wss://uws.kraken.com/v2/public` and
+  `/private`); the Derivatives WebSocket v1 is retired on 2027-03-01. The frames are the Spot v2
+  format, decoded by `pkg/exchange/kraken/krakenapi`, with `asset_class: derivatives` on the
+  market channels and on executions / positions (balances is account wide and refuses it). The
+  symbols are the contract symbols (`PF_XBTUSD`). The private token comes from the **Spot** REST
+  `GetWebSocketsToken`, minted with a Kraken (spot) api key (`SetWebSocketCredentials`; the
+  factory reads `<PREFIX>_WS_API_KEY` / `_WS_API_SECRET`, falling back to `KRAKEN_API_KEY` /
+  `KRAKEN_API_SECRET`). A Derivatives key cannot mint it.
+- **Derivatives executions** have no `pending_new`, and the fill that completes an order is a
+  `trade` with `order_status: filled`, with no separate `filled` event. The trade id is the hash
+  of `exec_id`, the execution UUID the history api also reports.
+- **The positions channel sends no `type`** on the live api (the docs say snapshot / update);
+  every message holds all the positions, and the first of a connection is the snapshot.
+- **The balances channel covers every wallet** of the account, spot included, and has no
+  available margin; its updates and the fills trigger a REST re-read of the flex wallet.
+- **ohlc** takes 1, 5, 15, 30, 60, 240, 1440 and 10080 minutes: no 12h, which the charts api
+  has.
 
 ### Testing
 
@@ -372,6 +385,7 @@ api package (`krakenfuturesapi`), host, keys and wallet. Things that are easy to
 
 ```bash
 TEST_KRAKENFUTURES_PUBLIC=1 go test ./pkg/exchange/krakenfutures/...                # no key
+TEST_KRAKENFUTURES_STREAM=1 go test ./pkg/exchange/krakenfutures -run Integration   # WebSocket
 TEST_KRAKENFUTURES=1 go test ./pkg/exchange/krakenfutures/... -run Private           # read only
 TEST_KRAKENFUTURES=1 TEST_KRAKENFUTURES_ORDER=1 go test ./pkg/exchange/krakenfutures -run Lifecycle
 ```
@@ -380,4 +394,6 @@ The private tests read `KRAKENFUTURES_API_KEY` / `KRAKENFUTURES_API_SECRET`, a *
 api key (a spot key answers `authenticationError`), from the environment or `.env.local`, and
 never log them. `KRAKENFUTURES_DEMO=1` points them at `demo-futures.kraken.com`, whose accounts
 are free. The lifecycle test places a post-only buy of the minimum size 20% under the bid and
-cancels it.
+cancels it. The private stream test needs no Derivatives key, only `KRAKEN_API_KEY` /
+`KRAKEN_API_SECRET` to mint the token; it subscribes and places nothing. Verified 2026-12-14:
+the executions, positions and balances subscriptions are accepted.
