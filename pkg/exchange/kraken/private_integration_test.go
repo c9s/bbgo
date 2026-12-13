@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path"
-	"sync"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
