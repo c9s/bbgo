@@ -291,6 +291,10 @@ kept (no xStocks). Checked against the live list: 1438 pairs, no two on the same
 - **Execution reports are partial**: a `new` event can carry only the order id and the
   status. The stream merges the reports of each order (seeded by the open orders snapshot
   or the `pending_new` event) before converting; closed orders are dropped from the state.
+- A trade report carries `order_status: partially_filled` even when it fills the order
+  (`cum_qty` equal to `order_qty`); a separate `filled` report follows. So a fill is emitted as
+  trade, PARTIALLY_FILLED (executed = quantity), FILLED. Wait for FILLED, not for
+  executed = quantity, to treat an order as done.
 - The balances channel has the total balance only, not the amount on hold, so balances come
   from REST BalanceEx: once on auth, and again (coalesced) after balance updates.
 - A candle is closed when an update of the next interval arrives, or 2 seconds after its
@@ -322,5 +326,10 @@ post-only buys of the minimum size at half the bid (`TEST_KRAKEN_ORDER_SYMBOL`, 
 BTCUSDC, about 1.5 USDC each), checked on the executions channel, in the open orders, by order
 id and client order id, in the amount held, and cancelled by order id and by client order id.
 Verified 2026-12-13: `pending_new → new → canceled`, the `new` report carrying only the id and
-status, the full cost held in the quote currency. Not yet covered live: a fill, and the trade
-on the executions channel.
+status, the full cost held in the quote currency.
+
+`TEST_KRAKEN_FILL=1` adds `TestExchange_PrivateFill`, which **spends money**: a market buy of
+the minimum size (about 3 USDC on BTCUSDC, plus the fee), kept afterwards. It checks the trade
+on the executions channel field by field against QueryOrderTrades and the trade history, the
+filled order update, the balance snapshot that follows, and that the balances moved by exactly
+the cost and the fee, the fee in the quote currency. Verified 2026-12-13.

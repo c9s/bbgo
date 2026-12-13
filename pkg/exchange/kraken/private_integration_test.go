@@ -443,3 +443,225 @@ func TestExchange_PrivateOrderLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, quoteBefore.Available.String(), balances[market.QuoteCurrency].Available.String(), "nothing is spent")
 }
+
+// TestExchange_PrivateFill buys the minimum size of TEST_KRAKEN_ORDER_SYMBOL (default BTCUSDC)
+// at market, so it spends money: it needs TEST_KRAKEN_FILL=1 on top of TEST_KRAKEN=1. It checks
+// the trade on the executions channel against the order trades and the trade history over REST,
+// the filled order update, and the balance snapshot that follows the balance update.
+func TestExchange_PrivateFill(t *testing.T) {
+	ex := getPrivateExchangeOrSkip(t)
+	if os.Getenv("TEST_KRAKEN_FILL") != "1" {
+		t.Skip("set TEST_KRAKEN_FILL=1 to buy the minimum size at market")
+	}
+
+	symbol := os.Getenv("TEST_KRAKEN_ORDER_SYMBOL")
+	if symbol == "" {
+		symbol = "BTCUSDC"
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	markets, err := ex.QueryMarkets(ctx)
+	require.NoError(t, err)
+	market, ok := markets[symbol]
+	require.True(t, ok, "no market %s", symbol)
+
+	ticker, err := ex.QueryTicker(ctx, symbol)
+	require.NoError(t, err)
+
+	qty := market.MinQuantity
+	if minQty := market.MinNotional.Div(ticker.Sell).Mul(fixedpoint.NewFromFloat(1.1)); minQty.Compare(qty) > 0 {
+		qty = market.TruncateQuantity(minQty).Add(market.StepSize)
+	}
+
+	balances, err := ex.QueryAccountBalances(ctx)
+	require.NoError(t, err)
+	baseBefore := balances[market.BaseCurrency].Total()
+	quoteBefore := balances[market.QuoteCurrency].Total()
+	t.Logf("%s: market buy %s (ask %s, about %s %s)", symbol, qty, ticker.Sell, ticker.Sell.Mul(qty), market.QuoteCurrency)
+
+	s := ex.NewStream().(*Stream)
+	authC := make(chan struct{}, 1)
+	var mu sync.Mutex
+	var events []string
+	var streamTrades []types.Trade
+	var orderUpdates []types.Order
+	var snapshots []types.BalanceMap
+	s.OnAuth(func() { authC <- struct{}{} })
+	s.OnTradeUpdate(func(tr types.Trade) {
+		mu.Lock()
+		defer mu.Unlock()
+		streamTrades = append(streamTrades, tr)
+		events = append(events, "trade")
+		t.Logf("trade update %d order=%s %s %s price=%s qty=%s quote=%s fee=%s %s maker=%v time=%s",
+			tr.ID, tr.OrderUUID, tr.Symbol, tr.Side, tr.Price, tr.Quantity, tr.QuoteQuantity, tr.Fee, tr.FeeCurrency, tr.IsMaker, tr.Time)
+	})
+	s.OnOrderUpdate(func(o types.Order) {
+		mu.Lock()
+		defer mu.Unlock()
+		orderUpdates = append(orderUpdates, o)
+		events = append(events, "order:"+string(o.Status))
+		t.Logf("order update %s %s %s %s qty=%s executed=%s avg=%s status=%s(%s)",
+			o.UUID, o.Symbol, o.Side, o.Type, o.Quantity, o.ExecutedQuantity, o.AveragePrice, o.Status, o.OriginalStatus)
+	})
+	s.OnBalanceSnapshot(func(b types.BalanceMap) {
+		mu.Lock()
+		defer mu.Unlock()
+		snapshots = append(snapshots, b)
+	})
+
+	require.NoError(t, s.Connect(ctx))
+	defer s.Close()
+	select {
+	case <-authC:
+	case <-ctx.Done():
+		t.Fatal("no auth event")
+	}
+
+	// let the snapshot that follows auth arrive first
+	require.Eventually(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(snapshots) > 0 }, 15*time.Second, 100*time.Millisecond)
+	mu.Lock()
+	snapshotsBefore := len(snapshots)
+	mu.Unlock()
+
+	start := time.Now()
+	created, err := ex.SubmitOrder(ctx, types.SubmitOrder{
+		Symbol:   symbol,
+		Market:   market,
+		Side:     types.SideTypeBuy,
+		Type:     types.OrderTypeMarket,
+		Quantity: qty,
+	})
+	require.NoError(t, err)
+	t.Logf("created %s", created.UUID)
+
+	var filled types.Order
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, o := range orderUpdates {
+			if o.UUID == created.UUID && o.Status == types.OrderStatusFilled {
+				filled = o
+				return true
+			}
+		}
+		return false
+	}, 20*time.Second, 100*time.Millisecond, "no filled order update")
+
+	mu.Lock()
+	var trades []types.Trade
+	for _, tr := range streamTrades {
+		if tr.OrderUUID == created.UUID {
+			trades = append(trades, tr)
+		}
+	}
+	eventLog := append([]string(nil), events...)
+	mu.Unlock()
+	t.Logf("events: %v", eventLog)
+
+	// the order update
+	assert.Equal(t, symbol, filled.Symbol)
+	assert.Equal(t, types.SideTypeBuy, filled.Side)
+	assert.Equal(t, types.OrderTypeMarket, filled.Type)
+	assert.Equal(t, qty.String(), filled.ExecutedQuantity.String())
+	assert.True(t, filled.AveragePrice.Sign() > 0)
+	assert.False(t, filled.IsWorking)
+
+	// the trades: emitted before the filled update, adding up to the order
+	require.NotEmpty(t, trades)
+	// Kraken reports the trade with order_status partially_filled, even the trade that fills
+	// the order, and the fill in a separate "filled" report: the events are
+	// trade, PARTIALLY_FILLED, FILLED
+	lastTrade, filledAt := -1, -1
+	for i, e := range eventLog {
+		switch e {
+		case "trade":
+			lastTrade = i
+		case "order:" + string(types.OrderStatusFilled):
+			if filledAt < 0 {
+				filledAt = i
+			}
+		}
+	}
+	assert.True(t, lastTrade >= 0 && lastTrade < filledAt, "the trades precede the filled update: %v", eventLog)
+	sumQty, sumQuote := fixedpoint.Zero, fixedpoint.Zero
+	for _, tr := range trades {
+		assert.Equal(t, symbol, tr.Symbol)
+		assert.Equal(t, types.SideTypeBuy, tr.Side)
+		assert.True(t, tr.IsBuyer)
+		assert.False(t, tr.IsMaker, "a market order takes liquidity")
+		assert.Equal(t, hashStringID(created.UUID), tr.OrderID)
+		assert.NotZero(t, tr.ID)
+		assert.True(t, tr.Fee.Sign() > 0)
+		assert.Equal(t, market.QuoteCurrency, tr.FeeCurrency, "fciq charges the fee in the quote currency")
+		assert.Equal(t, types.ExchangeKraken, tr.Exchange)
+		sumQty = sumQty.Add(tr.Quantity)
+		sumQuote = sumQuote.Add(tr.QuoteQuantity)
+	}
+	assert.Equal(t, qty.String(), sumQty.String())
+
+	// REST agrees with the stream
+	order, err := ex.QueryOrder(ctx, types.OrderQuery{Symbol: symbol, OrderUUID: created.UUID})
+	require.NoError(t, err)
+	assert.Equal(t, types.OrderStatusFilled, order.Status)
+	assert.Equal(t, qty.String(), order.ExecutedQuantity.String())
+
+	restTrades, err := ex.QueryOrderTrades(ctx, types.OrderQuery{Symbol: symbol, OrderUUID: created.UUID})
+	require.NoError(t, err)
+	require.Len(t, restTrades, len(trades))
+
+	byID := map[uint64]types.Trade{}
+	for _, tr := range restTrades {
+		byID[tr.ID] = tr
+	}
+	for _, tr := range trades {
+		rest, ok := byID[tr.ID]
+		require.True(t, ok, "trade %d is in the order trades", tr.ID)
+		assert.Equal(t, rest.Price.String(), tr.Price.String())
+		assert.Equal(t, rest.Quantity.String(), tr.Quantity.String())
+		assert.Equal(t, rest.QuoteQuantity.String(), tr.QuoteQuantity.String())
+		assert.Equal(t, rest.Fee.String(), tr.Fee.String())
+		assert.Equal(t, rest.FeeCurrency, tr.FeeCurrency)
+		assert.Equal(t, rest.IsMaker, tr.IsMaker)
+		assert.Equal(t, rest.Symbol, tr.Symbol)
+		assert.Equal(t, rest.OrderUUID, tr.OrderUUID)
+		assert.WithinDuration(t, rest.Time.Time(), tr.Time.Time(), time.Millisecond)
+	}
+
+	history, err := ex.QueryTrades(ctx, symbol, &types.TradeQueryOptions{StartTime: ptrTime(start.Add(-time.Minute))})
+	require.NoError(t, err)
+	found := 0
+	for _, tr := range history {
+		if _, ok := byID[tr.ID]; ok {
+			found++
+		}
+	}
+	assert.Equal(t, len(trades), found, "the trades are in the trade history")
+
+	// the balance update triggers a REST balance snapshot with the base bought
+	require.Eventually(t, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, b := range snapshots[snapshotsBefore:] {
+			if b[market.BaseCurrency].Total().Compare(baseBefore.Add(qty)) >= 0 {
+				return true
+			}
+		}
+		return false
+	}, 15*time.Second, 100*time.Millisecond, "no balance snapshot with the %s bought", market.BaseCurrency)
+
+	balances, err = ex.QueryAccountBalances(ctx)
+	require.NoError(t, err)
+	fees := fixedpoint.Zero
+	for _, tr := range trades {
+		fees = fees.Add(tr.Fee)
+	}
+	t.Logf("%s %s -> %s, %s %s -> %s (cost %s + fee %s)",
+		market.BaseCurrency, baseBefore, balances[market.BaseCurrency].Total(),
+		market.QuoteCurrency, quoteBefore, balances[market.QuoteCurrency].Total(), sumQuote, fees)
+	assert.Equal(t, baseBefore.Add(qty).String(), balances[market.BaseCurrency].Total().String(), "no fee is charged in the base currency")
+	assert.Equal(t, quoteBefore.Sub(sumQuote).Sub(fees).String(), balances[market.QuoteCurrency].Total().String())
+}
+
+func ptrTime(t time.Time) *time.Time { return &t }
