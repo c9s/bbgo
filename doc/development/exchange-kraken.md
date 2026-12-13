@@ -51,8 +51,8 @@ that can share only the WebSocket v2 message layer.
   legacy funding (deposit/withdraw).
 - Body encoding: the OpenAPI spec (<https://docs.kraken.com/openapi/spot-rest.yaml>) declares
   `application/json` for the private endpoints, and the authentication guide signs both a
-  form body and a JSON body (`nonce + <json text>`). The adapter sends JSON. **Unverified**
-  against a live key so far.
+  form body and a JSON body (`nonce + <json text>`). The adapter sends JSON, verified against
+  a live key (2026-12-13).
 
 ### Futures
 
@@ -270,6 +270,11 @@ kept (no xStocks). Checked against the live list: 1438 pairs, no two on the same
 - TradesHistory and ClosedOrders page newest first, with an exclusive `start`. A history
   query covers at most 24 hours, is paged through entirely and sorted oldest first; the
   batch queries move on by 24 hours when a window is empty.
+- ClosedOrders is sent `closetime=close`. The default, `both`, requires the **open** time in
+  the range as well, so an order opened before a window and closed in it is returned by no
+  window at all: found against a live account, where it dropped an order from a sync.
+- Cancelling a txid that does not exist answers `EOrder:Invalid order`, not
+  `EOrder:Unknown order`; do not match on either to detect an already closed order.
 - OHLC only serves the 720 most recent candles of an interval.
 
 ### Stream
@@ -302,5 +307,13 @@ the private ones follow the documented shapes. Against the live API:
 ```bash
 TEST_KRAKEN_PUBLIC=1 go test ./pkg/exchange/kraken -run PublicIntegration   # REST, no key
 TEST_KRAKEN_STREAM=1 go test ./pkg/exchange/kraken -run PublicIntegration   # WebSocket, no key
-TEST_KRAKEN=1 KRAKEN_API_KEY=... KRAKEN_API_SECRET=... go test ./pkg/exchange/kraken/krakenapi -run Private
+TEST_KRAKEN=1 go test ./pkg/exchange/kraken/... -run Private                # private, needs a key
 ```
+
+The private tests read `KRAKEN_API_KEY` / `KRAKEN_API_SECRET` from the environment or from the
+nearest `.env.local` up the directory tree (so the repository root's file works from a
+worktree too), and never log them. They only read the account, except that
+`TestExchange_PrivateOrderValidation` sends the AddOrder request of every supported order type
+with `validate=true` (checked by Kraken, not created), and a real post-only order at half the
+bid that is expected to fail for lack of funds; it skips that case when the account could pay.
+Not yet covered live: an order that rests or fills, and the executions channel reporting it.

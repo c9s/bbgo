@@ -405,6 +405,7 @@ func TestExchange_QueryClosedOrders(t *testing.T) {
 	assert.Equal(t, float64(since.Unix()-1), body["start"], "start is a JSON number")
 	assert.Equal(t, float64(since.Add(historyWindow).Unix()), body["end"])
 	assert.Equal(t, true, body["with_cursor"])
+	assert.Equal(t, "close", body["closetime"], "orders opened before the window are included")
 
 	orders, err = ex.QueryClosedOrders(context.Background(), "BTCEUR", since, since.Add(time.Hour), 0)
 	require.NoError(t, err)
