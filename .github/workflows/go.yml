@@ -22,7 +22,13 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # A run takes 12-15 minutes even when nothing but documentation changes
+    # (main pushes 12.0-12.2m, pull requests up to 15.1m in December 2026), almost
+    # all of it compiling the test binaries twice under -race: once for Test and
+    # once for TestDnum. At 15 minutes the limit left no margin, and pull requests
+    # that passed every test were cancelled during TestDnum's last seconds. The
+    # limit is there to stop a hung test, which 25 minutes still does.
+    timeout-minutes: 25
 
     strategy:
       matrix:
@@ -79,7 +85,7 @@ jobs:
       # rockhopper/v2 require in go.mod, so the tool applying the migrations and
       # the library reading them do not drift apart. Dependabot's gomod updates
       # will not touch this line, so it needs bumping alongside go.mod.
-      run: go install github.com/c9s/rockhopper/v2/cmd/rockhopper@v2.5.2
+      run: go install github.com/c9s/rockhopper/v2/cmd/rockhopper@v2.5.3
 
     - name: Test Migration SQL Files For MySQL
       run: rockhopper --config rockhopper_mysql.yaml up
