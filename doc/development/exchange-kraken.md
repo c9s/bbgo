@@ -1,0 +1,217 @@
+# Kraken Exchange — API research notes (Spot vs Futures)
+
+Pre-implementation notes for a future Kraken adapter. bbgo has **no** Kraken adapter yet
+(`pkg/exchange/` has no `kraken` package). This is the exchange-specific companion to
+`exchange-api-layer-guide.md` (REST) and `exchange-stream-guide.md` (WebSocket).
+
+Compiled from docs.kraken.com on 2026-12-13. Items marked **unverified** are where the docs
+are silent or contradict themselves; check them against the live API before relying on them.
+
+Official docs: <https://docs.kraken.com/> (machine-readable index: <https://docs.kraken.com/llms.txt>)
+
+---
+
+## 1. Summary
+
+Kraken Spot and Kraken Futures (officially "Derivatives") are **two separate systems**:
+separate matching engines, hosts, path layouts, signing schemes, response envelopes, symbol
+formats, rate-limit models and API keys. A Kraken integration is effectively two adapters
+that can share only the WebSocket v2 message layer.
+
+| Area | Spot | Futures (Derivatives) |
+|---|---|---|
+| REST host | `https://api.kraken.com` | `https://futures.kraken.com` |
+| Demo | none self-service (UAT via account manager) | `https://demo-futures.kraken.com`, self-service, same API |
+| Signing | `API-Key` / `API-Sign` | `APIKey` / `Authent` / `Nonce` |
+| Envelope | `{"error": [...], "result": {...}}` | `{"result": "success", "serverTime": ...}` |
+| BTC/USD symbol | `XXBTZUSD`, `XBT/USD`, `BTC/USD` | `PI_XBTUSD` (perp), `FI_XBTUSD_YYMMDD` (dated) |
+| WebSocket | Spot WS v2 | Unified WS v2 (Derivatives WS v1 is retiring) |
+| Rate limit | per-pair decaying counter, shared by REST/WS/FIX | 500 points / 10 s, fixed cost per endpoint |
+| API key | created in Spot account settings | created in the Derivatives account, separate |
+
+---
+
+## 2. REST layout
+
+### Spot
+
+- Base `https://api.kraken.com/0`; public `/0/public/<Name>`, private `/0/private/<Name>`.
+- Endpoint names are PascalCase.
+- Public endpoints use GET. **Every private endpoint uses POST.**
+- Public: `Time`, `SystemStatus`, `Assets`, `AssetPairs`, `Ticker`, `OHLC`, `Depth`, `Trades`,
+  `Spread`, `GroupedBook`.
+- Account: `Balance`, `BalanceEx`, `TradeBalance`, `OpenOrders`, `ClosedOrders`,
+  `QueryOrders`, `OrderAmends`, `TradesHistory`, `QueryTrades`, `OpenPositions`, `Ledgers`,
+  `QueryLedgers`, `TradeVolume`, `GetApiKeyInfo`.
+- Trading: `AddOrder`, `AddOrderBatch`, `AmendOrder`, `EditOrder`, `CancelOrder`,
+  `CancelOrderBatch`, `CancelAll`, `CancelAllOrdersAfter`, `GetWebSocketsToken`.
+- Also: `Level3` (private market data), TWAP algo orders (`AddStrategy` ...), Earn,
+  legacy funding (deposit/withdraw).
+- **Unverified — body encoding.** The OpenAPI spec
+  (<https://docs.kraken.com/openapi/spot-rest.yaml>) declares `application/json` for private
+  endpoints; the authentication guide's code samples send `application/x-www-form-urlencoded`.
+
+### Futures
+
+- Bases:
+  - `https://futures.kraken.com/derivatives/api/v3/` — trading, account, market data
+  - `https://futures.kraken.com/api/history/v2/` — account/market history
+  - `https://futures.kraken.com/api/charts/v1/` — candles
+- Endpoint names are lowercase.
+- GET for reads (query parameters), POST/PUT for state changes (body parameters).
+- Names seen in the rate-limit table: `sendorder`, `editorder`, `cancelorder`, `batchorder`,
+  `cancelallorders`, `cancelallordersafter`, `openorders`, `orders/status`, `openpositions`,
+  `accounts`, `fills`, `leveragepreferences`, `pnlpreferences`, `transfer`,
+  `transfer/assets`, `transfer/subaccount`, `withdrawaltospotwallet`, `unwindqueue`,
+  `self-trade-strategy`. History: `historicalorders`, `historicaltriggers`,
+  `historicalexecutions`, `positions`, `accountlog`, `accountlogcsv`.
+- **Unverified — full path list.** The reference index
+  (<https://docs.kraken.com/exchange/api-reference/futures-rest.md>) lists categories only
+  (Market Data, Instruments, Order Management, Account, Multi-Collateral, Fee Schedules,
+  History/Candles/Analytics, Trading Settings, Subaccounts & Transfers, RFQs).
+
+---
+
+## 3. Signing — same primitives, different composition
+
+Both use SHA-256 followed by HMAC-SHA512 keyed with the **base64-decoded** secret, and
+base64-encode the result. The inputs are arranged differently, which is the easiest thing
+to get wrong when sharing code between the two.
+
+### Spot (<https://docs.kraken.com/exchange/guides/rest/authentication.md>)
+
+```
+sha    = SHA256(nonce + postData)
+sign   = HMAC-SHA512(key = b64decode(secret), msg = uriPath + sha)
+API-Sign = b64encode(sign)
+```
+
+- `uriPath` starts at `/0/private`, e.g. `/0/private/AddOrder`.
+- `nonce` is a **body parameter**, not a header. It must strictly increase per API key
+  (unsigned 64-bit) and cannot be reset lower. Repeated `EAPI:Invalid nonce` errors can
+  lead to temporary bans. A nonce window can be configured on the key.
+  Concurrent requests on one key therefore need a single nonce source.
+- `otp` body parameter is required when 2FA is configured on the key (never for WS/FIX).
+- The guide publishes a test vector (nonce `1616492376594`, path `/0/private/AddOrder`) —
+  use it as a unit test.
+
+### Futures (<https://docs.kraken.com/exchange/guides/futures/rest.md>)
+
+```
+sha    = SHA256(postData + nonce + endpointPath)
+sign   = HMAC-SHA512(key = b64decode(secret), msg = sha)
+Authent = b64encode(sign)
+```
+
+- Headers `APIKey`, `Authent`, and optional `Nonce` (milliseconds as a string is suggested).
+- `postData` is `&`-joined `key=value`, and must be the **URL-encoded form exactly as sent**
+  (the decoded form was phased out from 2025-10-01).
+- **Unverified — `endpointPath`.** The example is `/api/v3/orderbook`, which suggests the
+  `/derivatives` prefix is stripped, but the docs do not say so explicitly.
+- No test vector is published.
+
+---
+
+## 4. Response envelope and errors
+
+- Spot: `{"error": ["EGeneral:Invalid arguments"], "result": {...}}`. `error` is an array of
+  strings; empty means success.
+- Futures: `{"result": "success", "serverTime": "...", ...}` on success,
+  `{"result": "error", "serverTime": "...", "error": "apiLimitExceeded"}` on failure;
+  `error` is a single string.
+
+The two need separate response wrappers.
+
+---
+
+## 5. Symbols
+
+| | Spot REST | Spot WS v2 | Spot FIX | Futures |
+|---|---|---|---|---|
+| BTC/USD | `XXBTZUSD` (legacy), `XBT/USD`, `BTC/USD` | `BTC/USD` | `XBT/USD` | `PI_XBTUSD` |
+| Assets | `XXBT`, `ZUSD` (altnames `XBT`, `USD`) | `BTC`, `USD` | | `XBT` |
+
+- Spot `AssetPairs` returns `altname` and `wsname` per pair; build the mapping from it.
+- Futures prefixes seen: `PI_` (perpetual inverse), `FI_` (fixed maturity, e.g.
+  `FI_ETHUSD_210625`). **Unverified:** linear / multi-collateral (`PF_`) contracts are not
+  described in the pages read.
+- Bitcoin is `XBT` in most places and `BTC` in WS v2 — normalise it in one function.
+
+---
+
+## 6. WebSocket
+
+| | Spot WS v2 | Derivatives WS v1 | Unified WS |
+|---|---|---|---|
+| URL | `wss://ws.kraken.com/v2`, private `wss://ws-auth.kraken.com/v2` | `wss://futures.kraken.com/ws/v1` | `wss://uws.kraken.com/v2/public`, `/v2/private` |
+| Format | v2 (`method` / `channel`) | v1 (`event` / `feed`) | v2, same as Spot |
+| Auth | token from REST `GetWebSocketsToken` (15 min) | signed challenge | token, same as Spot |
+| Order entry | yes | **no** (streaming only) | yes |
+| Status | current | **removed 2027-03-01** | Derivatives only today; Spot planned Q1 2027 |
+
+- Spot v2 channels: `book`, `level3`, `ticker`, `trade`, `ohlc`, `instrument`, `executions`,
+  `balances`. Methods: `add_order`, `amend_order`, `cancel_order`, `batch_add`,
+  `batch_cancel`, `cancel_all`, `cancel_after`, `ping`.
+- Unified WS adds `asset_class` (`spot` / `derivatives`) to `book`, `trade` and `executions`;
+  other channels are derivatives-only; `balances` and `ledgers` reject `asset_class`.
+- **Derivatives API keys do not work on the Unified WS.** It needs a Spot API key with the
+  "Access WebSocket API" permission to obtain the token.
+- Derivatives WS v1 challenge signing, for reference only:
+  `b64encode(HMAC-SHA512(b64decode(secret), SHA256(challenge)))`.
+- Ping at least every 60 s. Limits: 100 connections, 100 requests per second.
+
+---
+
+## 7. Rate limits
+
+### Spot (<https://docs.kraken.com/exchange/guides/general/ratelimits.md>)
+
+- Per-pair counter; threshold 60 / 125 / 180 by tier, decaying 1 / 2.34 / 3.75 per second.
+- Open orders per pair: 60 / 80 / 225 by tier.
+- REST, WebSocket and FIX **share** one account-level budget.
+- Error: `EOrder:Rate limit exceeded`.
+
+### Futures (<https://docs.kraken.com/exchange/guides/futures/ratelimits.md>)
+
+- `/derivatives`: 500 points per 10 s; public endpoints are free.
+  `sendorder` / `editorder` / `cancelorder` 10, `batchorder` 9 + batch size,
+  `accounts` / `openpositions` / `openorders` 2, `fills` 2 (25 with `lastFillTime`),
+  `cancelallorders` / `cancelallordersafter` 25, `transfer` 10 (100 to/from Spot),
+  `withdrawaltospotwallet` 100, `unwindqueue` 200.
+- `/history`: 100-token pool refilled at 100 per 10 min; most calls cost 1,
+  `accountlog` 1–10 by `count`, `accountlogcsv` 6.
+- REST is per account; FIX is per session and separate.
+- Error: `apiLimitExceeded`.
+
+A cost-weighted limiter is needed for Futures; Spot needs a per-pair decaying counter.
+
+---
+
+## 8. Keys, accounts and features
+
+- Spot keys: <https://www.kraken.com/u/security/api>. Futures keys: Derivatives account →
+  Settings → API → Create Key. They are separate credentials.
+- Unified FIX 4.4 is the exception: one Spot FIX key trades both markets.
+- Funds move between wallets through Futures `transfer` / `withdrawaltospotwallet`.
+- Order types: Spot has limit, market, stop, take-profit, trailing stop, IOC, post-only.
+  Futures has limit, market, stop, take-profit, IOC.
+- Spot only: margin trading (`AssetPairs` leverage fields), TWAP, Earn, deposit/withdraw.
+- Futures only: positions, leverage/PnL preferences, subaccounts (Spot subaccounts are
+  institutional-only), unwind queue, multi-collateral.
+
+---
+
+## 9. Implications for a bbgo adapter
+
+1. Two REST clients, e.g. `pkg/exchange/kraken/krakenapi` (Spot) and a separate Futures api
+   package. Signing, envelopes and limiters are not shareable.
+2. One v2 WebSocket parser for both: Spot connects to `ws.kraken.com/v2`, Futures to
+   `uws.kraken.com/v2`. Do not build on the Derivatives WS v1.
+3. A Futures session needs **two credentials**: a Derivatives key for REST and a Spot key
+   for the Unified WS token. The session config has to carry both, or borrow the Spot
+   session's key.
+4. Symbol conversion has to handle `XXBTZUSD`, `BTC/USD` and `PI_XBTUSD`, plus `XBT`↔`BTC`.
+5. Spot nonces must come from one monotonic source per key, shared across goroutines.
+
+Before writing code, resolve the **unverified** items: Spot private body encoding, the
+Futures `endpointPath` prefix, the full Futures endpoint list, and linear (`PF_`) contracts.
