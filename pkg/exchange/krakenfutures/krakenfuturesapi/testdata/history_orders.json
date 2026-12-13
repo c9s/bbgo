@@ -1,0 +1,53 @@
+{
+ "accountUid": "f7d5571c-6d10-4cf1-944a-048d25682ed0",
+ "len": 2,
+ "elements": [
+  {
+   "uid": "e1a8b8b0-5c2b-4d6e-8f8a-a1c4d3b2f001",
+   "timestamp": 1797189990000,
+   "event": {
+    "OrderPlaced": {
+     "order": {
+      "uid": "5b3ce8a3-3a39-4c0a-9a74-6c4c8f2d0b21",
+      "accountUid": "f7d5571c-6d10-4cf1-944a-048d25682ed0",
+      "tradeable": "PF_XBTUSD",
+      "direction": "Buy",
+      "quantity": "0.001",
+      "filled": "0",
+      "timestamp": 1797189990000,
+      "limitPrice": "24000",
+      "orderType": "Post",
+      "clientId": "bbgo-test-3",
+      "reduceOnly": false,
+      "lastUpdateTimestamp": 1797189990000
+     },
+     "reason": "new_user_order",
+     "reducedQuantity": ""
+    }
+   }
+  },
+  {
+   "uid": "e1a8b8b0-5c2b-4d6e-8f8a-a1c4d3b2f002",
+   "timestamp": 1797190050000,
+   "event": {
+    "OrderCancelled": {
+     "order": {
+      "uid": "5b3ce8a3-3a39-4c0a-9a74-6c4c8f2d0b21",
+      "accountUid": "f7d5571c-6d10-4cf1-944a-048d25682ed0",
+      "tradeable": "PF_XBTUSD",
+      "direction": "Buy",
+      "quantity": "0.001",
+      "filled": "0",
+      "timestamp": 1797189990000,
+      "limitPrice": "24000",
+      "orderType": "Post",
+      "clientId": "bbgo-test-3",
+      "reduceOnly": false,
+      "lastUpdateTimestamp": 1797190050000
+     },
+     "reason": "cancelled_by_user"
+    }
+   }
+  }
+ ]
+}

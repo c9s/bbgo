@@ -1,0 +1,32 @@
+{
+ "result": "success",
+ "openPositions": [
+  {
+   "side": "short",
+   "symbol": "PF_XBTUSD",
+   "price": 9392.749993345933,
+   "size": 10000,
+   "unrealizedPnl": -607250.006654067,
+   "unrealizedFunding": 1.045432180096817e-05
+  },
+  {
+   "side": "long",
+   "symbol": "FF_XBTUSD_201225",
+   "price": 9399.749966754434,
+   "size": 20000,
+   "unrealizedPnl": 1199500.664911316,
+   "unrealizedFunding": null
+  },
+  {
+   "side": "long",
+   "symbol": "PF_DEFIUSD",
+   "price": 570,
+   "size": 1,
+   "unrealizedPnl": 12.34,
+   "unrealizedFunding": -0.0073428045972263895,
+   "pnlCurrency": "BTC",
+   "maxFixedLeverage": 5
+  }
+ ],
+ "serverTime": "2020-07-22T14:39:12.376Z"
+}

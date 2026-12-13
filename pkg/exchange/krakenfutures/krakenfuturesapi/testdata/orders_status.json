@@ -1,0 +1,52 @@
+{
+ "result": "success",
+ "serverTime": "2026-12-13T19:50:00.000Z",
+ "orders": [
+  {
+   "order": {
+    "type": "ORDER",
+    "orderId": "2ce038ae-c144-4de7-a0f1-82f7f4fca864",
+    "cliOrdId": "bbgo-test-1",
+    "symbol": "PF_XBTUSD",
+    "side": "buy",
+    "quantity": 0.001,
+    "filled": 0.0004,
+    "limitPrice": 24000,
+    "reduceOnly": false,
+    "timestamp": "2026-12-13T19:40:00.000Z",
+    "lastUpdateTimestamp": "2026-12-13T19:45:00.000Z",
+    "algoId": null,
+    "priceTriggerOptions": null,
+    "triggerTime": null
+   },
+   "status": "ENTERED_BOOK",
+   "updateReason": null,
+   "error": null
+  },
+  {
+   "order": {
+    "type": "TRIGGER_ORDER",
+    "orderId": "9c2cbcc8-14f6-42fe-a020-6e395babafd1",
+    "cliOrdId": null,
+    "symbol": "PF_XBTUSD",
+    "side": "sell",
+    "quantity": 0.001,
+    "filled": 0,
+    "limitPrice": 40000,
+    "reduceOnly": true,
+    "timestamp": "2026-12-13T19:41:00.000Z",
+    "lastUpdateTimestamp": "2026-12-13T19:41:00.000Z",
+    "algoId": null,
+    "priceTriggerOptions": {
+     "triggerPrice": 41000,
+     "triggerSide": "TRIGGER_BELOW",
+     "triggerSignal": "MARK_PRICE"
+    },
+    "triggerTime": null
+   },
+   "status": "TRIGGER_PLACED",
+   "updateReason": null,
+   "error": null
+  }
+ ]
+}
