@@ -1,6 +1,7 @@
 package indicatorv2
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -33,5 +34,21 @@ func TestKdj(t *testing.T) {
 	}
 	for i, v := range expectedJ {
 		assert.InDelta(t, v, ind.Slice[i], 0.01, "Expected KDJ.slice[%d] to be %v, but got %v", i, v, ind.Slice[i])
+	}
+}
+
+func TestKdjZeroRangeStaysFinite(t *testing.T) {
+	stream := &types.StandardStream{}
+	kLines := KLines(stream, "", "")
+	ind := KDJ(kLines, 1, 3, 3)
+
+	stream.EmitKLineClosed(types.KLine{Low: n(10), High: n(10), Close: n(10)})
+	assert.InDelta(t, 50, ind.Last(0), 0.0001)
+
+	stream.EmitKLineClosed(types.KLine{Low: n(10), High: n(12), Close: n(11)})
+	stream.EmitKLineClosed(types.KLine{Low: n(11), High: n(13), Close: n(12)})
+	for i := 0; i < ind.Length(); i++ {
+		v := ind.Last(i)
+		assert.False(t, math.IsNaN(v) || math.IsInf(v, 0), "J[%d]=%v", i, v)
 	}
 }
