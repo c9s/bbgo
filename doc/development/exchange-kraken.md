@@ -316,4 +316,11 @@ worktree too), and never log them. They only read the account, except that
 `TestExchange_PrivateOrderValidation` sends the AddOrder request of every supported order type
 with `validate=true` (checked by Kraken, not created), and a real post-only order at half the
 bid that is expected to fail for lack of funds; it skips that case when the account could pay.
-Not yet covered live: an order that rests or fills, and the executions channel reporting it.
+
+`TEST_KRAKEN_ORDER=1` adds `TestExchange_PrivateOrderLifecycle`, which creates real orders: two
+post-only buys of the minimum size at half the bid (`TEST_KRAKEN_ORDER_SYMBOL`, default
+BTCUSDC, about 1.5 USDC each), checked on the executions channel, in the open orders, by order
+id and client order id, in the amount held, and cancelled by order id and by client order id.
+Verified 2026-12-13: `pending_new → new → canceled`, the `new` report carrying only the id and
+status, the full cost held in the quote currency. Not yet covered live: a fill, and the trade
+on the executions channel.

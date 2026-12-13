@@ -2,8 +2,10 @@ package kraken
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path"
+	"sync"
 	"strconv"
 	"testing"
 	"time"
@@ -262,4 +264,182 @@ func TestStream_PrivateIntegration(t *testing.T) {
 	// stays connected past a few heartbeats
 	time.Sleep(3 * time.Second)
 	assert.NotNil(t, s.Conn)
+}
+
+// TestExchange_PrivateOrderLifecycle creates real orders, so it needs TEST_KRAKEN_ORDER=1 on
+// top of TEST_KRAKEN=1. Each order is a post-only buy of the minimum size at half the bid:
+// post-only is rejected rather than taking liquidity, and the price is far from any fill.
+// It checks the order on the executions channel, the open orders, the order queries, the
+// amount held, and the cancellation, by order id and by client order id.
+func TestExchange_PrivateOrderLifecycle(t *testing.T) {
+	ex := getPrivateExchangeOrSkip(t)
+	if os.Getenv("TEST_KRAKEN_ORDER") != "1" {
+		t.Skip("set TEST_KRAKEN_ORDER=1 to create and cancel real orders")
+	}
+
+	symbol := os.Getenv("TEST_KRAKEN_ORDER_SYMBOL")
+	if symbol == "" {
+		symbol = "BTCUSDC"
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	markets, err := ex.QueryMarkets(ctx)
+	require.NoError(t, err)
+	market, ok := markets[symbol]
+	require.True(t, ok, "no market %s", symbol)
+
+	ticker, err := ex.QueryTicker(ctx, symbol)
+	require.NoError(t, err)
+
+	price := market.TruncatePrice(ticker.Buy.Div(fixedpoint.NewFromInt(2)))
+	qty := market.MinQuantity
+	if minQty := market.MinNotional.Div(price).Mul(fixedpoint.NewFromFloat(1.1)); minQty.Compare(qty) > 0 {
+		qty = market.TruncateQuantity(minQty).Add(market.StepSize)
+	}
+
+	balances, err := ex.QueryAccountBalances(ctx)
+	require.NoError(t, err)
+	quoteBefore := balances[market.QuoteCurrency]
+	require.True(t, quoteBefore.Available.Compare(price.Mul(qty).Mul(fixedpoint.NewFromInt(2))) >= 0,
+		"not enough %s for two orders of %s", market.QuoteCurrency, price.Mul(qty))
+	t.Logf("%s: buy %s @ %s (bid %s), %s available %s", symbol, qty, price, ticker.Buy, market.QuoteCurrency, quoteBefore.Available)
+
+	// the private stream, recording the order updates
+	s := ex.NewStream().(*Stream)
+	authC := make(chan struct{}, 1)
+	var mu sync.Mutex
+	updates := map[string][]types.Order{}
+	s.OnAuth(func() { authC <- struct{}{} })
+	s.OnOrderUpdate(func(o types.Order) {
+		mu.Lock()
+		updates[o.UUID] = append(updates[o.UUID], o)
+		mu.Unlock()
+		t.Logf("order update %s %s %s %s %s qty=%s price=%s status=%s(%s) working=%v",
+			o.UUID, o.ClientOrderID, o.Symbol, o.Side, o.Type, o.Quantity, o.Price, o.Status, o.OriginalStatus, o.IsWorking)
+	})
+	s.OnTradeUpdate(func(tr types.Trade) { t.Errorf("unexpected trade: %+v", tr) })
+
+	require.NoError(t, s.Connect(ctx))
+	defer s.Close()
+	select {
+	case <-authC:
+	case <-ctx.Done():
+		t.Fatal("no auth event")
+	}
+
+	waitStatus := func(uuid string, status types.OrderStatus) types.Order {
+		var found types.Order
+		require.Eventually(t, func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			for _, o := range updates[uuid] {
+				if o.Status == status {
+					found = o
+					return true
+				}
+			}
+			return false
+		}, 15*time.Second, 100*time.Millisecond, "no %s update for %s", status, uuid)
+		return found
+	}
+
+	submit := func(clientOrderID string) *types.Order {
+		created, err := ex.SubmitOrder(ctx, types.SubmitOrder{
+			ClientOrderID: clientOrderID,
+			Symbol:        symbol,
+			Market:        market,
+			Side:          types.SideTypeBuy,
+			Type:          types.OrderTypeLimitMaker,
+			Quantity:      qty,
+			Price:         price,
+		})
+		require.NoError(t, err)
+		require.NotEmpty(t, created.UUID)
+
+		// never leave an order behind, whatever fails below
+		t.Cleanup(func() {
+			o, err := ex.QueryOrder(context.Background(), types.OrderQuery{Symbol: symbol, OrderUUID: created.UUID})
+			if err == nil && o.IsWorking {
+				t.Logf("cleanup: cancelling %s", created.UUID)
+				_ = ex.CancelOrders(context.Background(), *o)
+			}
+		})
+		return created
+	}
+
+	clientOrderID := fmt.Sprintf("bbgo-%d", time.Now().Unix()%1e10)
+	created := submit(clientOrderID)
+	t.Logf("created %s", created.UUID)
+
+	// the executions channel reports it, with the fields merged from the partial reports
+	update := waitStatus(created.UUID, types.OrderStatusNew)
+	assert.Equal(t, symbol, update.Symbol)
+	assert.Equal(t, types.SideTypeBuy, update.Side)
+	assert.Equal(t, types.OrderTypeLimitMaker, update.Type)
+	assert.Equal(t, clientOrderID, update.ClientOrderID)
+	assert.Equal(t, price.String(), update.Price.String())
+	assert.Equal(t, qty.String(), update.Quantity.String())
+	assert.Equal(t, hashStringID(created.UUID), update.OrderID)
+	assert.True(t, update.IsWorking)
+
+	open, err := ex.QueryOpenOrders(ctx, symbol)
+	require.NoError(t, err)
+	var listed *types.Order
+	for i := range open {
+		if open[i].UUID == created.UUID {
+			listed = &open[i]
+		}
+	}
+	require.NotNil(t, listed, "the order is in the open orders")
+	assert.Equal(t, types.OrderTypeLimitMaker, listed.Type)
+	assert.Equal(t, types.OrderStatusNew, listed.Status)
+	assert.Equal(t, clientOrderID, listed.ClientOrderID)
+
+	byID, err := ex.QueryOrder(ctx, types.OrderQuery{Symbol: symbol, OrderUUID: created.UUID})
+	require.NoError(t, err)
+	byClientID, err := ex.QueryOrder(ctx, types.OrderQuery{Symbol: symbol, ClientOrderID: clientOrderID})
+	require.NoError(t, err)
+	assert.Equal(t, created.UUID, byID.UUID)
+	assert.Equal(t, created.UUID, byClientID.UUID)
+	assert.Equal(t, price.String(), byID.Price.String())
+
+	// the order holds its cost (and the fee) in the quote currency
+	balances, err = ex.QueryAccountBalances(ctx)
+	require.NoError(t, err)
+	quoteHeld := balances[market.QuoteCurrency]
+	t.Logf("%s held %s, available %s", market.QuoteCurrency, quoteHeld.Locked, quoteHeld.Available)
+	assert.True(t, quoteHeld.Locked.Compare(price.Mul(qty)) >= 0, "the order cost is held")
+
+	trades, err := ex.QueryOrderTrades(ctx, types.OrderQuery{Symbol: symbol, OrderUUID: created.UUID})
+	require.NoError(t, err)
+	assert.Empty(t, trades)
+
+	// cancel by order id
+	require.NoError(t, ex.CancelOrders(ctx, *created))
+	canceled := waitStatus(created.UUID, types.OrderStatusCanceled)
+	assert.Equal(t, symbol, canceled.Symbol)
+	assert.False(t, canceled.IsWorking)
+
+	after, err := ex.QueryOrder(ctx, types.OrderQuery{Symbol: symbol, OrderUUID: created.UUID})
+	require.NoError(t, err)
+	assert.Equal(t, types.OrderStatusCanceled, after.Status)
+
+	// cancel by client order id
+	clientOrderID2 := clientOrderID + "b"
+	created2 := submit(clientOrderID2)
+	waitStatus(created2.UUID, types.OrderStatusNew)
+	require.NoError(t, ex.CancelOrders(ctx, types.Order{SubmitOrder: types.SubmitOrder{Symbol: symbol, ClientOrderID: clientOrderID2}}))
+	waitStatus(created2.UUID, types.OrderStatusCanceled)
+
+	// the order state of the stream is dropped once the orders are closed
+	s.stateMu.Lock()
+	assert.NotContains(t, s.orders, created.UUID)
+	assert.NotContains(t, s.orders, created2.UUID)
+	s.stateMu.Unlock()
+
+	balances, err = ex.QueryAccountBalances(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, quoteBefore.Available.String(), balances[market.QuoteCurrency].Available.String(), "nothing is spent")
 }
