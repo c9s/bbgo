@@ -516,7 +516,6 @@ func TestBudgetRepayment_PagesOnlyForResidualAssetBreach(t *testing.T) {
 	assert.Equal(t, []string{"ETH"}, calls)
 	require.Len(t, notifier.updates, 1)
 	require.Len(t, notifier.comments, 1)
-	assert.Contains(t, notifier.comments[0].message, "P1:")
 	assert.Contains(t, notifier.comments[0].message, "ETH budget is projected_exceeded")
 	assert.NotContains(t, notifier.comments[0].message, "Session budget")
 	assert.Equal(t, Number(38), notifier.updates[0].Budgets[1].Budget.MonthUSDT)
@@ -531,7 +530,6 @@ func TestBudgetRepayment_AlreadyChargedPagesImmediately(t *testing.T) {
 		}
 		w.tick(context.Background())
 		require.Len(t, notifier.comments, 1)
-		assert.Contains(t, notifier.comments[0].message, "P1:")
 		assert.Contains(t, notifier.comments[0].message, "Session budget is exceeded")
 	})
 

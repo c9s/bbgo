@@ -69,8 +69,6 @@ type InterestBudgetAlert struct {
 	// LimitsBorrow says the budgets limit what autoborrow borrows
 	// (budget.limitBorrow), so a reader knows why a borrow was not made
 	LimitsBorrow bool
-
-	RepayBeforeAlert bool
 }
 
 // interestBudgetAlertTimeLayout formats the update time of the alert, in UTC like its month
@@ -124,7 +122,7 @@ func (a *InterestBudgetAlert) SlackAttachment() slack.Attachment {
 	for _, line := range a.Budgets {
 		b := line.Budget
 		status := b.Status()
-		if status == margininterest.BudgetStatusExceeded || (a.RepayBeforeAlert && isOverBudget(status)) {
+		if status == margininterest.BudgetStatusExceeded {
 			color = "danger"
 		}
 
@@ -140,20 +138,13 @@ func (a *InterestBudgetAlert) SlackAttachment() slack.Attachment {
 		text += "\nUpdated at " + a.UpdatedAt.UTC().Format(interestBudgetAlertTimeLayout)
 	}
 
-	title := fmt.Sprintf("Interest Budget Alert: %s session", a.SessionName)
-	if a.RepayBeforeAlert && len(over) > 0 {
-		title = "P1: " + title
-	}
 	if a.LimitsBorrow {
-		text += "\nAutoborrow borrows only what these budgets can still pay for."
-		if !a.RepayBeforeAlert {
-			text += " Nothing is repaid."
-		}
+		text += "\nAutoborrow borrows only what these budgets can still pay for. Nothing is repaid."
 	}
 
 	return slack.Attachment{
 		Color:      color,
-		Title:      title,
+		Title:      fmt.Sprintf("Interest Budget Alert: %s session", a.SessionName),
 		Text:       text,
 		Fields:     fields,
 		Footer:     fmt.Sprintf("%s - month total (realized + projected) / budget", a.Exchange),
@@ -256,14 +247,13 @@ func (a *interestBudgetAlerter) reset() {
 
 func (a *interestBudgetAlerter) build(est *interestEstimate) *InterestBudgetAlert {
 	alert := &InterestBudgetAlert{
-		AlertID:          a.alertID,
-		AccountLabel:     a.session.GetAccountLabel(),
-		SessionName:      a.session.Name,
-		Exchange:         a.session.ExchangeName,
-		Month:            est.Month,
-		UpdatedAt:        est.Time,
-		LimitsBorrow:     a.limitsBorrow,
-		RepayBeforeAlert: a.repayBeforeAlert,
+		AlertID:      a.alertID,
+		AccountLabel: a.session.GetAccountLabel(),
+		SessionName:  a.session.Name,
+		Exchange:     a.session.ExchangeName,
+		Month:        est.Month,
+		UpdatedAt:    est.Time,
+		LimitsBorrow: a.limitsBorrow,
 	}
 
 	if est.Budget != nil {
@@ -338,13 +328,9 @@ func (a *interestBudgetAlerter) update(est *interestEstimate, chargedOnly bool) 
 	a.notifier.Update(alert)
 
 	if !a.open {
-		message := fmt.Sprintf("⚠️ Session %s is over its margin interest budget: %s.", a.session.Name, describeBudgets(over))
-		if a.repayBeforeAlert {
-			message = "P1: " + message
-		} else {
-			message += " Please repay the debt or review the strategy settings."
-		}
-		a.notifier.Comment(alert, message)
+		a.notifier.Comment(alert, fmt.Sprintf(
+			"⚠️ Session %s is over its margin interest budget: %s. Please repay the debt or review the strategy settings.",
+			a.session.Name, describeBudgets(over)))
 	} else {
 		for _, line := range alert.Budgets {
 			status := line.Budget.Status()
