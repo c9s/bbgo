@@ -86,7 +86,7 @@ func (w *interestEstimateWorker) nextBudgetRepayment(
 		repay := fixedpoint.Min(b.Available, b.Debt())
 		principal := repay.Sub(b.Interest)
 		ap := est.Projection.Assets[a]
-		candidate := log.WithFields(logrus.Fields{
+		assetLog := log.WithFields(logrus.Fields{
 			"asset":     a,
 			"available": b.Available.String(),
 			"borrowed":  b.Borrowed.String(),
@@ -95,30 +95,30 @@ func (w *interestEstimateWorker) nextBudgetRepayment(
 		})
 
 		if _, stale := w.priceFailed[a]; stale {
-			candidate.Info("interest budget repay: skip candidate, stale price")
+			assetLog.Info("interest budget repay: skip candidate, stale price")
 			continue
 		}
 		if before, tried := attempted[a]; tried && b.Debt().Compare(before) >= 0 {
-			candidate.WithField("debt_before", before.String()).
+			assetLog.WithField("debt_before", before.String()).
 				Info("interest budget repay: skip candidate, debt did not fall after the last repayment")
 			continue
 		}
 		if principal.Sign() <= 0 {
-			candidate.Info("interest budget repay: skip candidate, nothing left to repay principal")
+			assetLog.Info("interest budget repay: skip candidate, nothing left to repay principal")
 			continue
 		}
 		if !ap.RateOK || !ap.PriceOK {
-			candidate.Info("interest budget repay: skip candidate, missing rate or price")
+			assetLog.Info("interest budget repay: skip candidate, missing rate or price")
 			continue
 		}
 		price, ok := margininterest.PriceOf(w.pricer, a)
 		if !ok {
-			candidate.Info("interest budget repay: skip candidate, missing price")
+			assetLog.Info("interest budget repay: skip candidate, missing price")
 			continue
 		}
 		remaining := margininterest.ProjectInterest(b.Borrowed.Sub(principal), ap.HourlyRate, est.RemainingHours)
 		saved := ap.Interest.Mul(price).Sub(remaining.Mul(price))
-		candidate.WithFields(logrus.Fields{
+		assetLog.WithFields(logrus.Fields{
 			"price":       price.String(),
 			"hourly_rate": ap.HourlyRate.String(),
 			"saved_usdt":  saved.String(),
