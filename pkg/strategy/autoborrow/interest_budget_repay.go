@@ -75,8 +75,7 @@ func budgetsToRepay(est *interestEstimate) []budgetToRepay {
 // interest first; only principal stops accruing.
 func (w *interestEstimateWorker) nextBudgetRepayment(
 	log logrus.FieldLogger, est *interestEstimate, debts types.BalanceMap, budget budgetToRepay, attempted map[string]fixedpoint.Value,
-) (asset string, amount fixedpoint.Value) {
-	best := fixedpoint.Zero
+) (asset string, amount, saved fixedpoint.Value) {
 	for _, a := range sortedKeys(debts) {
 		if !budget.covers(a) {
 			continue
@@ -117,17 +116,17 @@ func (w *interestEstimateWorker) nextBudgetRepayment(
 			continue
 		}
 		remaining := margininterest.ProjectInterest(b.Borrowed.Sub(principal), ap.HourlyRate, est.RemainingHours)
-		saved := ap.Interest.Mul(price).Sub(remaining.Mul(price))
+		saving := ap.Interest.Mul(price).Sub(remaining.Mul(price))
 		assetLog.WithFields(logrus.Fields{
 			"price":       price.String(),
 			"hourly_rate": ap.HourlyRate.String(),
-			"saved_usdt":  saved.String(),
+			"saved_usdt":  saving.String(),
 		}).Info("interest budget repay: candidate")
-		if saved.Compare(best) > 0 {
-			asset, amount, best = a, repay, saved
+		if saving.Compare(saved) > 0 {
+			asset, amount, saved = a, repay, saving
 		}
 	}
-	return asset, amount
+	return asset, amount, saved
 }
 
 // repayBudgets goes through every budget. A budget whose charged interest is
@@ -198,7 +197,9 @@ func (w *interestEstimateWorker) repayBudget(
 	rates types.MarginNextHourlyInterestRateMap, charged margininterest.Realized,
 	attempted map[string]fixedpoint.Value, repayments *int,
 ) string {
-	for {
+	for round := 1; ; round++ {
+		log := log.WithField("round", round)
+
 		// The estimate may have spent minutes syncing history. Never spend a
 		// cached balance, or assume a successful request eliminated its forecast.
 		refreshStart := time.Now()
@@ -219,7 +220,7 @@ func (w *interestEstimateWorker) repayBudget(
 			return repayStopWithinBudget
 		}
 
-		asset, amount := w.nextBudgetRepayment(log, est, *debts, budget, attempted)
+		asset, amount, saved := w.nextBudgetRepayment(log, est, *debts, budget, attempted)
 		if asset == "" {
 			return repayStopNothingToRepay
 		}
@@ -228,9 +229,10 @@ func (w *interestEstimateWorker) repayBudget(
 		// A rejected or not-yet-visible repayment must not loop on the same debt.
 		attempted[asset] = (*debts)[asset].Debt()
 		repayment := log.WithFields(logrus.Fields{
-			"asset":  asset,
-			"amount": amount.String(),
-			"debt":   attempted[asset].String(),
+			"asset":      asset,
+			"amount":     amount.String(),
+			"debt":       attempted[asset].String(),
+			"saved_usdt": saved.String(),
 		})
 		repayment.Info("interest budget repay: repaying")
 		repayStart := time.Now()
