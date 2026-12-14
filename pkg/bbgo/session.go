@@ -209,11 +209,6 @@ type ExchangeSession struct {
 
 	IsInitialized bool `json:"-" yaml:"-"`
 
-	// OrderExecutor is the default order executor for the session
-	//
-	// Deprecated: use GeneralOrderExecutor instead
-	OrderExecutor *ExchangeOrderExecutor `json:"orderExecutor,omitempty" yaml:"orderExecutor,omitempty"`
-
 	// UserDataStream is the user data connection stream of the exchange
 	// This stream is used for managing user data, such as orders, trades, balances, etc.
 	UserDataStream types.Stream `json:"-" yaml:"-"`
@@ -334,11 +329,6 @@ func NewExchangeSession(name string, exchange types.Exchange) *ExchangeSession {
 	session.AccountValueCalculator = NewAccountValueCalculator(
 		session, priceSolver, currency2.USDT,
 	)
-
-	session.OrderExecutor = &ExchangeOrderExecutor{
-		// copy the notification system so that we can route
-		Session: session,
-	}
 
 	return session
 }
@@ -572,10 +562,6 @@ func (session *ExchangeSession) Init(ctx context.Context, environ *Environment) 
 			session.metricsBalancesUpdater(balances)
 			logger.Infof("session %s account balances:\n%s", session.Name, balances.NotZero().String())
 		}
-
-		// forward trade updates and order updates to the order executor
-		session.UserDataStream.OnTradeUpdate(session.OrderExecutor.EmitTradeUpdate)
-		session.UserDataStream.OnOrderUpdate(session.OrderExecutor.EmitOrderUpdate)
 
 		session.UserDataStream.OnBalanceSnapshot(func(balances types.BalanceMap) {
 			session.accountMutex.Lock()
@@ -1231,10 +1217,6 @@ func (session *ExchangeSession) InitExchange(name string, ex types.Exchange) err
 	session.positions = make(map[string]*types.Position)
 	session.standardIndicatorSets = make(map[string]*StandardIndicatorSet)
 	session.indicators = make(map[string]*IndicatorSet)
-	session.OrderExecutor = &ExchangeOrderExecutor{
-		// copy the notification system so that we can route
-		Session: session,
-	}
 
 	session.usedSymbols = make(map[string]struct{})
 	session.initializedSymbols = make(map[string]struct{})

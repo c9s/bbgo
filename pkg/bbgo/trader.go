@@ -76,6 +76,7 @@ type Trader struct {
 
 	crossExchangeStrategies []CrossExchangeStrategy
 	exchangeStrategies      map[string][]SingleExchangeStrategy
+	sessionOrderExecutors   map[*ExchangeSession]*ExchangeOrderExecutor
 
 	// gracefulShutdown is used for registering strategy's Shutdown calls
 	// when strategy implements Shutdown(ctx), the func ref will be stored in the callback.
@@ -86,9 +87,10 @@ type Trader struct {
 
 func NewTrader(environ *Environment) *Trader {
 	return &Trader{
-		environment:        environ,
-		exchangeStrategies: make(map[string][]SingleExchangeStrategy),
-		logger:             log.StandardLogger(),
+		environment:           environ,
+		exchangeStrategies:    make(map[string][]SingleExchangeStrategy),
+		sessionOrderExecutors: make(map[*ExchangeSession]*ExchangeOrderExecutor),
+		logger:                log.StandardLogger(),
 	}
 }
 
@@ -173,11 +175,18 @@ func (trader *Trader) RunSingleExchangeStrategy(
 }
 
 func (trader *Trader) getSessionOrderExecutor(sessionName string) OrderExecutor {
-	var session = trader.environment.sessions[sessionName]
+	session := trader.environment.sessions[sessionName]
+	if executor := trader.sessionOrderExecutors[session]; executor != nil {
+		return executor
+	}
 
-	// default to base order executor
-	var orderExecutor OrderExecutor = session.OrderExecutor
-	return orderExecutor
+	executor := &ExchangeOrderExecutor{Session: session}
+	if !session.PublicOnly {
+		session.UserDataStream.OnTradeUpdate(executor.EmitTradeUpdate)
+		session.UserDataStream.OnOrderUpdate(executor.EmitOrderUpdate)
+	}
+	trader.sessionOrderExecutors[session] = executor
+	return executor
 }
 
 func (trader *Trader) RunAllSingleExchangeStrategy(ctx context.Context) error {
@@ -244,7 +253,7 @@ func (trader *Trader) injectFieldsAndSubscribe(ctx context.Context) error {
 				if err := dynamic.ParseStructAndInject(strategy,
 					market,
 					session,
-					session.OrderExecutor,
+					trader.getSessionOrderExecutor(sessionName),
 					indicatorSet,
 					store,
 				); err != nil {
