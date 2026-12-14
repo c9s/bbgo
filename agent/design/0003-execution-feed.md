@@ -25,9 +25,10 @@ each trade **exactly once per process**. Consumers bind to the feed instead of
 
 - **Sources.** The stream, for latency. REST, for completeness, triggered by
   three things in order of precision: an order whose executed quantity exceeds
-  the trades seen for it (`QueryOrderTrades`); a stream reconnect, which
-  backfills from the last trade seen; and a periodic `QueryTrades` poll with an
-  overlapping lookback, as the last line of defence.
+  the trades seen for it (`QueryOrderTrades`, part of order reconciliation); a
+  stream reconnect, which backfills from shortly before the disconnect; and a
+  periodic `QueryTrades` poll with an overlapping lookback, as the last line of
+  defence.
 - **Scope.** Symbols registered with `Watch`/`Unwatch` (reference counted), plus
   symbols with open orders or recent fills, which are tracked automatically and
   expire after a TTL. Nothing else is polled.
@@ -85,6 +86,19 @@ collector never noticed, because it only sees one symbol.
 account, and the collector parks those without a known order in its
 `TradeStore`. At the old cap of 1,000 a busy neighbouring bot could evict real
 pending trades, so the cap is raised to 5,000.
+
+**The retry and batch trade queries wait for the fee.**
+`retry.QueryTradesUntilSuccessful(Lite)` — and `batch.TradeBatchQuery`, which
+calls it — treat a trade with `FeeProcessing` as an error and retry until the
+fee settles, so one unsettled trade holds back the whole page. The feed calls
+`QueryTrades` directly and pages by itself (next page from the last trade's time
+and ID, stopping on a page with nothing new), so a recovered trade is emitted at
+once and its fee follows through `OnTradeFeeUpdate`.
+
+**The de-duplication memory is bounded by the query window.** Every query
+starts within `max(lookback, maxBackfill)` of now, clamped to the feed's start,
+so a seen trade is forgotten after that window plus a margin for clock skew: a
+REST query can never return a trade the feed has forgotten.
 
 **`BindStream` asks for more than it uses.** `TradeCollector`, `OrderStore` and
 `ActiveOrderBook` take a whole `types.Stream` but only register trade and order
