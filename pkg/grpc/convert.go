@@ -287,6 +287,9 @@ func TransOrder(session *bbgo.ExchangeSession, order types.Order) *pb.Order {
 		ReduceOnly:       order.ReduceOnly,
 		TimeInForce:      TransTimeInForce(order.TimeInForce),
 		SideEffect:       TransSideEffect(order.MarginSideEffect),
+		AveragePrice:     order.AveragePrice.String(),
+		UpdatedAt:        order.UpdateTime.UnixMilli(),
+		IsWorking:        order.IsWorking,
 	}
 }
 

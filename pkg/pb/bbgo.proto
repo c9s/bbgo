@@ -185,6 +185,9 @@ message Order {
   bool reduce_only = 16;
   TimeInForce time_in_force = 17;
   SideEffect side_effect = 18;
+  string average_price = 19;
+  int64 updated_at = 20;
+  bool is_working = 21;
 }
 
 message SubmitOrder {
