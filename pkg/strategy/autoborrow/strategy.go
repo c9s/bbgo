@@ -746,6 +746,7 @@ func (s *Strategy) Run(ctx context.Context, orderExecutor bbgo.OrderExecutor, se
 
 	if cfg := s.InterestEstimate; cfg != nil && cfg.Interval.Duration() > 0 {
 		worker := newInterestEstimateWorker(s, session, cfg)
+		worker.repay = marginBorrowRepay.RepayMarginAsset
 		worker.syncedStore = bbgo.GetIsolationFromContext(ctx).GetPersistenceService().
 			NewStore(syncedStoreNamespace, session.ExchangeName.String(), session.Name)
 		release, err := worker.claimBudget()

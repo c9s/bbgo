@@ -21,9 +21,8 @@ import (
 // The alert is one live message per session, updated in place. It is raised
 // when a budget is exceeded or projected to be exceeded, and it lists every
 // budget of the session with its status. Below its title it says when its
-// figures were last updated. It only tells an operator: the alert repays
-// nothing and does not change borrowing. Whether the budgets limit borrowing
-// is set with interestEstimate.budget.limitBorrow, and the message says so.
+// figures were last updated. By default it only tells an operator. Borrowing
+// is controlled independently by interestEstimate.budget.limitBorrow.
 //
 //	interestBudgetAlert:
 //	  slack:
@@ -32,6 +31,11 @@ import (
 //	    - '<@USER_ID>'
 type InterestBudgetAlertConfig struct {
 	Slack *slackalert.SlackAlert `json:"slack,omitempty"`
+
+	// RepayBeforeAlert repays debt with available balances before alerting,
+	// for every budget that is projected over. A budget whose charged interest
+	// is already over is not repaid.
+	RepayBeforeAlert bool `json:"repayBeforeAlert,omitempty"`
 }
 
 // interestBudgetLine is one budget of the alert: the session budget or an asset budget
@@ -53,8 +57,8 @@ type InterestBudgetAlert struct {
 	// Month is the start of the UTC calendar month the budgets cover
 	Month time.Time
 
-	// UpdatedAt is when the tick the alert was built on started: the debts are
-	// read then, while realized interest is as of the last sync. The message is
+	// UpdatedAt is when the tick the alert was built on started. Debts are
+	// refreshed during repayment; realized interest is as of the last sync. The message is
 	// edited in place and keeps the time it was first posted, so without it a
 	// reader cannot tell a message that is still updated from one that is not.
 	UpdatedAt time.Time
@@ -65,6 +69,9 @@ type InterestBudgetAlert struct {
 	// LimitsBorrow says the budgets limit what autoborrow borrows
 	// (budget.limitBorrow), so a reader knows why a borrow was not made
 	LimitsBorrow bool
+
+	// RepayBeforeAlert says budget breaches are repaid before the alert opens
+	RepayBeforeAlert bool
 }
 
 // interestBudgetAlertTimeLayout formats the update time of the alert, in UTC like its month
@@ -135,7 +142,10 @@ func (a *InterestBudgetAlert) SlackAttachment() slack.Attachment {
 	}
 
 	if a.LimitsBorrow {
-		text += "\nAutoborrow borrows only what these budgets can still pay for. Nothing is repaid."
+		text += "\nAutoborrow borrows only what these budgets can still pay for."
+		if !a.RepayBeforeAlert {
+			text += " Nothing is repaid."
+		}
 	}
 
 	return slack.Attachment{
@@ -218,13 +228,16 @@ type interestBudgetAlerter struct {
 
 	// limitsBorrow says the budgets limit what autoborrow borrows
 	limitsBorrow bool
+
+	repayBeforeAlert bool
 }
 
 func newInterestBudgetAlerter(session *bbgo.ExchangeSession, config *InterestBudgetAlertConfig) *interestBudgetAlerter {
 	a := &interestBudgetAlerter{
-		session:  session,
-		notifier: &liveNoteBudgetNotifier{slack: config.Slack},
-		newID:    func() string { return uuid.New().String() },
+		session:          session,
+		notifier:         &liveNoteBudgetNotifier{slack: config.Slack},
+		newID:            func() string { return uuid.New().String() },
+		repayBeforeAlert: config.RepayBeforeAlert,
 	}
 	a.reset()
 	return a
@@ -240,13 +253,14 @@ func (a *interestBudgetAlerter) reset() {
 
 func (a *interestBudgetAlerter) build(est *interestEstimate) *InterestBudgetAlert {
 	alert := &InterestBudgetAlert{
-		AlertID:      a.alertID,
-		AccountLabel: a.session.GetAccountLabel(),
-		SessionName:  a.session.Name,
-		Exchange:     a.session.ExchangeName,
-		Month:        est.Month,
-		UpdatedAt:    est.Time,
-		LimitsBorrow: a.limitsBorrow,
+		AlertID:          a.alertID,
+		AccountLabel:     a.session.GetAccountLabel(),
+		SessionName:      a.session.Name,
+		Exchange:         a.session.ExchangeName,
+		Month:            est.Month,
+		UpdatedAt:        est.Time,
+		LimitsBorrow:     a.limitsBorrow,
+		RepayBeforeAlert: a.repayBeforeAlert,
 	}
 
 	if est.Budget != nil {
