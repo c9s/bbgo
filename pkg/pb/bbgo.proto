@@ -65,6 +65,21 @@ enum OrderType {
   IOC_LIMIT = 5;
 }
 
+enum TimeInForce {
+  TIME_IN_FORCE_UNSPECIFIED = 0;
+  GTC = 1;
+  IOC = 2;
+  FOK = 3;
+  GTT = 4;
+}
+
+enum SideEffect {
+  NO_SIDE_EFFECT = 0;
+  MARGIN_BUY = 1;
+  AUTO_REPAY = 2;
+  AUTO_BORROW_REPAY = 3;
+}
+
 message Empty {}
 
 message Error {
@@ -139,6 +154,9 @@ message Trade {
   string fee_currency = 9;
   string fee = 10;
   bool maker = 11;
+  uint64 order_id = 12;
+  string quote_quantity = 13;
+  optional string uuid = 14;
 }
 
 // https://maicoin.github.io/max-websocket-docs/#/public_ticker?id=success-response
@@ -167,6 +185,13 @@ message Order {
   string client_order_id = 14;
   int64 group_id = 15;
   int64 created_at = 10;
+  bool reduce_only = 16;
+  TimeInForce time_in_force = 17;
+  SideEffect side_effect = 18;
+  string average_price = 19;
+  int64 updated_at = 20;
+  bool is_working = 21;
+  optional string uuid = 22;
 }
 
 message SubmitOrder {
@@ -180,6 +205,9 @@ message SubmitOrder {
   OrderType order_type = 8;
   string client_order_id = 9;
   int64 group_id = 10;
+  bool reduce_only = 11;
+  TimeInForce time_in_force = 12;
+  SideEffect side_effect = 13;
 }
 
 // https://maicoin.github.io/max-websocket-docs/#/private_channels?id=account-response

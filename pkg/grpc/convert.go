@@ -99,18 +99,86 @@ func ToSide(side pb.Side) types.SideType {
 	return types.SideTypeBuy
 }
 
+// ToTimeInForce converts a protobuf time in force into a types.TimeInForce; unspecified or unknown values map to an empty string (exchange default).
+func ToTimeInForce(tif pb.TimeInForce) types.TimeInForce {
+	switch tif {
+	case pb.TimeInForce_GTC:
+		return types.TimeInForceGTC
+	case pb.TimeInForce_IOC:
+		return types.TimeInForceIOC
+	case pb.TimeInForce_FOK:
+		return types.TimeInForceFOK
+	case pb.TimeInForce_GTT:
+		return types.TimeInForceGTT
+	case pb.TimeInForce_TIME_IN_FORCE_UNSPECIFIED:
+		return ""
+	}
+
+	log.Warnf("unexpected time in force: %v", tif)
+	return ""
+}
+
+// TransTimeInForce converts a types.TimeInForce into a protobuf time in force, falling back to unspecified for unknown values.
+func TransTimeInForce(tif types.TimeInForce) pb.TimeInForce {
+	switch tif {
+	case types.TimeInForceGTC:
+		return pb.TimeInForce_GTC
+	case types.TimeInForceIOC:
+		return pb.TimeInForce_IOC
+	case types.TimeInForceFOK:
+		return pb.TimeInForce_FOK
+	case types.TimeInForceGTT:
+		return pb.TimeInForce_GTT
+	}
+
+	return pb.TimeInForce_TIME_IN_FORCE_UNSPECIFIED
+}
+
+// ToSideEffect converts a protobuf side effect into a types.MarginOrderSideEffectType, falling back to no side effect for unknown values.
+func ToSideEffect(sideEffect pb.SideEffect) types.MarginOrderSideEffectType {
+	switch sideEffect {
+	case pb.SideEffect_NO_SIDE_EFFECT:
+		return types.SideEffectTypeNoSideEffect
+	case pb.SideEffect_MARGIN_BUY:
+		return types.SideEffectTypeMarginBuy
+	case pb.SideEffect_AUTO_REPAY:
+		return types.SideEffectTypeAutoRepay
+	case pb.SideEffect_AUTO_BORROW_REPAY:
+		return types.SideEffectTypeAutoBorrowRepay
+	}
+
+	log.Warnf("unexpected side effect: %v", sideEffect)
+	return types.SideEffectTypeNoSideEffect
+}
+
+// TransSideEffect converts a types.MarginOrderSideEffectType into a protobuf side effect, falling back to no side effect for empty or unknown values.
+func TransSideEffect(sideEffect types.MarginOrderSideEffectType) pb.SideEffect {
+	switch sideEffect {
+	case types.SideEffectTypeMarginBuy:
+		return pb.SideEffect_MARGIN_BUY
+	case types.SideEffectTypeAutoRepay:
+		return pb.SideEffect_AUTO_REPAY
+	case types.SideEffectTypeAutoBorrowRepay:
+		return pb.SideEffect_AUTO_BORROW_REPAY
+	}
+
+	return pb.SideEffect_NO_SIDE_EFFECT
+}
+
 // ToSubmitOrders converts protobuf submit orders into types.SubmitOrder values.
 func ToSubmitOrders(pbOrders []*pb.SubmitOrder) (submitOrders []types.SubmitOrder) {
 	for _, pbOrder := range pbOrders {
 		submitOrders = append(submitOrders, types.SubmitOrder{
-			ClientOrderID: pbOrder.ClientOrderId,
-			Symbol:        pbOrder.Symbol,
-			Side:          ToSide(pbOrder.Side),
-			Type:          ToOrderType(pbOrder.OrderType),
-			Price:         fixedpoint.MustNewFromString(pbOrder.Price),
-			Quantity:      fixedpoint.MustNewFromString(pbOrder.Quantity),
-			StopPrice:     fixedpoint.MustNewFromString(pbOrder.StopPrice),
-			TimeInForce:   "",
+			ClientOrderID:    pbOrder.ClientOrderId,
+			Symbol:           pbOrder.Symbol,
+			Side:             ToSide(pbOrder.Side),
+			Type:             ToOrderType(pbOrder.OrderType),
+			Price:            fixedpoint.MustNewFromString(pbOrder.Price),
+			Quantity:         fixedpoint.MustNewFromString(pbOrder.Quantity),
+			StopPrice:        fixedpoint.MustNewFromString(pbOrder.StopPrice),
+			TimeInForce:      ToTimeInForce(pbOrder.TimeInForce),
+			ReduceOnly:       pbOrder.ReduceOnly,
+			MarginSideEffect: ToSideEffect(pbOrder.SideEffect),
 		})
 	}
 
@@ -133,17 +201,20 @@ func TransBalances(session *bbgo.ExchangeSession, balances types.BalanceMap) (pb
 // TransTrade converts a trade of the session into a protobuf trade.
 func TransTrade(session *bbgo.ExchangeSession, trade types.Trade) *pb.Trade {
 	return &pb.Trade{
-		Session:     session.Name,
-		Exchange:    trade.Exchange.String(),
-		Symbol:      trade.Symbol,
-		Id:          strconv.FormatUint(trade.ID, 10),
-		Price:       trade.Price.String(),
-		Quantity:    trade.Quantity.String(),
-		CreatedAt:   trade.Time.UnixMilli(),
-		Side:        TransSide(trade.Side),
-		FeeCurrency: trade.FeeCurrency,
-		Fee:         trade.Fee.String(),
-		Maker:       trade.IsMaker,
+		Session:       session.Name,
+		Exchange:      trade.Exchange.String(),
+		Symbol:        trade.Symbol,
+		Id:            strconv.FormatUint(trade.ID, 10),
+		Price:         trade.Price.String(),
+		Quantity:      trade.Quantity.String(),
+		CreatedAt:     trade.Time.UnixMilli(),
+		Side:          TransSide(trade.Side),
+		FeeCurrency:   trade.FeeCurrency,
+		Fee:           trade.Fee.String(),
+		Maker:         trade.IsMaker,
+		OrderId:       trade.OrderID,
+		QuoteQuantity: trade.QuoteQuantity.String(),
+		Uuid:          optionalString(trade.OrderUUID),
 	}
 }
 
@@ -157,16 +228,17 @@ func TransMarketTrade(session *bbgo.ExchangeSession, marketTrade types.Trade) *p
 		Event:    pb.Event_UPDATE,
 		Trades: []*pb.Trade{
 			{
-				Exchange:    marketTrade.Exchange.String(),
-				Symbol:      marketTrade.Symbol,
-				Id:          strconv.FormatUint(marketTrade.ID, 10),
-				Price:       marketTrade.Price.String(),
-				Quantity:    marketTrade.Quantity.String(),
-				CreatedAt:   marketTrade.Time.UnixMilli(),
-				Side:        TransSide(marketTrade.Side),
-				FeeCurrency: marketTrade.FeeCurrency,
-				Fee:         marketTrade.Fee.String(),
-				Maker:       marketTrade.IsMaker,
+				Exchange:      marketTrade.Exchange.String(),
+				Symbol:        marketTrade.Symbol,
+				Id:            strconv.FormatUint(marketTrade.ID, 10),
+				Price:         marketTrade.Price.String(),
+				Quantity:      marketTrade.Quantity.String(),
+				CreatedAt:     marketTrade.Time.UnixMilli(),
+				Side:          TransSide(marketTrade.Side),
+				FeeCurrency:   marketTrade.FeeCurrency,
+				Fee:           marketTrade.Fee.String(),
+				Maker:         marketTrade.IsMaker,
+				QuoteQuantity: marketTrade.QuoteQuantity.String(),
 			},
 		},
 	}
@@ -216,7 +288,22 @@ func TransOrder(session *bbgo.ExchangeSession, order types.Order) *pb.Order {
 		ExecutedQuantity: order.ExecutedQuantity.String(),
 		ClientOrderId:    order.ClientOrderID,
 		GroupId:          int64(order.GroupID),
+		ReduceOnly:       order.ReduceOnly,
+		TimeInForce:      TransTimeInForce(order.TimeInForce),
+		SideEffect:       TransSideEffect(order.MarginSideEffect),
+		AveragePrice:     order.AveragePrice.String(),
+		UpdatedAt:        order.UpdateTime.UnixMilli(),
+		IsWorking:        order.IsWorking,
+		Uuid:             optionalString(order.UUID),
 	}
+}
+
+// optionalString returns a pointer to s for a proto3 optional field, or nil when s is empty.
+func optionalString(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 // TransKLine converts a kline of the session into a protobuf kline.
