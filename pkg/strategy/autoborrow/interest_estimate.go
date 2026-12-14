@@ -745,7 +745,7 @@ func (w *interestEstimateWorker) tick(ctx context.Context) *interestEstimate {
 	sort.Strings(est.SyncFailed)
 
 	w.projectMonth(est, debts, rates, charged)
-	if a := w.budgetAlerter; a != nil && a.repayBeforeAlert && est.needsBudgetRepayment() {
+	if a := w.budgetAlerter; a != nil && a.repayBeforeAlert {
 		debts = w.repayBudgets(ctx, est, debts, rates, charged)
 	}
 	for range est.Projection.MissingPrice {

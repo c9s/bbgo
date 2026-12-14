@@ -91,7 +91,7 @@ exchangeStrategies:
     # when a budget is over. An asset budget can only repay that asset; a session budget can repay
     # any debt. The asset whose repayable principal saves the most interest in USDT goes first.
     # Balances are refreshed after each repayment; no more is repaid once the breach clears.
-    # Interest already charged over the session budget alerts right away. Existing safety repayments are unchanged.
+    # A budget whose charged interest is already over is not repaid. Existing safety repayments are unchanged.
     # interestBudgetAlert:
     #   repayBeforeAlert: true   # default false; independent of budget.limitBorrow
     #   slack:

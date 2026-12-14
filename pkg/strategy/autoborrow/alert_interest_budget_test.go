@@ -521,7 +521,7 @@ func TestBudgetRepayment_AlertsOnlyForResidualAssetBreach(t *testing.T) {
 	assert.Equal(t, Number(38), notifier.updates[0].Budgets[1].Budget.MonthUSDT)
 }
 
-func TestBudgetRepayment_SessionChargedOverBudgetAlertsWithoutRepaying(t *testing.T) {
+func TestBudgetRepayment_ChargedOverBudgetAlertsWithoutRepaying(t *testing.T) {
 	w, notifier, _ := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(10)}, "11")
 	w.repay = func(context.Context, string, fixedpoint.Value) error {
 		t.Fatal("repayment cannot undo charged interest")
@@ -532,22 +532,22 @@ func TestBudgetRepayment_SessionChargedOverBudgetAlertsWithoutRepaying(t *testin
 	assert.Contains(t, notifier.comments[0].message, "Session budget is exceeded")
 }
 
-func TestBudgetRepayment_AssetChargedOverBudgetStillRepays(t *testing.T) {
-	budget := &InterestBudgetConfig{Assets: map[string]fixedpoint.Value{"USDT": Number(10)}}
+func TestBudgetRepayment_SkipsChargedBudgetAndRepaysTheOthers(t *testing.T) {
+	budget := &InterestBudgetConfig{MonthlyUSDT: Number(171), Assets: map[string]fixedpoint.Value{"USDT": Number(10)}}
 	w, notifier, account := newRepaymentTestWorker(t, budget, "11")
 	var calls []string
-	w.repay = func(_ context.Context, asset string, amount fixedpoint.Value) error {
+	w.repay = func(_ context.Context, asset string, _ fixedpoint.Value) error {
 		require.Empty(t, notifier.updates)
-		require.Equal(t, "USDT", asset)
-		require.Equal(t, Number(50), amount)
 		calls = append(calls, asset)
-		account.SetBalance(asset, debtBalance(asset, fixedpoint.Zero, Number(950)))
+		account.SetBalance(asset, debtBalance(asset, Number(4), fixedpoint.Zero))
 		return nil
 	}
-	w.tick(context.Background())
-	assert.Equal(t, []string{"USDT"}, calls)
+	est := w.tick(context.Background())
+	assert.Equal(t, []string{testBTC}, calls, "the session budget is repaid; the charged USDT budget is not")
+	assert.Equal(t, margininterest.BudgetStatusOK, est.Budget.Status())
 	require.Len(t, notifier.comments, 1)
 	assert.Contains(t, notifier.comments[0].message, "USDT budget is exceeded")
+	assert.NotContains(t, notifier.comments[0].message, "Session budget")
 }
 
 func TestBudgetRepayment_FailedRepaymentDoesNotPreventTheNext(t *testing.T) {

@@ -32,9 +32,9 @@ import (
 type InterestBudgetAlertConfig struct {
 	Slack *slackalert.SlackAlert `json:"slack,omitempty"`
 
-	// RepayBeforeAlert repays debt with available balances before alerting on
-	// a budget that is over, unless the interest already charged is over the
-	// session budget.
+	// RepayBeforeAlert repays debt with available balances before alerting,
+	// for every budget that is projected over. A budget whose charged interest
+	// is already over is not repaid.
 	RepayBeforeAlert bool `json:"repayBeforeAlert,omitempty"`
 }
 
