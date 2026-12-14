@@ -87,11 +87,11 @@ exchangeStrategies:
     # interestEstimate.budget is exceeded or projected to be exceeded. The message lists every budget
     # with its status and is updated in place (it says when, below the title); it is resolved when
     # no budget is over any more.
-    # By default it only notifies. Set repayBeforeAlert to use available balances before paging P1
+    # By default it only notifies. Set repayBeforeAlert to use available balances before alerting
     # for a projected breach. An asset budget can only repay that asset; a session budget can repay
     # any debt. The asset whose repayable principal saves the most interest in USDT goes first.
     # Balances are refreshed after each repayment; no more is repaid once the breach clears.
-    # Interest already charged over budget pages immediately. Existing safety repayments are unchanged.
+    # Interest already charged over budget alerts immediately. Existing safety repayments are unchanged.
     # interestBudgetAlert:
     #   repayBeforeAlert: true   # default false; independent of budget.limitBorrow
     #   slack:

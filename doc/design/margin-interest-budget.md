@@ -3,7 +3,7 @@
 - Status: Accepted
 - Affected areas: `pkg/strategy/autoborrow`, `pkg/accounting/margininterest`, `pkg/service`, `pkg/bbgo` (session names), and two database tables (`margin_interests` and `margin_interest_valuations`).
 
-**Update:** The alert-only behavior described below remains the default. Operators can now [enable repayment before P1](#optional-repayment-before-p1) without changing the borrow limit or existing safety repayments.
+**Update:** The alert-only behavior described below remains the default. Operators can now [enable repayment before alerting](#optional-repayment-before-alerting) without changing the borrow limit or existing safety repayments.
 
 ## Goal
 
@@ -241,11 +241,11 @@ stateDiagram-v2
 - **While the alert is open, the message notes when budgets are limiting borrowing**, so a reader immediately knows why `autoborrow` stopped borrowing.
 - **Alert state lives in memory.** If `bbgo` restarts while a session is still over budget, it opens a new alert message.
 
-#### Optional repayment before P1
+#### Optional repayment before alerting
 
 With `interestBudgetAlert.repayBeforeAlert: true`, a projected breach starts a separate repayment pass. A session breach covers all debts; an asset breach covers only that asset. The pass ranks eligible assets by how much month-end interest their available funds can eliminate in USDT. A repayment is capped at the smaller of available balance and debt. Unpaid interest is settled first; only the rest reduces the principal used in the projection.
 
-The pass repays the asset with the greatest saving, rereads the account and reranks. It stops as soon as the breach clears. If no available repayment can clear the remaining breach, the existing budget alert is sent unchanged; its Slack channel makes it a P1. A failed account refresh defers the projected page rather than treating a pre-repayment balance as confirmation. Interest already charged over budget pages immediately, without waiting for repayments for any other budget.
+The pass repays the asset with the greatest saving, rereads the account and reranks. It stops as soon as the breach clears. If no available repayment can clear the remaining breach, the budget alert opens. A failed account refresh defers the projected alert rather than treating a pre-repayment balance as confirmation. Interest already charged over budget alerts immediately, without waiting for repayments for any other budget.
 
 ### The borrow limit
 

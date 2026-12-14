@@ -69,6 +69,9 @@ type InterestBudgetAlert struct {
 	// LimitsBorrow says the budgets limit what autoborrow borrows
 	// (budget.limitBorrow), so a reader knows why a borrow was not made
 	LimitsBorrow bool
+
+	// RepayBeforeAlert says budget breaches are repaid before the alert opens
+	RepayBeforeAlert bool
 }
 
 // interestBudgetAlertTimeLayout formats the update time of the alert, in UTC like its month
@@ -139,7 +142,10 @@ func (a *InterestBudgetAlert) SlackAttachment() slack.Attachment {
 	}
 
 	if a.LimitsBorrow {
-		text += "\nAutoborrow borrows only what these budgets can still pay for. Nothing is repaid."
+		text += "\nAutoborrow borrows only what these budgets can still pay for."
+		if !a.RepayBeforeAlert {
+			text += " Nothing is repaid."
+		}
 	}
 
 	return slack.Attachment{
@@ -247,13 +253,14 @@ func (a *interestBudgetAlerter) reset() {
 
 func (a *interestBudgetAlerter) build(est *interestEstimate) *InterestBudgetAlert {
 	alert := &InterestBudgetAlert{
-		AlertID:      a.alertID,
-		AccountLabel: a.session.GetAccountLabel(),
-		SessionName:  a.session.Name,
-		Exchange:     a.session.ExchangeName,
-		Month:        est.Month,
-		UpdatedAt:    est.Time,
-		LimitsBorrow: a.limitsBorrow,
+		AlertID:          a.alertID,
+		AccountLabel:     a.session.GetAccountLabel(),
+		SessionName:      a.session.Name,
+		Exchange:         a.session.ExchangeName,
+		Month:            est.Month,
+		UpdatedAt:        est.Time,
+		LimitsBorrow:     a.limitsBorrow,
+		RepayBeforeAlert: a.repayBeforeAlert,
 	}
 
 	if est.Budget != nil {

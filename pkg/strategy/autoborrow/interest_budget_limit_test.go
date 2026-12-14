@@ -963,4 +963,7 @@ func TestInterestBudgetAlert_SaysWhenTheBudgetsLimitBorrowing(t *testing.T) {
 	alert.LimitsBorrow = true
 	assert.Contains(t, alert.SlackAttachment().Text,
 		"\nUpdated at 2026-11-15 10:20:00 UTC\nAutoborrow borrows only what these budgets can still pay for. Nothing is repaid.")
+
+	alert.RepayBeforeAlert = true
+	assert.NotContains(t, alert.SlackAttachment().Text, "Nothing is repaid")
 }
