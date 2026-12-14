@@ -201,17 +201,20 @@ func TransBalances(session *bbgo.ExchangeSession, balances types.BalanceMap) (pb
 // TransTrade converts a trade of the session into a protobuf trade.
 func TransTrade(session *bbgo.ExchangeSession, trade types.Trade) *pb.Trade {
 	return &pb.Trade{
-		Session:     session.Name,
-		Exchange:    trade.Exchange.String(),
-		Symbol:      trade.Symbol,
-		Id:          strconv.FormatUint(trade.ID, 10),
-		Price:       trade.Price.String(),
-		Quantity:    trade.Quantity.String(),
-		CreatedAt:   trade.Time.UnixMilli(),
-		Side:        TransSide(trade.Side),
-		FeeCurrency: trade.FeeCurrency,
-		Fee:         trade.Fee.String(),
-		Maker:       trade.IsMaker,
+		Session:       session.Name,
+		Exchange:      trade.Exchange.String(),
+		Symbol:        trade.Symbol,
+		Id:            strconv.FormatUint(trade.ID, 10),
+		Price:         trade.Price.String(),
+		Quantity:      trade.Quantity.String(),
+		CreatedAt:     trade.Time.UnixMilli(),
+		Side:          TransSide(trade.Side),
+		FeeCurrency:   trade.FeeCurrency,
+		Fee:           trade.Fee.String(),
+		Maker:         trade.IsMaker,
+		OrderId:       trade.OrderID,
+		QuoteQuantity: trade.QuoteQuantity.String(),
+		Uuid:          optionalString(trade.OrderUUID),
 	}
 }
 
@@ -225,16 +228,17 @@ func TransMarketTrade(session *bbgo.ExchangeSession, marketTrade types.Trade) *p
 		Event:    pb.Event_UPDATE,
 		Trades: []*pb.Trade{
 			{
-				Exchange:    marketTrade.Exchange.String(),
-				Symbol:      marketTrade.Symbol,
-				Id:          strconv.FormatUint(marketTrade.ID, 10),
-				Price:       marketTrade.Price.String(),
-				Quantity:    marketTrade.Quantity.String(),
-				CreatedAt:   marketTrade.Time.UnixMilli(),
-				Side:        TransSide(marketTrade.Side),
-				FeeCurrency: marketTrade.FeeCurrency,
-				Fee:         marketTrade.Fee.String(),
-				Maker:       marketTrade.IsMaker,
+				Exchange:      marketTrade.Exchange.String(),
+				Symbol:        marketTrade.Symbol,
+				Id:            strconv.FormatUint(marketTrade.ID, 10),
+				Price:         marketTrade.Price.String(),
+				Quantity:      marketTrade.Quantity.String(),
+				CreatedAt:     marketTrade.Time.UnixMilli(),
+				Side:          TransSide(marketTrade.Side),
+				FeeCurrency:   marketTrade.FeeCurrency,
+				Fee:           marketTrade.Fee.String(),
+				Maker:         marketTrade.IsMaker,
+				QuoteQuantity: marketTrade.QuoteQuantity.String(),
 			},
 		},
 	}
@@ -290,7 +294,16 @@ func TransOrder(session *bbgo.ExchangeSession, order types.Order) *pb.Order {
 		AveragePrice:     order.AveragePrice.String(),
 		UpdatedAt:        order.UpdateTime.UnixMilli(),
 		IsWorking:        order.IsWorking,
+		Uuid:             optionalString(order.UUID),
 	}
+}
+
+// optionalString returns a pointer to s for a proto3 optional field, or nil when s is empty.
+func optionalString(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 // TransKLine converts a kline of the session into a protobuf kline.

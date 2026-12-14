@@ -154,6 +154,9 @@ message Trade {
   string fee_currency = 9;
   string fee = 10;
   bool maker = 11;
+  uint64 order_id = 12;
+  string quote_quantity = 13;
+  optional string uuid = 14;
 }
 
 // https://maicoin.github.io/max-websocket-docs/#/public_ticker?id=success-response
@@ -188,6 +191,7 @@ message Order {
   string average_price = 19;
   int64 updated_at = 20;
   bool is_working = 21;
+  optional string uuid = 22;
 }
 
 message SubmitOrder {
