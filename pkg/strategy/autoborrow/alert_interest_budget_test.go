@@ -500,7 +500,7 @@ func TestBudgetRepayment_ReranksFromRefreshedBalances(t *testing.T) {
 	assert.Empty(t, notifier.comments)
 }
 
-func TestBudgetRepayment_PagesOnlyForResidualAssetBreach(t *testing.T) {
+func TestBudgetRepayment_AlertsOnlyForResidualAssetBreach(t *testing.T) {
 	budget := &InterestBudgetConfig{MonthlyUSDT: Number(200), Assets: map[string]fixedpoint.Value{"ETH": Number(37)}}
 	w, notifier, account := newRepaymentTestWorker(t, budget, "")
 	var calls []string
@@ -521,37 +521,33 @@ func TestBudgetRepayment_PagesOnlyForResidualAssetBreach(t *testing.T) {
 	assert.Equal(t, Number(38), notifier.updates[0].Budgets[1].Budget.MonthUSDT)
 }
 
-func TestBudgetRepayment_AlreadyChargedPagesImmediately(t *testing.T) {
-	t.Run("no repayment for sunk charges", func(t *testing.T) {
-		w, notifier, _ := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(10)}, "11")
-		w.repay = func(context.Context, string, fixedpoint.Value) error {
-			t.Fatal("repayment cannot undo charged interest")
-			return nil
-		}
-		w.tick(context.Background())
-		require.Len(t, notifier.comments, 1)
-		assert.Contains(t, notifier.comments[0].message, "Session budget is exceeded")
-	})
+func TestBudgetRepayment_SessionChargedOverBudgetAlertsWithoutRepaying(t *testing.T) {
+	w, notifier, _ := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(10)}, "11")
+	w.repay = func(context.Context, string, fixedpoint.Value) error {
+		t.Fatal("repayment cannot undo charged interest")
+		return nil
+	}
+	w.tick(context.Background())
+	require.Len(t, notifier.comments, 1)
+	assert.Contains(t, notifier.comments[0].message, "Session budget is exceeded")
+}
 
-	t.Run("do not wait for an independent repairable budget", func(t *testing.T) {
-		budget := &InterestBudgetConfig{MonthlyUSDT: Number(171), Assets: map[string]fixedpoint.Value{"USDT": Number(10)}}
-		w, notifier, account := newRepaymentTestWorker(t, budget, "11")
-		var calls []string
-		w.repay = func(_ context.Context, asset string, _ fixedpoint.Value) error {
-			require.Len(t, notifier.comments, 1)
-			assert.Contains(t, notifier.comments[0].message, "USDT budget is exceeded")
-			assert.NotContains(t, notifier.comments[0].message, "Session budget")
-			require.Equal(t, testBTC, asset)
-			calls = append(calls, asset)
-			account.SetBalance(asset, debtBalance(asset, Number(4), fixedpoint.Zero))
-			return nil
-		}
-		est := w.tick(context.Background())
-		assert.Equal(t, []string{testBTC}, calls)
-		assert.Equal(t, margininterest.BudgetStatusOK, est.Budget.Status())
-		assert.Equal(t, margininterest.BudgetStatusExceeded, est.AssetBudgets["USDT"].Status())
-		assert.Len(t, notifier.comments, 1)
-	})
+func TestBudgetRepayment_AssetChargedOverBudgetStillRepays(t *testing.T) {
+	budget := &InterestBudgetConfig{Assets: map[string]fixedpoint.Value{"USDT": Number(10)}}
+	w, notifier, account := newRepaymentTestWorker(t, budget, "11")
+	var calls []string
+	w.repay = func(_ context.Context, asset string, amount fixedpoint.Value) error {
+		require.Empty(t, notifier.updates)
+		require.Equal(t, "USDT", asset)
+		require.Equal(t, Number(50), amount)
+		calls = append(calls, asset)
+		account.SetBalance(asset, debtBalance(asset, fixedpoint.Zero, Number(950)))
+		return nil
+	}
+	w.tick(context.Background())
+	assert.Equal(t, []string{"USDT"}, calls)
+	require.Len(t, notifier.comments, 1)
+	assert.Contains(t, notifier.comments[0].message, "USDT budget is exceeded")
 }
 
 func TestBudgetRepayment_FailedRepaymentDoesNotPreventTheNext(t *testing.T) {
@@ -592,7 +588,7 @@ func TestBudgetRepayment_UsesFundsStillAvailableAfterPartialRepayment(t *testing
 	assert.Empty(t, notifier.updates)
 }
 
-func TestBudgetRepayment_UnconfirmedRepaymentDoesNotPage(t *testing.T) {
+func TestBudgetRepayment_AccountUpdateFailureStopsRepayingAndAlerts(t *testing.T) {
 	w, notifier, account := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(160)}, "")
 	ex := mocks.NewMockExchange(gomock.NewController(t))
 	ex.EXPECT().QueryAccount(gomock.Any()).Return(account, nil).Times(2)
@@ -605,5 +601,6 @@ func TestBudgetRepayment_UnconfirmedRepaymentDoesNotPage(t *testing.T) {
 	}
 	w.tick(context.Background())
 	assert.Equal(t, []string{testBTC}, calls)
-	assert.Empty(t, notifier.updates, "the pre-repayment projection is not a confirmed residual breach")
+	require.Len(t, notifier.comments, 1)
+	assert.Contains(t, notifier.comments[0].message, "Session budget is projected_exceeded")
 }

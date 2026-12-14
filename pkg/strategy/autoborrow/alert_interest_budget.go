@@ -2,7 +2,6 @@ package autoborrow
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -33,8 +32,9 @@ import (
 type InterestBudgetAlertConfig struct {
 	Slack *slackalert.SlackAlert `json:"slack,omitempty"`
 
-	// RepayBeforeAlert uses available balances to reduce a projected breach
-	// before paging. Interest already charged over budget pages immediately.
+	// RepayBeforeAlert repays debt with available balances before alerting on
+	// a budget that is over, unless the interest already charged is over the
+	// session budget.
 	RepayBeforeAlert bool `json:"repayBeforeAlert,omitempty"`
 }
 
@@ -285,7 +285,7 @@ func (a *interestBudgetAlerter) build(est *interestEstimate) *InterestBudgetAler
 // budget being fine again.
 //
 // A new month is a new alert. The message of the past month keeps its last state.
-func (a *interestBudgetAlerter) update(est *interestEstimate, chargedOnly bool) {
+func (a *interestBudgetAlerter) update(est *interestEstimate) {
 	if est.Budget == nil && len(est.AssetBudgets) == 0 {
 		return
 	}
@@ -299,18 +299,6 @@ func (a *interestBudgetAlerter) update(est *interestEstimate, chargedOnly bool) 
 	}
 
 	alert := a.build(est)
-	if chargedOnly {
-		// Other scopes may still be repairable. Page only for new, irreversible
-		// breaches now; the normal end-of-tick update reports the settled scopes.
-		alert.Budgets = slices.DeleteFunc(alert.Budgets, func(line interestBudgetLine) bool {
-			return !line.Budget.Exceeded
-		})
-		if !slices.ContainsFunc(alert.Budgets, func(line interestBudgetLine) bool {
-			return a.statuses[line.Subject] != margininterest.BudgetStatusExceeded
-		}) {
-			return
-		}
-	}
 	over := alert.over()
 
 	stillOpen := len(over) > 0

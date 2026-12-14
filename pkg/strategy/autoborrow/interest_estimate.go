@@ -704,7 +704,7 @@ func (w *interestEstimateWorker) tick(ctx context.Context) *interestEstimate {
 	// realized is [month start, floor(now)+1h), projected is the hours after floor(now)
 	realizedRange, hours := month.SplitAt(now)
 
-	debts, fresh := w.loadDebts(ctx)
+	debts := w.loadDebts(ctx)
 	borrowed := sortedKeys(debts)
 	configured := w.configAssets()
 	w.reportBudgetAssetsOutside(configured)
@@ -745,9 +745,8 @@ func (w *interestEstimateWorker) tick(ctx context.Context) *interestEstimate {
 	sort.Strings(est.SyncFailed)
 
 	w.projectMonth(est, debts, rates, charged)
-	if a := w.budgetAlerter; a != nil && a.repayBeforeAlert && est.hasProjectedBreach() {
-		a.update(est, true)
-		debts, fresh = w.repayProjectedBudgets(ctx, est, debts, rates, charged)
+	if a := w.budgetAlerter; a != nil && a.repayBeforeAlert && est.needsBudgetRepayment() {
+		debts = w.repayBudgets(ctx, est, debts, rates, charged)
 	}
 	for range est.Projection.MissingPrice {
 		w.countError("price")
@@ -764,8 +763,8 @@ func (w *interestEstimateWorker) tick(ctx context.Context) *interestEstimate {
 
 	w.log(est, rates)
 	w.publish(est)
-	if a := w.budgetAlerter; a != nil {
-		a.update(est, a.repayBeforeAlert && !fresh)
+	if w.budgetAlerter != nil {
+		w.budgetAlerter.update(est)
 	}
 	return est
 }
@@ -898,7 +897,7 @@ func (w *interestEstimateWorker) budgetBasis(
 	return basis
 }
 
-func (w *interestEstimateWorker) loadDebts(ctx context.Context) (debts types.BalanceMap, fresh bool) {
+func (w *interestEstimateWorker) loadDebts(ctx context.Context) types.BalanceMap {
 	account, err := w.session.UpdateAccount(ctx)
 	if err != nil {
 		w.logger.WithError(err).Warnf("interest estimate: unable to update account, using the cached account")
@@ -907,10 +906,10 @@ func (w *interestEstimateWorker) loadDebts(ctx context.Context) (debts types.Bal
 	}
 
 	if account == nil {
-		return types.BalanceMap{}, false
+		return types.BalanceMap{}
 	}
 
-	return account.Balances().Debts(), err == nil
+	return account.Balances().Debts()
 }
 
 // startMonth forgets the assets covered in an earlier month. The ones that had

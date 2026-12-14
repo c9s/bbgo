@@ -8,27 +8,36 @@ import (
 	"github.com/c9s/bbgo/pkg/types"
 )
 
-func (est *interestEstimate) hasProjectedBreach() bool {
-	if est.Budget != nil && est.Budget.Status() == margininterest.BudgetStatusProjectedExceeded {
-		return true
+// needsBudgetRepayment reports whether a budget is over and repaying may bring
+// it back. Interest already charged over the session budget cannot be repaid
+// away, so it is alerted without repaying.
+func (est *interestEstimate) needsBudgetRepayment() bool {
+	if est.Budget != nil {
+		if est.Budget.Exceeded {
+			return false
+		}
+		if est.Budget.ProjectedExceeded {
+			return true
+		}
 	}
 	for _, b := range est.AssetBudgets {
-		if b.Status() == margininterest.BudgetStatusProjectedExceeded {
+		if isOverBudget(b.Status()) {
 			return true
 		}
 	}
 	return false
 }
 
-// nextBudgetRepayment ranks only debts that count toward a repairable breach.
-// Repayments settle outstanding interest first; only principal stops accruing.
+// nextBudgetRepayment picks, among the debts of the budgets that are over, the
+// repayment that removes the most projected interest in USDT. Repayments settle
+// outstanding interest first; only principal stops accruing.
 func (w *interestEstimateWorker) nextBudgetRepayment(
 	est *interestEstimate, debts types.BalanceMap, attempted map[string]fixedpoint.Value,
 ) (asset string, amount fixedpoint.Value) {
-	sessionOver := est.Budget != nil && est.Budget.Status() == margininterest.BudgetStatusProjectedExceeded
+	sessionOver := est.Budget != nil && isOverBudget(est.Budget.Status())
 	best := fixedpoint.Zero
 	for _, a := range sortedKeys(debts) {
-		if !sessionOver && est.AssetBudgets[a].Status() != margininterest.BudgetStatusProjectedExceeded {
+		if !sessionOver && !isOverBudget(est.AssetBudgets[a].Status()) {
 			continue
 		}
 		if _, stale := w.priceFailed[a]; stale {
@@ -58,18 +67,21 @@ func (w *interestEstimateWorker) nextBudgetRepayment(
 	return asset, amount
 }
 
-func (w *interestEstimateWorker) repayProjectedBudgets(
+// repayBudgets repays one debt at a time and re-evaluates the budgets from the
+// refreshed account after each, until no budget is over or nothing left to
+// repay reduces the interest.
+func (w *interestEstimateWorker) repayBudgets(
 	ctx context.Context, est *interestEstimate, debts types.BalanceMap, rates types.MarginNextHourlyInterestRateMap, charged margininterest.Realized,
-) (types.BalanceMap, bool) {
+) types.BalanceMap {
 	attempted := make(map[string]fixedpoint.Value)
 	for {
 		// The estimate may have spent minutes syncing history. Never spend a
 		// cached balance, or assume a successful request eliminated its forecast.
 		account, err := w.session.UpdateAccount(ctx)
 		if err != nil {
-			w.logger.WithError(err).Error("interest budget: cannot confirm balances for repayment; deferring projected alert")
+			w.logger.WithError(err).Error("interest budget: unable to update account, stop repaying")
 			w.countError("account")
-			return debts, false
+			return debts
 		}
 		debts = account.Balances().Debts()
 		w.debtAssets = sortedKeys(debts)
@@ -77,7 +89,7 @@ func (w *interestEstimateWorker) repayProjectedBudgets(
 		w.projectMonth(est, debts, rates, charged)
 		asset, amount := w.nextBudgetRepayment(est, debts, attempted)
 		if asset == "" {
-			return debts, true
+			return debts
 		}
 
 		// Try an asset again only if the exchange confirms its debt fell.

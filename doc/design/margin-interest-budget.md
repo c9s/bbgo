@@ -243,9 +243,9 @@ stateDiagram-v2
 
 #### Optional repayment before alerting
 
-With `interestBudgetAlert.repayBeforeAlert: true`, a projected breach starts a separate repayment pass. A session breach covers all debts; an asset breach covers only that asset. The pass ranks eligible assets by how much month-end interest their available funds can eliminate in USDT. A repayment is capped at the smaller of available balance and debt. Unpaid interest is settled first; only the rest reduces the principal used in the projection.
+With `interestBudgetAlert.repayBeforeAlert: true`, an over-budget session or asset, projected or already charged, starts a separate repayment pass before the alert. A session breach covers all debts; an asset breach covers only that asset. The pass ranks eligible assets by how much month-end interest their available funds can eliminate in USDT. A repayment is capped at the smaller of available balance and debt. Unpaid interest is settled first; only the rest reduces the principal used in the projection.
 
-The pass repays the asset with the greatest saving, rereads the account and reranks. It stops as soon as the breach clears. If no available repayment can clear the remaining breach, the budget alert opens. A failed account refresh defers the projected alert rather than treating a pre-repayment balance as confirmation. Interest already charged over budget alerts immediately, without waiting for repayments for any other budget.
+The pass repays the asset with the greatest saving, rereads the account and reranks. It stops as soon as the breach clears. If a budget is still over when nothing more can be repaid, or the account cannot be refreshed, the budget alert opens. When the interest already charged is over the session budget, repaying cannot bring the session back, so nothing is repaid and the alert opens right away.
 
 ### The borrow limit
 
