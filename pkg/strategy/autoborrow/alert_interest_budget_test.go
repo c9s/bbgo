@@ -403,6 +403,14 @@ func TestInterestBudgetAlertConfig_Validate(t *testing.T) {
 	}
 	assert.NoError(t, withAsset.Validate())
 
+	repay := &InterestBudgetAlertConfig{Slack: alert.Slack, RepayBeforeAlert: true}
+	err := (&Strategy{InterestBudgetAlert: repay, InterestEstimate: withSession.InterestEstimate}).Validate()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "repayBeforeAlert requires interestEstimate.budget.limitBorrow")
+	assert.NoError(t, (&Strategy{InterestBudgetAlert: repay, InterestEstimate: &InterestEstimateConfig{
+		Interval: interval, Budget: &InterestBudgetConfig{MonthlyUSDT: Number(1000), LimitBorrow: true},
+	}}).Validate())
+
 	// a budget without an alert is fine: it is still reported
 	assert.NoError(t, (&Strategy{InterestEstimate: withSession.InterestEstimate}).Validate())
 }
