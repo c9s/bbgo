@@ -3,7 +3,7 @@
 - Status: Accepted
 - Affected areas: `pkg/strategy/autoborrow`, `pkg/accounting/margininterest`, `pkg/service`, `pkg/bbgo` (session names), and two database tables (`margin_interests` and `margin_interest_valuations`).
 
-**Update:** The alert-only behavior described below remains the default. Operators can now [enable repayment before alerting](#optional-repayment-before-alerting) without changing the borrow limit or existing safety repayments.
+**Update:** The alert-only behavior described below remains the default. Operators can now [enable repayment before alerting](#optional-repayment-before-alerting) without changing the existing safety repayments. It requires the borrow limit, so that repaid debt is not borrowed again past the budget.
 
 ## Goal
 

@@ -22,7 +22,8 @@ import (
 // when a budget is exceeded or projected to be exceeded, and it lists every
 // budget of the session with its status. Below its title it says when its
 // figures were last updated. By default it only tells an operator. Borrowing
-// is controlled independently by interestEstimate.budget.limitBorrow.
+// is controlled by interestEstimate.budget.limitBorrow, which repayBeforeAlert
+// requires.
 //
 //	interestBudgetAlert:
 //	  slack:
