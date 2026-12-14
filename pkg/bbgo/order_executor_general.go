@@ -181,7 +181,14 @@ func (e *GeneralOrderExecutor) Bind() {
 		})
 	}
 
-	e.tradeCollector.BindStream(e.session.UserDataStream)
+	// the execution feed, when the session enables it, delivers each trade
+	// once, including the trades the stream missed
+	if feed := e.session.ExecutionFeed(); feed != nil {
+		feed.Watch(e.symbol)
+		e.tradeCollector.BindStream(feed)
+	} else {
+		e.tradeCollector.BindStream(e.session.UserDataStream)
+	}
 }
 
 // CancelOrders cancels the given order objects directly
