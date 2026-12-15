@@ -219,6 +219,12 @@ func (s *StandardStream) GetPublicOnly() bool {
 	return s.PublicOnly
 }
 
+// Done returns a channel that is closed when Close is called. It is nil, and so never closes, for a
+// StandardStream that was not built by NewStandardStream.
+func (s *StandardStream) Done() <-chan struct{} {
+	return s.CloseC
+}
+
 // SetEndpointCreator sets a function that returns the websocket endpoint URL used by Dial.
 // Use this when the endpoint depends on runtime state (e.g. auth tokens, listen-keys).
 // If no URL argument is passed to Dial, this creator will be invoked. If neither is provided,

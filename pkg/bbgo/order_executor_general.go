@@ -66,6 +66,10 @@ type GeneralOrderExecutor struct {
 
 	maxRetries    uint
 	disableNotify bool
+
+	// executionFeed is the execution feed the executor is bound to, if any: the session's feed, or the
+	// feed Bind built for the stream it was given.
+	executionFeed *core.ExecutionFeed
 }
 
 // NewGeneralOrderExecutor allocates a GeneralOrderExecutor
@@ -166,15 +170,58 @@ func (e *GeneralOrderExecutor) BindProfitStats(profitStats *types.ProfitStats) {
 	})
 }
 
-func (e *GeneralOrderExecutor) Bind() {
-	// the execution feed, when the session enables it, delivers each trade and
-	// each order state change once, including the ones the stream missed
-	feed := e.session.ExecutionFeed()
+// Bind binds the executor's active order book, order store and trade collector to a user data stream.
+//
+// An optional stream may be given. Without one (or with nil), the session's binding is used: the
+// session's execution feed when it is enabled, otherwise the session's UserDataStream. A given stream
+// is not merged into the session's execution feed, which only follows the session's UserDataStream.
+// Instead, when the session enables the execution feed, Bind builds a dedicated feed for the given
+// stream, with the session's ExecutionFeedConfig, and binds the executor to it. The dedicated feed's
+// REST polling starts when the stream starts and stops when the stream is closed.
+// The given stream must be a private stream. Passing more than one stream or a public-only stream
+// is a programming error and panics.
+func (e *GeneralOrderExecutor) Bind(stream ...types.Stream) {
+	if len(stream) > 1 {
+		panic(fmt.Sprintf("GeneralOrderExecutor.Bind: expect at most one stream, got %d", len(stream)))
+	}
 
 	var orderSource types.OrderUpdateSource = e.session.UserDataStream
 	var tradeSource types.TradeUpdateSource = e.session.UserDataStream
-	if feed != nil {
+	if len(stream) == 1 && stream[0] != nil {
+		userDataStream := stream[0]
+		if userDataStream.GetPublicOnly() {
+			panic("GeneralOrderExecutor.Bind: the given stream is public-only, a private user data stream is required")
+		}
+
+		orderSource = userDataStream
+		tradeSource = userDataStream
+
+		// the session's feed being set means the session enables the execution feed
+		if e.session.ExecutionFeed() != nil {
+			var config core.ExecutionFeedConfig
+			if e.session.ExecutionFeedConfig != nil {
+				config = *e.session.ExecutionFeedConfig
+			}
+
+			history, _ := e.session.Exchange.(types.ExchangeTradeHistoryService)
+			feed := core.NewExecutionFeed(e.session.Name, e.session.ExchangeName, history, config)
+			orderQuery, _ := e.session.Exchange.(types.ExchangeOrderQueryService)
+			feed.EnableOrderReconciliation(e.session.Exchange, orderQuery)
+			feed.BindStream(userDataStream)
+			feed.Watch(e.symbol)
+			userDataStream.OnStart(func() {
+				go feed.Run(streamContext(userDataStream))
+			})
+
+			e.executionFeed = feed
+			orderSource = feed
+			tradeSource = feed
+		}
+	} else if feed := e.session.ExecutionFeed(); feed != nil {
+		// the execution feed, when the session enables it, delivers each trade and
+		// each order state change once, including the ones the stream missed
 		feed.Watch(e.symbol)
+		e.executionFeed = feed
 		orderSource = feed
 		tradeSource = feed
 	}
@@ -194,6 +241,23 @@ func (e *GeneralOrderExecutor) Bind() {
 	}
 
 	e.tradeCollector.BindStream(tradeSource)
+}
+
+// streamContext returns a context that is cancelled when the stream is closed. A stream that does not
+// report its closing gets a context that lives as long as the process.
+func streamContext(stream types.Stream) context.Context {
+	closer, ok := stream.(interface{ Done() <-chan struct{} })
+	if !ok || closer.Done() == nil {
+		log.Warnf("stream %T does not report its closing, its execution feed polls until the process exits", stream)
+		return context.Background()
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		<-closer.Done()
+		cancel()
+	}()
+	return ctx
 }
 
 // CancelOrders cancels the given order objects directly
@@ -217,7 +281,10 @@ func (e *GeneralOrderExecutor) SubmitOrders(
 		return nil, err
 	}
 
-	feed := e.session.ExecutionFeed()
+	feed := e.executionFeed
+	if feed == nil {
+		feed = e.session.ExecutionFeed()
+	}
 	orderCreateCallback := func(createdOrder types.Order) {
 		e.orderStore.Add(createdOrder)
 		e.activeMakerOrders.Add(createdOrder)
