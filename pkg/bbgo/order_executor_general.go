@@ -180,6 +180,11 @@ func (e *GeneralOrderExecutor) BindProfitStats(profitStats *types.ProfitStats) {
 // REST polling starts when the stream starts and stops when the stream is closed.
 // The given stream must be a private stream. Passing more than one stream or a public-only stream
 // is a programming error and panics.
+//
+// Bind only registers the handlers; it does not connect any stream. The session's UserDataStream is
+// connected by the session, but a stream passed to Bind is not: the caller is responsible for
+// connecting it, otherwise the executor receives no order or trade updates. Call Bind before
+// connecting the stream, so that the dedicated feed sees the stream start.
 func (e *GeneralOrderExecutor) Bind(stream ...types.Stream) {
 	if len(stream) > 1 {
 		panic(fmt.Sprintf("GeneralOrderExecutor.Bind: expect at most one stream, got %d", len(stream)))
