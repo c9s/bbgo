@@ -73,6 +73,10 @@ type ExecutionFeedConfig struct {
 	// Filter restricts what the feed emits. Empty by default: everything on the
 	// account is emitted.
 	Filter ExecutionFeedFilter `json:"filter,omitempty" yaml:"filter,omitempty"`
+
+	// Persistence writes what the feed emits to the database. It takes effect
+	// once EnablePersistence is given a store.
+	Persistence ExecutionFeedPersistenceConfig `json:"persistence,omitempty" yaml:"persistence,omitempty"`
 }
 
 // ExecutionFeedFilter restricts the orders, and the trades of those orders,
@@ -108,6 +112,7 @@ func (c *ExecutionFeedConfig) Defaults() {
 	if c.ReconcileInterval <= 0 {
 		c.ReconcileInterval = types.Duration(defaultExecutionFeedReconcile)
 	}
+	c.Persistence.Defaults()
 }
 
 // retention is how long a seen trade is remembered. Every query starts within
@@ -193,6 +198,13 @@ type ExecutionFeed struct {
 	// pending holds the trades waiting for their order, when a filter is set
 	pending map[types.TradeKey]types.Trade
 
+	// store and writer are nil until EnablePersistence
+	store  ExecutionStore
+	writer *ExecutionWriter
+
+	// backfilled holds the symbols the startup backfill is done with
+	backfilled map[string]bool
+
 	startTime      time.Time
 	disconnectedAt time.Time
 
@@ -240,6 +252,7 @@ func NewExecutionFeed(
 		activity:    make(map[string]time.Time),
 		orders:      make(map[orderKey]*trackedOrder),
 		pending:     make(map[types.TradeKey]types.Trade),
+		backfilled:  make(map[string]bool),
 		startTime:   time.Now(),
 		backfillC:   make(chan time.Time, 1),
 		now:         time.Now,
@@ -365,6 +378,9 @@ func (f *ExecutionFeed) HandleTrade(trade types.Trade, source types.TradeSource)
 
 	if seen {
 		metricsExecutionFeedTradeFeeUpdates.WithLabelValues(f.sessionName, f.exchange.String()).Inc()
+		if f.writer != nil {
+			f.writer.WriteTrade(trade)
+		}
 		f.EmitTradeFeeUpdate(trade)
 		return false
 	}
@@ -380,6 +396,9 @@ func (f *ExecutionFeed) emitTrade(trade types.Trade) {
 		f.logger.WithFields(trade.LogFields()).Warnf("recovered a trade the stream missed: %s", trade.String())
 	}
 
+	if f.writer != nil {
+		f.writer.WriteTrade(trade)
+	}
 	f.EmitTradeUpdate(trade)
 }
 
@@ -457,6 +476,9 @@ func (f *ExecutionFeed) HandleOrder(order types.Order, source string) bool {
 		f.logger.WithFields(order.LogFields()).Warnf("reconciled an order update the stream missed: %s", order.String())
 	}
 
+	if f.writer != nil && shouldPersistOrder(order) {
+		f.writer.WriteOrder(order)
+	}
 	f.EmitOrderUpdate(order)
 
 	sort.Slice(released, func(i, j int) bool {
@@ -565,6 +587,10 @@ func (f *ExecutionFeed) Run(ctx context.Context) {
 	if f.history == nil && f.openOrderQuery == nil {
 		f.logger.Warnf("exchange %s cannot query trades or orders, the execution feed only de-duplicates the stream", f.exchange)
 		return
+	}
+
+	if f.store != nil {
+		go f.runBackfill(ctx)
 	}
 
 	ticker := time.NewTicker(time.Duration(f.config.PollInterval))
