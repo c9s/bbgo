@@ -140,22 +140,20 @@ func NewFixedQuantityExecutor(
 	e.balanceProvider = exchange.QueryAccountBalances
 
 	b.tradeCollector.OnTrade(func(trade types.Trade, profit fixedpoint.Value, netProfit fixedpoint.Value) {
-		e.logger.Info(trade.String())
+		e.logger.Debug(trade.String())
 	})
 
 	b.activeMakerOrders.OnFilled(e.handleFilledOrder)
 
 	e.marketDataStream.OnConnect(func() {
-		e.logger.Info("market data stream on connect")
+		e.logger.Debug("market data stream connected")
 		close(e.marketDataStreamConnectC)
-		e.logger.Infof("marketDataStreamConnectC closed")
 	})
 
 	// private channels
 	e.userDataStream.OnAuth(func() {
-		e.logger.Info("user data stream on auth")
+		e.logger.Debug("user data stream authenticated")
 		close(e.userDataStreamConnectC)
-		e.logger.Info("userDataStreamConnectC closed")
 	})
 
 	return e
@@ -284,21 +282,21 @@ func (e *FixedQuantityExecutor) OnTrade(cb func(trade types.Trade, profit, netPr
 }
 
 func (e *FixedQuantityExecutor) connectMarketData(ctx context.Context) {
-	e.logger.Infof("connecting market data stream...")
+	e.logger.Debugf("connecting market data stream...")
 	if err := e.marketDataStream.Connect(ctx); err != nil {
 		e.logger.WithError(err).Errorf("market data stream connect error")
 	}
 }
 
 func (e *FixedQuantityExecutor) connectUserData(ctx context.Context) {
-	e.logger.Infof("connecting user data stream...")
+	e.logger.Debugf("connecting user data stream...")
 	if err := e.userDataStream.Connect(ctx); err != nil {
 		e.logger.WithError(err).Errorf("user data stream connect error")
 	}
 }
 
 func (e *FixedQuantityExecutor) handleFilledOrder(order types.Order) {
-	e.logger.Info(order.String())
+	e.logger.Infof("order filled: %s", order.String())
 
 	// filled event triggers the order removal from the active order store
 	// we need to ensure we received every order update event before the execution is done.
@@ -409,7 +407,7 @@ func (e *FixedQuantityExecutor) orderUpdater(ctx context.Context) {
 				return
 			}
 
-			e.logger.Infof("%s order book changed, checking order...", e.symbol)
+			e.logger.Debugf("%s order book changed, checking order...", e.symbol)
 
 			if err := e.updateOrder(ctx); err != nil {
 				e.logger.WithError(err).Errorf("order update failed")
@@ -439,7 +437,7 @@ func (e *FixedQuantityExecutor) orderUpdater(ctx context.Context) {
 
 func (e *FixedQuantityExecutor) updateOrder(ctx context.Context) error {
 	if e.orderUpdateRateLimit != nil && !e.orderUpdateRateLimit.Allow() {
-		e.logger.Infof("rate limit exceeded, skip updating order")
+		e.logger.Debugf("rate limit exceeded, skip updating order")
 		return nil
 	}
 
@@ -477,7 +475,7 @@ func (e *FixedQuantityExecutor) updateOrder(ctx context.Context) error {
 
 		remainingQuantity := order.Quantity.Sub(order.ExecutedQuantity)
 		if remainingQuantity.Compare(e.market.MinQuantity) <= 0 {
-			e.logger.Infof("order remaining quantity %s is less than the market minimal quantity %s, skip updating order", remainingQuantity.String(), e.market.MinQuantity.String())
+			e.logger.Debugf("order remaining quantity %s is less than the market minimal quantity %s, skip updating order", remainingQuantity.String(), e.market.MinQuantity.String())
 			return nil
 		}
 
@@ -486,7 +484,7 @@ func (e *FixedQuantityExecutor) updateOrder(ctx context.Context) error {
 		// DO NOT UPDATE IF:
 		//   tickSpread > 0 AND current order price == second price + tickSpread
 		//   current order price == first price
-		e.logger.Infof("orderPrice = %s, best price = %s, second level price = %s, tickSpread = %s",
+		e.logger.Debugf("orderPrice = %s, best price = %s, second level price = %s, tickSpread = %s",
 			orderPrice.String(),
 			first.Price.String(),
 			second.Price.String(),
@@ -495,19 +493,19 @@ func (e *FixedQuantityExecutor) updateOrder(ctx context.Context) error {
 		switch e.side {
 		case types.SideTypeBuy:
 			if tickSpread.Sign() > 0 && orderPrice.Compare(second.Price.Add(tickSpread)) == 0 {
-				e.logger.Infof("the current order is already on the best ask price %s, skip update", orderPrice.String())
+				e.logger.Debugf("the current order is already a tick above the second bid price, at %s, skip update", orderPrice.String())
 				return nil
 			} else if orderPrice.Compare(first.Price) == 0 {
-				e.logger.Infof("the current order is already on the best bid price %s, skip update", orderPrice.String())
+				e.logger.Debugf("the current order is already on the best bid price %s, skip update", orderPrice.String())
 				return nil
 			}
 
 		case types.SideTypeSell:
 			if tickSpread.Sign() > 0 && orderPrice.Compare(second.Price.Sub(tickSpread)) == 0 {
-				e.logger.Infof("the current order is already on the best ask price %s, skip update", orderPrice.String())
+				e.logger.Debugf("the current order is already a tick below the second ask price, at %s, skip update", orderPrice.String())
 				return nil
 			} else if orderPrice.Compare(first.Price) == 0 {
-				e.logger.Infof("the current order is already on the best ask price %s, skip update", orderPrice.String())
+				e.logger.Debugf("the current order is already on the best ask price %s, skip update", orderPrice.String())
 				return nil
 			}
 		}
@@ -721,7 +719,7 @@ func (e *FixedQuantityExecutor) Start(ctx context.Context) error {
 	if !e.ownsStreams {
 		// the session's streams are already connected, or will be by the session;
 		// the order updater prices as soon as the first book snapshot arrives
-		e.logger.Infof("starting order updater on the session streams...")
+		e.logger.Infof("starting the %s %s execution of %s on the session streams", e.symbol, e.side, e.targetQuantity.String())
 		go e.orderUpdater(e.executionCtx) //nolint:contextcheck // executionCtx is derived from ctx above
 		return nil
 	}
@@ -731,14 +729,14 @@ func (e *FixedQuantityExecutor) Start(ctx context.Context) error {
 	go e.connectMarketData(e.executionCtx)
 	go e.connectUserData(e.userDataStreamCtx)
 
-	e.logger.Infof("waiting for connections ready...")
+	e.logger.Debugf("waiting for connections ready...")
 
 	if err := e.WaitForConnection(ctx); err != nil {
 		e.cancelExecution()
 		return err
 	}
 
-	e.logger.Infof("connections ready, starting order updater...")
+	e.logger.Infof("connections ready, starting the %s %s execution of %s", e.symbol, e.side, e.targetQuantity.String())
 
 	go e.orderUpdater(e.executionCtx)
 	return nil
