@@ -1,0 +1,23 @@
+{
+  "error": [],
+  "result": {
+    "ZUSD": {
+      "balance": "25435.21",
+      "hold_trade": "8249.76"
+    },
+    "XXBT": {
+      "balance": "3.46840030",
+      "hold_trade": "0.37500000"
+    },
+    "XXBT.F": {
+      "balance": "0.10000000",
+      "hold_trade": "0.00000000"
+    },
+    "USDT": {
+      "balance": "1000.00000000",
+      "hold_trade": "0",
+      "credit": "1.26844502",
+      "credit_used": "0.00000000"
+    }
+  }
+}
