@@ -34,6 +34,7 @@ const (
 	EventTypeAggTrade                EventType = "aggTrade"
 	EventTypeForceOrder              EventType = "forceOrder"
 	EventTypeTwapUpdate              EventType = "TWAP_UPDATE"
+	EventTypeLiabilityChange         EventType = "liabilityChange"
 
 	// EventTypeListStatus is for OCO order update
 	// see https://developers.binance.com/docs/margin_trading/trade-data-stream/Event-Order-Update
@@ -487,6 +488,10 @@ func parseWebSocketEvent(message []byte) (interface{}, error) {
 		var event ServerShutdownEvent
 		err = json.Unmarshal(message, &event)
 		return &event, err
+	case EventTypeLiabilityChange:
+		var event LiabilityChangeEvent
+		err = json.Unmarshal(message, &event)
+		return &event, err
 	}
 
 	// events for futures
@@ -561,6 +566,35 @@ func parseWebSocketEvent(message []byte) (interface{}, error) {
 //	}
 type ServerShutdownEvent struct {
 	EventBase
+}
+
+/*
+LiabilityChangeEvent is pushed on the margin user data stream when a liability changes (borrow, repay or interest).
+
+	{
+	  "e": "liabilityChange",
+	  "E": 1797300310302,
+	  "t": "INTEREST",              // type, e.g. BORROW, REPAY, INTEREST
+	  "L": [{
+	    "a": "BNB",                 // asset
+	    "p": "0.00000000",          // principal
+	    "i": "0.03484837"           // interest
+	  }],
+	  "is": false                   // isolated margin
+	}
+*/
+type LiabilityChangeEvent struct {
+	EventBase
+
+	Type        string            `json:"t,case:strict"`
+	Liabilities []LiabilityChange `json:"L,case:strict"`
+	IsIsolated  bool              `json:"is,case:strict"`
+}
+
+type LiabilityChange struct {
+	Asset     string           `json:"a,case:strict"`
+	Principal fixedpoint.Value `json:"p,case:strict"`
+	Interest  fixedpoint.Value `json:"i,case:strict"`
 }
 
 // isBookTicker document ref :https://binance-docs.github.io/apidocs/spot/en/#individual-symbol-book-ticker-streams

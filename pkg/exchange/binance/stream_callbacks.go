@@ -116,6 +116,16 @@ func (s *Stream) EmitBookTickerEvent(event *BookTickerEvent) {
 	}
 }
 
+func (s *Stream) OnLiabilityChangeEvent(cb func(event *LiabilityChangeEvent)) {
+	s.liabilityChangeEventCallbacks = append(s.liabilityChangeEventCallbacks, cb)
+}
+
+func (s *Stream) EmitLiabilityChangeEvent(event *LiabilityChangeEvent) {
+	for _, cb := range s.liabilityChangeEventCallbacks {
+		cb(event)
+	}
+}
+
 func (s *Stream) OnMarkPriceUpdateEvent(cb func(e *MarkPriceUpdateEvent)) {
 	s.markPriceUpdateEventCallbacks = append(s.markPriceUpdateEventCallbacks, cb)
 }
@@ -288,6 +298,8 @@ type StreamEventHub interface {
 	OnExecutionReportEvent(cb func(event *ExecutionReportEvent))
 
 	OnBookTickerEvent(cb func(event *BookTickerEvent))
+
+	OnLiabilityChangeEvent(cb func(event *LiabilityChangeEvent))
 
 	OnMarkPriceUpdateEvent(cb func(e *MarkPriceUpdateEvent))
 
