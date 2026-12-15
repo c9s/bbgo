@@ -1,0 +1,45 @@
+{
+ "accountUid": "f7d5571c-6d10-4cf1-944a-048d25682ed0",
+ "len": 1,
+ "elements": [
+  {
+   "uid": "4ba5e2e6-4c8b-4b5e-9d94-df3d5ee5c1a1",
+   "timestamp": 1797190000123,
+   "event": {
+    "execution": {
+     "execution": {
+      "uid": "0e7d4a35-0c7b-4fc4-9b5e-6b0f3e3a9c11",
+      "order": {
+       "uid": "2ce038ae-c144-4de7-a0f1-82f7f4fca864",
+       "accountUid": "f7d5571c-6d10-4cf1-944a-048d25682ed0",
+       "tradeable": "PF_XBTUSD",
+       "direction": "Buy",
+       "quantity": "0.001",
+       "filled": "0.001",
+       "timestamp": 1797189999000,
+       "limitPrice": "48000",
+       "orderType": "IoC",
+       "clientId": "bbgo-test-2",
+       "reduceOnly": false,
+       "lastUpdateTimestamp": 1797190000123
+      },
+      "timestamp": 1797190000123,
+      "quantity": "0.001",
+      "price": "47950",
+      "markPrice": "47948.5",
+      "executionType": "taker",
+      "limitFilled": false,
+      "usdValue": "47.95",
+      "orderData": {
+       "fee": "0.023975",
+       "positionSize": "0.001",
+       "feeCalculationInfo": {"percentageFee": "0.0005"}
+      }
+     },
+     "takerReducedQuantity": ""
+    }
+   }
+  }
+ ],
+ "continuationToken": "c3RhcnQ9MTc5NzE5MDAwMDEyMw=="
+}
