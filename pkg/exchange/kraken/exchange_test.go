@@ -405,6 +405,7 @@ func TestExchange_QueryClosedOrders(t *testing.T) {
 	assert.Equal(t, float64(since.Unix()-1), body["start"], "start is a JSON number")
 	assert.Equal(t, float64(since.Add(historyWindow).Unix()), body["end"])
 	assert.Equal(t, true, body["with_cursor"])
+	assert.Equal(t, "close", body["closetime"], "orders opened before the window are included")
 
 	orders, err = ex.QueryClosedOrders(context.Background(), "BTCEUR", since, since.Add(time.Hour), 0)
 	require.NoError(t, err)
@@ -478,4 +479,50 @@ func TestToLocalInterval(t *testing.T) {
 	i, err = toLocalInterval(types.Interval1w)
 	require.NoError(t, err)
 	assert.Equal(t, krakenapi.OHLCInterval1w, i)
+}
+
+// TestExchange_PublicIntegration runs the public endpoints against the live API. It needs no
+// credentials; run it with TEST_KRAKEN_PUBLIC=1.
+func TestExchange_PublicIntegration(t *testing.T) {
+	if os.Getenv("TEST_KRAKEN_PUBLIC") != "1" {
+		t.Skip("set TEST_KRAKEN_PUBLIC=1 to run the live public api test")
+	}
+
+	ex, err := New("", "")
+	require.NoError(t, err)
+	ctx := context.Background()
+
+	markets, err := ex.QueryMarkets(ctx)
+	require.NoError(t, err)
+	require.Contains(t, markets, "BTCUSD")
+	assert.Equal(t, "BTC/USD", markets["BTCUSD"].LocalSymbol)
+
+	// every spot pair gets its own symbol: no two pairs collide on base + quote
+	pairs, err := ex.client.NewGetAssetPairsRequest().AssetVersion(krakenapi.AssetVersionDisplay).Do(ctx)
+	require.NoError(t, err)
+	spot := 0
+	for _, p := range pairs {
+		if isSpotCurrencyPair(p) {
+			spot++
+		}
+	}
+	assert.Equal(t, spot, len(markets))
+	t.Logf("%d markets", len(markets))
+
+	ticker, err := ex.QueryTicker(ctx, "BTCUSD")
+	require.NoError(t, err)
+	assert.True(t, ticker.Buy.Compare(ticker.Sell) < 0)
+
+	tickers, err := ex.QueryTickers(ctx)
+	require.NoError(t, err)
+	assert.Greater(t, len(tickers), 100)
+
+	klines, err := ex.QueryKLines(ctx, "BTCUSD", types.Interval1h, types.KLineQueryOptions{Limit: 10})
+	require.NoError(t, err)
+	assert.Len(t, klines, 10)
+
+	book, _, err := ex.QueryDepth(ctx, "BTCUSD")
+	require.NoError(t, err)
+	assert.NotEmpty(t, book.Bids)
+	assert.NotEmpty(t, book.Asks)
 }

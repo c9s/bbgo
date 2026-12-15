@@ -12,6 +12,7 @@ var AllExchangeNames = map[ExchangeName]struct{}{
 	ExchangeCoinBase: {},
 	ExchangeBitfinex: {},
 	ExchangeBackpack: {},
+	ExchangeKraken:   {},
 }
 
 var AllExchangeNamesSlice = []ExchangeName{
@@ -25,6 +26,7 @@ var AllExchangeNamesSlice = []ExchangeName{
 	ExchangeCoinBase,
 	ExchangeBitfinex,
 	ExchangeBackpack,
+	ExchangeKraken,
 }
 
 func ExchangeNameStrings(slice []ExchangeName) (out []string) {

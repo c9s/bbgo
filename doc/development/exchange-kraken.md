@@ -1,8 +1,10 @@
-# Kraken Exchange — API research notes (Spot vs Futures)
+# Kraken Exchange — Spot vs Futures, and the Spot adapter
 
-Pre-implementation notes for a future Kraken adapter. bbgo has **no** Kraken adapter yet
-(`pkg/exchange/` has no `kraken` package). This is the exchange-specific companion to
-`exchange-api-layer-guide.md` (REST) and `exchange-stream-guide.md` (WebSocket).
+Notes on the Kraken APIs and on the Spot adapter (`pkg/exchange/kraken` +
+`pkg/exchange/kraken/krakenapi`). Futures is not implemented; it is meant to be a separate
+exchange package. This is the exchange-specific companion to `exchange-api-layer-guide.md`
+(REST) and `exchange-stream-guide.md` (WebSocket). §1–§9 compare the two APIs; §10 records
+what the Spot adapter does and why.
 
 Compiled from docs.kraken.com on 2026-12-13. Items marked **unverified** are where the docs
 are silent or contradict themselves; check them against the live API before relying on them.
@@ -47,9 +49,10 @@ that can share only the WebSocket v2 message layer.
   `CancelOrderBatch`, `CancelAll`, `CancelAllOrdersAfter`, `GetWebSocketsToken`.
 - Also: `Level3` (private market data), TWAP algo orders (`AddStrategy` ...), Earn,
   legacy funding (deposit/withdraw).
-- **Unverified — body encoding.** The OpenAPI spec
-  (<https://docs.kraken.com/openapi/spot-rest.yaml>) declares `application/json` for private
-  endpoints; the authentication guide's code samples send `application/x-www-form-urlencoded`.
+- Body encoding: the OpenAPI spec (<https://docs.kraken.com/openapi/spot-rest.yaml>) declares
+  `application/json` for the private endpoints, and the authentication guide signs both a
+  form body and a JSON body (`nonce + <json text>`). The adapter sends JSON, verified against
+  a live key (2026-12-13).
 
 ### Futures
 
@@ -213,5 +216,120 @@ A cost-weighted limiter is needed for Futures; Spot needs a per-pair decaying co
 4. Symbol conversion has to handle `XXBTZUSD`, `BTC/USD` and `PI_XBTUSD`, plus `XBT`↔`BTC`.
 5. Spot nonces must come from one monotonic source per key, shared across goroutines.
 
-Before writing code, resolve the **unverified** items: Spot private body encoding, the
-Futures `endpointPath` prefix, the full Futures endpoint list, and linear (`PF_`) contracts.
+Before writing the Futures package, resolve its **unverified** items: the `endpointPath`
+prefix, the full endpoint list, and linear (`PF_`) contracts.
+
+---
+
+## 10. Spot adapter implementation notes
+
+### What is implemented
+
+| Layer | Status |
+|---|---|
+| `krakenapi` REST | Time, Assets, AssetPairs, Ticker, Depth, OHLC; BalanceEx, AddOrder, CancelOrder, CancelAll, OpenOrders, ClosedOrders, QueryOrders, TradesHistory, QueryTrades, GetWebSocketsToken |
+| `types.Exchange` | all methods; `CancelReplace` is cancel-then-create |
+| `types.ExchangeOrderQueryService` | `QueryOrder` (by txid or client order id), `QueryOrderTrades` |
+| `types.ExchangeTradeHistoryService` | `QueryTrades`, `QueryClosedOrders` |
+| `types.ExchangeDepthQueryService`, `CustomIntervalProvider` | yes |
+| Stream | WebSocket v2: book, ticker (book ticker), trade, ohlc; executions, balances |
+
+Not implemented: kline tables for backtesting, AmendOrder, margin, the book checksum.
+
+### Symbols: four names per pair
+
+A pair is `BTC/USD` (display name: market data with `assetVersion=1`, and WebSocket v2),
+`XBTUSD` (alternate name: order objects, and what AddOrder is sent), `XXBTZUSD` (internal
+name: trade objects) and `XBT/USD` (`wsname`, WebSocket **v1** only). None can be derived
+from the bbgo symbol, which is the display base and quote concatenated (`BTCUSD`): `XBT` vs
+`BTC`, and only some assets carry the X/Z prefixes (`ETHUSDT` is its own internal name).
+
+`symbolRegistry` (`symbols.go`) reads AssetPairs and Assets twice, with and without
+`assetVersion=1`, and joins them on the alternate name, which is the same in both. Every
+symbol or asset conversion goes through it, and `ensureSymbols` loads it on first use, so
+nothing depends on `QueryMarkets` having been called. Only `currency`/`currency` pairs are
+kept (no xStocks). Checked against the live list: 1438 pairs, no two on the same symbol.
+
+### REST
+
+- Private requests: POST with a JSON body. `NewAuthenticatedRequest` adds the nonce,
+  marshals the body once and signs those exact bytes. The signing is tested against the
+  documented example.
+- Nonces are milliseconds, bumped by one on collision, so concurrent requests on one client
+  never reuse one. Two processes sharing a key can still race: give each its own key.
+- requestgen's `seconds` tag sends a JSON **string**; `start`/`end` are `*int64` so that they
+  go out as numbers, as the API types them.
+- The REST call counter is a cost-weighted limiter in the client (history calls cost 2,
+  order calls 0); orders share a conservative limiter in the adapter, standing in for the
+  per-pair matching engine counter.
+- Order ids are strings (`OQCLML-BW3P3-BUCMWZ`): hashed (FNV-64) into `OrderID`, kept in
+  `UUID`, as in the kucoin adapter. Every request uses the UUID.
+- Every order is sent with `fciq`, so that the fee is always in the quote currency, which is
+  what TradesHistory documents its `fee` to be.
+- `cl_ord_id` must be a UUID or at most 18 ASCII characters; it is validated before sending.
+- TradesHistory and ClosedOrders page newest first, with an exclusive `start`. A history
+  query covers at most 24 hours, is paged through entirely and sorted oldest first; the
+  batch queries move on by 24 hours when a window is empty.
+- ClosedOrders is sent `closetime=close`. The default, `both`, requires the **open** time in
+  the range as well, so an order opened before a window and closed in it is returned by no
+  window at all: found against a live account, where it dropped an order from a sync.
+- Cancelling a txid that does not exist answers `EOrder:Invalid order`, not
+  `EOrder:Unknown order`; do not match on either to detect an already closed order.
+- OHLC only serves the 720 most recent candles of an interval.
+
+### Stream
+
+- The private connection subscribes with a token minted over REST for every connection
+  (a token is valid for subscribing for 15 minutes; an established subscription stays). The
+  executions acknowledgement emits the auth event.
+- **Book truncation.** After each update the client has to truncate the book to the
+  subscribed depth: Kraken sends no removal for the levels pushed out. The stream keeps a
+  local book per symbol and adds the truncated levels to the emitted update as zero volume,
+  since a consumer merging updates would otherwise keep them forever.
+- The book checksum is not verified: it is computed over the number text as written by the
+  server, trailing zeros included, which `fixedpoint.Value` does not keep.
+- **Execution reports are partial**: a `new` event can carry only the order id and the
+  status. The stream merges the reports of each order (seeded by the open orders snapshot
+  or the `pending_new` event) before converting; closed orders are dropped from the state.
+- A trade report carries `order_status: partially_filled` even when it fills the order
+  (`cum_qty` equal to `order_qty`); a separate `filled` report follows. So a fill is emitted as
+  trade, PARTIALLY_FILLED (executed = quantity), FILLED. Wait for FILLED, not for
+  executed = quantity, to treat an order as done.
+- The balances channel has the total balance only, not the amount on hold, so balances come
+  from REST BalanceEx: once on auth, and again (coalesced) after balance updates.
+- A candle is closed when an update of the next interval arrives, or 2 seconds after its
+  interval end, since a quiet market sends no update. The snapshot only seeds the open
+  candle.
+- Heartbeats arrive every second on an idle connection; they are parsed as pong events so
+  they are not emitted as raw messages.
+
+### Testing
+
+`go test ./pkg/exchange/kraken/...` runs offline. The public fixtures are live captures;
+the private ones follow the documented shapes. Against the live API:
+
+```bash
+TEST_KRAKEN_PUBLIC=1 go test ./pkg/exchange/kraken -run PublicIntegration   # REST, no key
+TEST_KRAKEN_STREAM=1 go test ./pkg/exchange/kraken -run PublicIntegration   # WebSocket, no key
+TEST_KRAKEN=1 go test ./pkg/exchange/kraken/... -run Private                # private, needs a key
+```
+
+The private tests read `KRAKEN_API_KEY` / `KRAKEN_API_SECRET` from the environment or from the
+nearest `.env.local` up the directory tree (so the repository root's file works from a
+worktree too), and never log them. They only read the account, except that
+`TestExchange_PrivateOrderValidation` sends the AddOrder request of every supported order type
+with `validate=true` (checked by Kraken, not created), and a real post-only order at half the
+bid that is expected to fail for lack of funds; it skips that case when the account could pay.
+
+`TEST_KRAKEN_ORDER=1` adds `TestExchange_PrivateOrderLifecycle`, which creates real orders: two
+post-only buys of the minimum size at half the bid (`TEST_KRAKEN_ORDER_SYMBOL`, default
+BTCUSDC, about 1.5 USDC each), checked on the executions channel, in the open orders, by order
+id and client order id, in the amount held, and cancelled by order id and by client order id.
+Verified 2026-12-13: `pending_new → new → canceled`, the `new` report carrying only the id and
+status, the full cost held in the quote currency.
+
+`TEST_KRAKEN_FILL=1` adds `TestExchange_PrivateFill`, which **spends money**: a market buy of
+the minimum size (about 3 USDC on BTCUSDC, plus the fee), kept afterwards. It checks the trade
+on the executions channel field by field against QueryOrderTrades and the trade history, the
+filled order update, the balance snapshot that follows, and that the balances moved by exactly
+the cost and the fee, the fee in the quote currency. Verified 2026-12-13.

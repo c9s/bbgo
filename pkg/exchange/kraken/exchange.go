@@ -98,13 +98,9 @@ func (e *Exchange) GetClient() *krakenapi.RestClient {
 	return e.client
 }
 
-// NewStream returns the websocket stream.
-//
-// The WebSocket v2 stream is not implemented yet; until it is, this returns a bare stream
-// with no endpoint, and the exchange is not registered in the exchange factory.
+// NewStream returns the WebSocket v2 stream.
 func (e *Exchange) NewStream() types.Stream {
-	s := types.NewStandardStream()
-	return &s
+	return NewStream(e, e.client)
 }
 
 func (e *Exchange) SupportedInterval() map[types.Interval]int {
@@ -397,6 +393,40 @@ func formatPrice(order types.SubmitOrder, p fixedpoint.Value) string {
 // Every order carries the fciq flag, so that the fee is charged in the quote currency on both
 // sides; Kraken would otherwise charge the fee of a sell in the base currency.
 func (e *Exchange) SubmitOrder(ctx context.Context, order types.SubmitOrder) (*types.Order, error) {
+	req, err := e.newAddOrderRequest(ctx, order)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := orderRateLimiter.Wait(ctx); err != nil {
+		return nil, fmt.Errorf("kraken: order rate limiter wait error: %w", err)
+	}
+
+	resp, err := req.Do(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(resp.TxID) == 0 {
+		return nil, fmt.Errorf("kraken: AddOrder returned no order id: %s", resp.Description.Order)
+	}
+
+	txID := resp.TxID[0]
+	now := types.Time(time.Now())
+	return &types.Order{
+		SubmitOrder:  order,
+		Exchange:     types.ExchangeKraken,
+		OrderID:      hashStringID(txID),
+		UUID:         txID,
+		Status:       types.OrderStatusNew,
+		IsWorking:    true,
+		CreationTime: now,
+		UpdateTime:   now,
+	}, nil
+}
+
+// newAddOrderRequest converts the order into an AddOrder request.
+func (e *Exchange) newAddOrderRequest(ctx context.Context, order types.SubmitOrder) (*krakenapi.AddOrderRequest, error) {
 	names, err := e.lookup(ctx, order.Symbol)
 	if err != nil {
 		return nil, err
@@ -464,31 +494,7 @@ func (e *Exchange) SubmitOrder(ctx context.Context, order types.SubmitOrder) (*t
 		req.ClientOrderID(order.ClientOrderID)
 	}
 
-	if err := orderRateLimiter.Wait(ctx); err != nil {
-		return nil, fmt.Errorf("kraken: order rate limiter wait error: %w", err)
-	}
-
-	resp, err := req.Do(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	if len(resp.TxID) == 0 {
-		return nil, fmt.Errorf("kraken: AddOrder returned no order id: %s", resp.Description.Order)
-	}
-
-	txID := resp.TxID[0]
-	now := types.Time(time.Now())
-	return &types.Order{
-		SubmitOrder:  order,
-		Exchange:     types.ExchangeKraken,
-		OrderID:      hashStringID(txID),
-		UUID:         txID,
-		Status:       types.OrderStatusNew,
-		IsWorking:    true,
-		CreationTime: now,
-		UpdateTime:   now,
-	}, nil
+	return req, nil
 }
 
 // toGlobalOrders converts orders, skipping the ones of pairs that are not spot currency pairs,
@@ -845,9 +851,13 @@ func (e *Exchange) QueryClosedOrders(
 	var orders []types.Order
 	var cursor string
 	for page := 0; page < maxHistoryPages; page++ {
+		// Filter on the close time only: the default, "both", needs the open time in the
+		// range too, so an order opened before the window and closed in it would never be
+		// returned by any window of a sync.
 		req := e.client.NewGetClosedOrdersRequest().
 			Start(start.Unix() - 1).
 			End(end.Unix()).
+			CloseTime(krakenapi.ClosedOrdersTimeClose).
 			WithCursor(true)
 		if cursor != "" {
 			req.Cursor(cursor)
