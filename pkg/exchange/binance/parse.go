@@ -575,7 +575,7 @@ type ServerShutdownEvent struct {
 
 /*
 LiabilityChangeEvent is pushed on the margin user data stream (listen key v2) when a liability changes.
-See "Margin User Data Stream" in the Binance margin trading docs.
+See https://developers.binance.com/en/docs/products/margin-trading/change-log#2026-09-25
 
 	{
 	  "e": "liabilityChange",
@@ -605,7 +605,7 @@ type LiabilityChange struct {
 
 /*
 MarginLevelChangeEvent is pushed on the margin user data stream (listen key v2) when the margin level status changes.
-See "Margin User Data Stream" in the Binance margin trading docs.
+See https://developers.binance.com/en/docs/products/margin-trading/change-log#2026-09-25
 
 	{
 	  "e": "marginLevelChange",
