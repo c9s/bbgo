@@ -167,8 +167,20 @@ func (e *GeneralOrderExecutor) BindProfitStats(profitStats *types.ProfitStats) {
 }
 
 func (e *GeneralOrderExecutor) Bind() {
-	e.activeMakerOrders.BindStream(e.session.UserDataStream)
-	e.orderStore.BindStream(e.session.UserDataStream)
+	// the execution feed, when the session enables it, delivers each trade and
+	// each order state change once, including the ones the stream missed
+	feed := e.session.ExecutionFeed()
+
+	var orderSource types.OrderUpdateSource = e.session.UserDataStream
+	var tradeSource types.TradeUpdateSource = e.session.UserDataStream
+	if feed != nil {
+		feed.Watch(e.symbol)
+		orderSource = feed
+		tradeSource = feed
+	}
+
+	e.activeMakerOrders.BindStream(orderSource)
+	e.orderStore.BindStream(orderSource)
 
 	if !e.disableNotify {
 		// trade notify
@@ -181,14 +193,7 @@ func (e *GeneralOrderExecutor) Bind() {
 		})
 	}
 
-	// the execution feed, when the session enables it, delivers each trade
-	// once, including the trades the stream missed
-	if feed := e.session.ExecutionFeed(); feed != nil {
-		feed.Watch(e.symbol)
-		e.tradeCollector.BindStream(feed)
-	} else {
-		e.tradeCollector.BindStream(e.session.UserDataStream)
-	}
+	e.tradeCollector.BindStream(tradeSource)
 }
 
 // CancelOrders cancels the given order objects directly
@@ -212,9 +217,15 @@ func (e *GeneralOrderExecutor) SubmitOrders(
 		return nil, err
 	}
 
+	feed := e.session.ExecutionFeed()
 	orderCreateCallback := func(createdOrder types.Order) {
 		e.orderStore.Add(createdOrder)
 		e.activeMakerOrders.Add(createdOrder)
+
+		// let the feed reconcile the order even if the stream misses its updates
+		if feed != nil {
+			feed.TrackSubmittedOrder(createdOrder)
+		}
 	}
 
 	defer e.tradeCollector.Process()

@@ -19,6 +19,14 @@ var (
 		[]string{"session", "exchange"},
 	)
 
+	metricsExecutionFeedOrderUpdates = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "bbgo_execution_feed_order_updates_total",
+			Help: "order updates emitted by the execution feed, by where they were received from; source=reconcile counts the updates the stream missed",
+		},
+		[]string{"session", "exchange", "source"},
+	)
+
 	metricsExecutionFeedQueryErrors = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "bbgo_execution_feed_query_errors_total",
@@ -32,6 +40,7 @@ func init() {
 	prometheus.MustRegister(
 		metricsExecutionFeedTrades,
 		metricsExecutionFeedTradeFeeUpdates,
+		metricsExecutionFeedOrderUpdates,
 		metricsExecutionFeedQueryErrors,
 	)
 }
