@@ -2,9 +2,12 @@ package twap
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
 
@@ -274,4 +277,58 @@ func TestNewStreamExecutor(t *testing.T) {
 	case <-executor.Done():
 	}
 	t.Logf("executor done")
+}
+
+func TestFixedQuantityExecutor_UpdateOrderThinBook(t *testing.T) {
+	market := getTestMarket()
+
+	newExecutor := func() (*FixedQuantityExecutor, *logtest.Hook) {
+		logger, hook := logtest.NewNullLogger()
+		e := &FixedQuantityExecutor{
+			symbol:    market.Symbol,
+			market:    market,
+			side:      types.SideTypeBuy,
+			orderBook: types.NewStreamBook(market.Symbol, ""),
+			logger:    logger,
+		}
+		return e, hook
+	}
+
+	t.Run("an empty side", func(t *testing.T) {
+		e, hook := newExecutor()
+
+		err := e.updateOrder(context.Background())
+		assert.ErrorIs(t, err, ErrThinOrderBook)
+
+		e.logUpdateError(err)
+		assert.Equal(t, logrus.WarnLevel, hook.LastEntry().Level)
+		assert.Equal(t, "BTCUSDT order update skipped", hook.LastEntry().Message)
+	})
+
+	t.Run("no second price", func(t *testing.T) {
+		e, hook := newExecutor()
+		e.orderBook.Load(types.SliceOrderBook{
+			Symbol: market.Symbol,
+			Bids:   types.PriceVolumeSlice{{Price: Number(100), Volume: Number(1)}},
+			Asks:   types.PriceVolumeSlice{{Price: Number(101), Volume: Number(1)}},
+		})
+
+		err := e.updateOrder(context.Background())
+		assert.ErrorIs(t, err, ErrThinOrderBook)
+		assert.ErrorContains(t, err, "no second price on the BTCUSDT BUY side book")
+
+		e.logUpdateError(err)
+		assert.Equal(t, logrus.WarnLevel, hook.LastEntry().Level)
+	})
+
+	t.Run("other errors stay errors", func(t *testing.T) {
+		e, hook := newExecutor()
+
+		e.logUpdateError(errors.New("submit rejected"))
+		assert.Equal(t, logrus.ErrorLevel, hook.LastEntry().Level)
+		assert.Equal(t, "BTCUSDT order update failed", hook.LastEntry().Message)
+
+		e.logUpdateError(nil)
+		assert.Len(t, hook.AllEntries(), 1)
+	})
 }

@@ -17,6 +17,11 @@ import (
 
 var defaultUpdateInterval = time.Minute
 
+// ErrThinOrderBook is returned when the order book is too thin to price an order: a
+// side is empty, or has no second price level. It passes as the book fills, so the
+// executor logs it as a warning and retries on the next update.
+var ErrThinOrderBook = errors.New("order book too thin to price an order")
+
 // DeadlineBehavior is what the executor does once the deadline has passed with
 // quantity still unfilled.
 type DeadlineBehavior int
@@ -409,9 +414,7 @@ func (e *FixedQuantityExecutor) orderUpdater(ctx context.Context) {
 
 			e.logger.Debugf("%s order book changed, checking order...", e.symbol)
 
-			if err := e.updateOrder(ctx); err != nil {
-				e.logger.WithError(err).Errorf("order update failed")
-			}
+			e.logUpdateError(e.updateOrder(ctx))
 
 		case <-ticker.C:
 			if e.isDeadlineStop() {
@@ -428,10 +431,20 @@ func (e *FixedQuantityExecutor) orderUpdater(ctx context.Context) {
 				return
 			}
 
-			if err := e.updateOrder(ctx); err != nil {
-				e.logger.WithError(err).Errorf("order update failed")
-			}
+			e.logUpdateError(e.updateOrder(ctx))
 		}
+	}
+}
+
+// logUpdateError logs a failed order update: a thin order book as a warning, since it
+// passes on its own, anything else as an error.
+func (e *FixedQuantityExecutor) logUpdateError(err error) {
+	switch {
+	case err == nil:
+	case errors.Is(err, ErrThinOrderBook):
+		e.logger.WithError(err).Warnf("%s order update skipped", e.symbol)
+	default:
+		e.logger.WithError(err).Errorf("%s order update failed", e.symbol)
 	}
 }
 
@@ -446,13 +459,13 @@ func (e *FixedQuantityExecutor) updateOrder(ctx context.Context) error {
 
 	first, ok := sideBook.First()
 	if !ok {
-		return fmt.Errorf("empty %s %s side book", e.symbol, e.side)
+		return fmt.Errorf("%w: empty %s %s side book", ErrThinOrderBook, e.symbol, e.side)
 	}
 
 	// if there is no gap between the first price entry and the second price entry
 	second, ok := sideBook.Second()
 	if !ok {
-		return fmt.Errorf("no secoond price on the %s order book %s, can not update", e.symbol, e.side)
+		return fmt.Errorf("%w: no second price on the %s %s side book, can not update", ErrThinOrderBook, e.symbol, e.side)
 	}
 
 	tickSize := e.market.TickSize
@@ -547,13 +560,13 @@ func (e *FixedQuantityExecutor) getNewPrice() (fixedpoint.Value, error) {
 
 	first, ok := sideBook.First()
 	if !ok {
-		return newPrice, fmt.Errorf("empty %s %s side book", e.symbol, e.side)
+		return newPrice, fmt.Errorf("%w: empty %s %s side book", ErrThinOrderBook, e.symbol, e.side)
 	}
 
 	newPrice = first.Price
 	spread, ok := book.Spread()
 	if !ok {
-		return newPrice, errors.New("can not calculate spread, neither bid price or ask price exists")
+		return newPrice, fmt.Errorf("%w: can not calculate the %s spread, the bid or the ask side is empty", ErrThinOrderBook, e.symbol)
 	}
 
 	tickSize := e.market.TickSize
