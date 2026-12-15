@@ -96,6 +96,7 @@ type Stream struct {
 	executionReportEventCallbacks         []func(event *ExecutionReportEvent)
 	bookTickerEventCallbacks              []func(event *BookTickerEvent)
 	liabilityChangeEventCallbacks         []func(event *LiabilityChangeEvent)
+	marginLevelChangeEventCallbacks       []func(event *MarginLevelChangeEvent)
 
 	// futures market data stream
 	markPriceUpdateEventCallbacks       []func(e *MarkPriceUpdateEvent)
@@ -709,6 +710,9 @@ func (s *Stream) dispatchEvent(e interface{}) {
 
 	case *LiabilityChangeEvent:
 		s.EmitLiabilityChangeEvent(e)
+
+	case *MarginLevelChangeEvent:
+		s.EmitMarginLevelChangeEvent(e)
 
 	case *MarkPriceUpdateEvent:
 		s.EmitMarkPriceUpdateEvent(e)

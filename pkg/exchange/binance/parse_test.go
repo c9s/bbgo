@@ -164,6 +164,17 @@ func TestParseLiabilityChange(t *testing.T) {
 	}
 }
 
+func TestParseMarginLevelChange(t *testing.T) {
+	event, err := parseWebSocketEvent([]byte(`{"e":"marginLevelChange","E":1789055758837,"l":"1.2","s":"MARGIN_CALL"}`))
+
+	assert.NoError(t, err)
+	change, ok := event.(*MarginLevelChangeEvent)
+	if assert.True(t, ok) {
+		assert.Equal(t, fixedpoint.MustNewFromString("1.2"), change.MarginLevel)
+		assert.Equal(t, "MARGIN_CALL", change.Status)
+	}
+}
+
 func TestParseOrderUpdate(t *testing.T) {
 	payload := `{
   "e": "executionReport",        // Event type
