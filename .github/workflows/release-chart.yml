@@ -5,14 +5,73 @@ on:
   push:
     branches:
     - main
+    paths:
+    - "charts/**"
+    - ".github/workflows/release-chart.yml"
+  pull_request:
+    paths:
+    - "charts/**"
+    - ".github/workflows/release-chart.yml"
+  workflow_dispatch:
 
 # Publishing to the chart repository is not safe to interrupt part-way.
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  # lintChart runs on pull requests and before every release, so a chart that
+  # does not render, or a chart change without a version bump, fails loudly
+  # instead of being skipped by chart-releaser.
+  lintChart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+      - name: Lint chart
+        run: |
+          for chart in charts/*/; do
+            helm lint "$chart"
+            helm template ci "$chart" > /dev/null
+          done
+      - name: Check chart version bump
+        run: |
+          # chart-releaser publishes a chart only when its version has no
+          # release yet (tag <name>-<version>), and CR_SKIP_EXISTING turns an
+          # unbumped version into a silent no-op. Fail when a chart's content
+          # differs from the released tag of the same version.
+          failed=0
+          for chart in charts/*/; do
+            chart=${chart%/}
+            name=$(awk '/^name:/ {print $2; exit}' "$chart/Chart.yaml")
+            version=$(awk '/^version:/ {print $2; exit}' "$chart/Chart.yaml")
+            if [[ -z "$name" || -z "$version" ]]; then
+              echo "::error file=$chart/Chart.yaml::cannot read name/version"
+              exit 1
+            fi
+            tag="$name-$version"
+            if ! git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+              echo "$tag is not released yet: it will be published."
+            elif ! git diff --quiet "$tag" HEAD -- "$chart"; then
+              echo "::error file=$chart/Chart.yaml::$chart changed since $tag was released; bump 'version' in $chart/Chart.yaml."
+              git diff --stat "$tag" HEAD -- "$chart"
+              failed=1
+            else
+              echo "$tag is already released and unchanged."
+            fi
+          done
+          exit $failed
+
   releaseChart:
+    needs: lintChart
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -26,8 +85,15 @@ jobs:
         run: |
           git config user.name "$GITHUB_ACTOR"
           git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
       - name: Run chart-releaser job
         uses: "helm/chart-releaser-action@v1.9.0"
+        with:
+          # Chart releases (bbgo-x.y.z) share the repository's release list
+          # with the application releases (vX.Y.Z); never let a chart release
+          # take the "Latest" badge from the application.
+          mark_as_latest: false
         env:
           CR_TOKEN: "${{ secrets.GITHUB_TOKEN }}"
           CR_SKIP_EXISTING: true
