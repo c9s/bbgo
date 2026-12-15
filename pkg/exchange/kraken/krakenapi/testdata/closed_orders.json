@@ -1,0 +1,68 @@
+{
+  "error": [],
+  "result": {
+    "closed": {
+      "O37652-RJWRT-IMO74O": {
+        "refid": "None",
+        "userref": 1,
+        "status": "canceled",
+        "reason": "User requested",
+        "opentm": 1688148493.7708,
+        "closetm": 1688148610.0482,
+        "starttm": 0,
+        "expiretm": 0,
+        "descr": {
+          "pair": "XBTUSD",
+          "type": "buy",
+          "ordertype": "stop-loss-limit",
+          "price": "23667.0",
+          "price2": "0",
+          "leverage": "none",
+          "order": "buy 0.00100000 XBTUSD @ limit 23667.0",
+          "close": ""
+        },
+        "time_in_force": "gtc",
+        "vol": "0.00100000",
+        "vol_exec": "0.00000000",
+        "cost": "0.00000",
+        "fee": "0.00000",
+        "price": "0.00000",
+        "stopprice": "0.00000",
+        "limitprice": "0.00000",
+        "misc": "",
+        "oflags": "fciq"
+      },
+      "O6YDQ5-LOMWU-37YKEE": {
+        "refid": "None",
+        "userref": 36493663,
+        "status": "closed",
+        "reason": null,
+        "opentm": 1688148493.7708,
+        "closetm": 1688148493.7922,
+        "starttm": 0,
+        "expiretm": 0,
+        "descr": {
+          "pair": "XBTEUR",
+          "type": "buy",
+          "ordertype": "market",
+          "price": "0",
+          "price2": "0",
+          "leverage": "none",
+          "order": "buy 0.00100000 XBTEUR @ market",
+          "close": ""
+        },
+        "time_in_force": "ioc",
+        "vol": "0.00100000",
+        "vol_exec": "0.00100000",
+        "cost": "27.83000",
+        "fee": "0.07236",
+        "price": "27830.0",
+        "stopprice": "0.00000",
+        "limitprice": "0.00000",
+        "misc": "",
+        "oflags": "fciq"
+      }
+    },
+    "count": 2
+  }
+}
