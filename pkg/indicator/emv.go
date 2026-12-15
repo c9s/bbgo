@@ -41,8 +41,14 @@ func (inc *EMV) Update(high, low, vol float64) {
 	}
 
 	distanceMoved := (high+low)/2. - (inc.prevH+inc.prevL)/2.
-	boxRatio := vol / inc.EMVScale / (high - low)
-	result := distanceMoved / boxRatio
+	// A zero range or zero volume makes the box ratio 0 or NaN, so the raw
+	// value is Inf or NaN and the SMA stays poisoned for the whole window.
+	// Those candles contribute no ease-of-movement evidence.
+	result := 0.0
+	if vol != 0 && high != low {
+		boxRatio := vol / inc.EMVScale / (high - low)
+		result = distanceMoved / boxRatio
+	}
 	inc.prevH = high
 	inc.prevL = low
 	inc.Values.Update(result)

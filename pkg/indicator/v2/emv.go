@@ -78,8 +78,14 @@ func (s *EMVStream) Update(high, low, vol float64) {
 	}
 
 	distanceMoved := (high+low)/2. - (s.prevH+s.prevL)/2.
-	boxRatio := vol / s.scale / (high - low)
-	result := distanceMoved / boxRatio
+	// A zero range or zero volume makes the box ratio 0 or NaN, so the raw
+	// value is Inf or NaN and the SMA stays poisoned for the whole window.
+	// Those candles contribute no ease-of-movement evidence.
+	result := 0.0
+	if vol != 0 && high != low {
+		boxRatio := vol / s.scale / (high - low)
+		result = distanceMoved / boxRatio
+	}
 	s.prevH = high
 	s.prevL = low
 
