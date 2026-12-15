@@ -594,13 +594,23 @@ func (environ *Environment) BindSync(config *SyncConfig) {
 	for _, session := range environ.sessions {
 		// avoid using the iterator variable.
 		s2 := session
+
+		// a session whose execution feed persists has its trades and orders
+		// written by the feed, which also writes what the stream missed;
+		// binding the stream writers too would write every record twice
+		feed := session.ExecutionFeed()
+		feedPersists := feed != nil && feed.Persists()
+		if feedPersists && (config.UserDataStream.Trades || config.UserDataStream.FilledOrders) {
+			log.Infof("session %s: the execution feed writes the trades and orders, sync.userDataStream.trades and filledOrders are skipped", session.Name)
+		}
+
 		// if trade sync is on, we will write all received trades
-		if config.UserDataStream.Trades {
+		if config.UserDataStream.Trades && !feedPersists {
 			tradeWriter := tradeWriterCreator(s2)
 			session.UserDataStream.OnTradeUpdate(tradeWriter)
 		}
 
-		if config.UserDataStream.FilledOrders {
+		if config.UserDataStream.FilledOrders && !feedPersists {
 			orderWriter := orderWriterCreator(s2)
 			session.UserDataStream.OnOrderUpdate(orderWriter)
 		}
@@ -616,7 +626,13 @@ func (environ *Environment) BindSync(config *SyncConfig) {
 			}
 			if ex, ok := session.Exchange.(service.ExchangeFuturesService); ok {
 				futuresPositionWriter := futuresPositionWriterCreator(ex)
-				session.UserDataStream.OnTradeUpdate(futuresPositionWriter)
+				// follow the feed's trades when it persists, so that a trade
+				// the stream missed updates the position risk too
+				if feedPersists {
+					feed.OnTradeUpdate(futuresPositionWriter)
+				} else {
+					session.UserDataStream.OnTradeUpdate(futuresPositionWriter)
+				}
 			}
 		}
 	}

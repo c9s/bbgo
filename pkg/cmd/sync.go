@@ -4,9 +4,11 @@ import (
 	"context"
 	"time"
 
+	log "github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 
 	"github.com/c9s/bbgo/pkg/bbgo"
+	"github.com/c9s/bbgo/pkg/service"
 )
 
 func init() {
@@ -81,6 +83,30 @@ var SyncCmd = &cobra.Command{
 			}
 		}
 
+		warnExecutionFeedWriters(ctx, environ)
+
 		return environ.Sync(ctx, userConfig)
 	},
+}
+
+// warnExecutionFeedWriters warns about the sessions whose trades and orders a
+// running bbgo process already writes through its execution feed: a cron job
+// running bbgo sync for them is no longer needed. Only MySQL can tell.
+func warnExecutionFeedWriters(ctx context.Context, environ *bbgo.Environment) {
+	if environ.DatabaseService == nil || environ.DatabaseService.DB == nil {
+		return
+	}
+
+	for _, session := range environ.Sessions() {
+		held, err := service.ExecutionWriterLockHeld(ctx, environ.DatabaseService.DB, session.Name)
+		if err != nil {
+			log.WithError(err).Debugf("unable to check the execution writer lock of session %s", session.Name)
+			continue
+		}
+
+		if held {
+			log.Warnf("session %s: a running bbgo process writes its trades and orders through the execution feed; "+
+				"bbgo sync writes the same records again, and a cron job running it can be removed", session.Name)
+		}
+	}
 }

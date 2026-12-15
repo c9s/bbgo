@@ -1,6 +1,7 @@
 # 0004 — Execution feed persistence
 
-Status: decided, not implemented. Open items live in
+Status: implemented (`service.ExecutionStore`, `core.ExecutionWriter`,
+`ExecutionFeed.EnablePersistence`). Open items live in
 [0005 — execution feed backlog](0005-execution-feed-backlog.md).
 
 ## Context
@@ -30,6 +31,11 @@ reward and margin history stay with `bbgo sync`.
 - **One writer per account.** There is one process per account and DB. The
   main process writes. `bbgo sync` stays as a command, for history backfill
   and first-time setup, and warns when it finds the main process writing.
+  The main process holds the MySQL named lock
+  `bbgo.execution-writer.<session>` (`GET_LOCK`, on a connection it keeps,
+  since the lock lives as long as its connection); `bbgo sync` checks it with
+  `IS_USED_LOCK`. A second main process that cannot take the lock warns too.
+  SQLite has no named locks, so neither warns there.
 - **Symbols.** The feed writes what it polls: active symbols, `Watch`ed
   symbols and `watchSymbols`. A session with no strategy can still run a feed
   with persistence, with its symbols in `watchSymbols`, to record an account.
@@ -43,26 +49,40 @@ reward and margin history stay with `bbgo sync`.
   (with `fee=0`). `OnTradeFeeUpdate` writes the trade again with the fee. The
   feed's writer does not write `strategy` or `pnl`: nothing in the codebase
   sets them, and profit per strategy belongs in the `profits` table.
-- **Orders.** Terminal orders only, as today: `Filled`, or `Canceled` with an
-  executed quantity.
+- **Orders.** Closed orders that traded: `Status.Closed()` with an executed
+  quantity. That is `Filled` and `Canceled` as `BindSync` writes them, and
+  also `Expired` with fills (a Binance IOC order that partly filled).
+- **What is written is what is emitted.** With `filter.clientOrderIDPrefix`
+  set, the orders it excludes, and their trades, are not written either.
 - **`Source`.** The `source` column (stream / rest / reconcile) is stored on
   trades. This needs a migration for MySQL and SQLite.
 - **Session attributes.** `IsMargin`, `IsFutures`, `IsIsolated` are filled in by
   the feed's writer, the way `BindSync` does it, so REST trades and stream
   trades are stored alike and `SelectLastTrades` finds them.
 - **Startup.** The feed reads its checkpoint from the DB: for each symbol it
-  polls, the last stored trade. It backfills from there (capped by
-  `MaxBackfill`) and preloads the stored IDs into its seen-set, as `SyncTask`
-  does. A backfilled trade older than the feed's start is **written but not
-  emitted**: the feed already clamps emission to its start time (0003), so
-  strategies see nothing new, and the DB gets what the previous process
-  dropped or never saw.
-- **Shutdown.** The writer flushes the buffer on shutdown, for at most three
-  minutes, then gives up and logs what it dropped.
-- **Config.** `executionFeed.persistence` on the session turns the writer on.
-  `sync.userDataStream.trades` / `filledOrders` keep working. For a session
-  whose feed persists, `BindSync` does not bind its stream writers, so a
-  record is never written twice.
+  polls, the last stored trade and the last stored order. It backfills from
+  there less a 10 minute overlap, at most `persistence.maxBackfill` (24h)
+  back, up to its own start, and skips the keys already stored (the preload,
+  as `SyncTask` does). It reads through `batch.TradeBatchQuery` and
+  `batch.ClosedOrderBatchQuery`, the same queries as `bbgo sync`, which cope
+  with each exchange's window limits. A backfilled record is **written but
+  not emitted**: the feed already clamps emission to its start time (0003),
+  so strategies see nothing new, and the DB gets what the previous process
+  dropped or never saw. The backfill runs on its own goroutine when the feed
+  starts, and every `pollInterval` for the symbols that became active since;
+  each symbol is done once, and one that fails is tried again. It waits for
+  room in the buffer instead of dropping, since it is not on the trading path.
+- **Shutdown.** `bbgo run` closes the feeds after the graceful shutdown (30s,
+  in which strategies may still cancel and trade) and after the streams are
+  closed, all sessions at once. Each writer flushes for at most
+  `persistence.shutdownTimeout` (3m), then aborts the write in flight.
+- **Config.** `executionFeed.persistence.enabled` on the session turns the
+  writer on; it needs a database, and without one the session logs a warning
+  and does not persist. `sync.userDataStream.trades` / `filledOrders` keep
+  working. For a session whose feed persists, `BindSync` does not bind its
+  stream writers, so a record is never written twice, and
+  `sync.userDataStream.futuresPosition` follows the feed's trades instead of
+  the stream's.
 - **Metrics.** Queue depth, records written, dropped and failed by kind,
   batch write latency, and the lag of the DB behind the feed.
 - **Databases.** MySQL first. SQLite is supported in a degraded way: a
@@ -73,6 +93,24 @@ reward and margin history stay with `bbgo sync`.
   configurable.
 
 ## Findings
+
+- **A batch is one transaction, and a failed one is retried record by
+  record**, so that one bad record does not lose the 99 good ones around it.
+  A record is never retried after that: the next startup backfill is the
+  retry.
+- **The futures position risk writer makes a REST call inside the feed
+  callback**, as it did inside the stream callback. It is throttled by
+  `futuresPositionSyncInterval`, but while it runs, the feed emits nothing.
+- **The `source` column is selected by name on MySQL** (`TradeService`
+  builds its column list from the `db` tags), so the migration must be
+  applied before the new binary queries trades. bbgo applies migrations on
+  start.
+- **SQLite scans `inserted_at` badly with `SELECT *`** (the stored value has
+  no time zone), which has nothing to do with this change; select the
+  columns by name in tests.
+- **`bbgo run` still runs the startup `SyncTask`** unless `--no-sync` is
+  given. With persistence on it does nothing the backfill does not, so
+  `--no-sync` shortens the startup.
 
 - **The trades unique key already includes the symbol.** `trades` has
   `UNIQUE KEY (exchange, symbol, side, id)`, which matches the new
