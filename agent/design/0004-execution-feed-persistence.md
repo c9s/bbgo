@@ -83,9 +83,22 @@ reward and margin history stay with `bbgo sync`.
   else. Nobody sets those fields today, so not writing them is enough; the
   column drop is in the backlog.
 - **The order upsert updates only `status`, `executed_quantity`, `is_working`
-  and `updated_at`.** It has no version check, so an older update written
-  after a newer one wins. Writing terminal orders only makes this harmless:
-  a terminal order has no later state.
+  and `updated_at`, and only from a copy that has executed at least as
+  much.** Writing terminal orders only would make a late copy harmless, but
+  the store does not know who calls it, so it guards itself: a late
+  `PartiallyFilled` copy cannot take a `Filled` row back. On MySQL the
+  quantity is compared at the column's scale (`ROUND(..., 8)`), or a dnum
+  quantity with more decimals than the column reads as having executed less
+  than its own stored copy. It is not a full version check (backlog).
+- **A copy of a trade without a fee does not reset a stored fee.** The fee is
+  overwritten only by a non-zero fee, or when the stored fee is zero. On MySQL
+  `fee_currency` is assigned before `fee`, because `ON DUPLICATE KEY UPDATE`
+  assigns from left to right and a column read after its assignment reads the
+  new value.
+- **The MySQL `orders.uuid` and `trades.order_uuid` are binary.** They are
+  written with `UUID_TO_BIN(:uuid, true)` and read with `BIN_TO_UUID`, as
+  `OrderService` and `TradeService` do; a uuid written as text reads back
+  wrong.
 - **Writing before emitting is not needed with async writes.** The emit path
   does not wait for the DB, so there is no ordering between the two.
 - **`SyncTask` uses the DB as its checkpoint.** It needs no cursor of its own,
