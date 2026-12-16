@@ -34,6 +34,8 @@ const (
 	EventTypeAggTrade                EventType = "aggTrade"
 	EventTypeForceOrder              EventType = "forceOrder"
 	EventTypeTwapUpdate              EventType = "TWAP_UPDATE"
+	EventTypeLiabilityChange         EventType = "liabilityChange"
+	EventTypeMarginLevelChange       EventType = "marginLevelChange"
 
 	// EventTypeListStatus is for OCO order update
 	// see https://developers.binance.com/docs/margin_trading/trade-data-stream/Event-Order-Update
@@ -487,6 +489,14 @@ func parseWebSocketEvent(message []byte) (interface{}, error) {
 		var event ServerShutdownEvent
 		err = json.Unmarshal(message, &event)
 		return &event, err
+	case EventTypeMarginLevelChange:
+		var event MarginLevelChangeEvent
+		err = json.Unmarshal(message, &event)
+		return &event, err
+	case EventTypeLiabilityChange:
+		var event LiabilityChangeEvent
+		err = json.Unmarshal(message, &event)
+		return &event, err
 	}
 
 	// events for futures
@@ -561,6 +571,54 @@ func parseWebSocketEvent(message []byte) (interface{}, error) {
 //	}
 type ServerShutdownEvent struct {
 	EventBase
+}
+
+/*
+LiabilityChangeEvent is pushed on the margin user data stream (listen key v2) when a liability changes.
+See https://developers.binance.com/en/docs/products/margin-trading/change-log#2026-09-25
+
+	{
+	  "e": "liabilityChange",
+	  "E": 1797300310302,
+	  "t": "INTEREST",              // BORROW, REPAY, INTEREST or DEBT_CHANGE
+	  "L": [{
+	    "a": "BNB",                 // asset
+	    "p": "0.00000000",          // principal
+	    "i": "0.03484837"           // interest
+	  }],
+	  "is": false                   // undocumented, presumably isolated margin
+	}
+*/
+type LiabilityChangeEvent struct {
+	EventBase
+
+	Type        string            `json:"t,case:strict"`
+	Liabilities []LiabilityChange `json:"L,case:strict"`
+	IsIsolated  bool              `json:"is,case:strict"`
+}
+
+type LiabilityChange struct {
+	Asset     string           `json:"a,case:strict"`
+	Principal fixedpoint.Value `json:"p,case:strict"`
+	Interest  fixedpoint.Value `json:"i,case:strict"`
+}
+
+/*
+MarginLevelChangeEvent is pushed on the margin user data stream (listen key v2) when the margin level status changes.
+See https://developers.binance.com/en/docs/products/margin-trading/change-log#2026-09-25
+
+	{
+	  "e": "marginLevelChange",
+	  "E": 1789055758837,
+	  "l": "1.2",                   // margin level
+	  "s": "MARGIN_CALL"            // margin level status
+	}
+*/
+type MarginLevelChangeEvent struct {
+	EventBase
+
+	MarginLevel fixedpoint.Value `json:"l,case:strict"`
+	Status      string           `json:"s,case:strict"`
 }
 
 // isBookTicker document ref :https://binance-docs.github.io/apidocs/spot/en/#individual-symbol-book-ticker-streams

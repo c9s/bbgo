@@ -148,6 +148,33 @@ func TestParseTwapUpdate(t *testing.T) {
 	assert.Equal(t, "EXPIRED", update.Update.Status)
 }
 
+func TestParseLiabilityChange(t *testing.T) {
+	event, err := parseWebSocketEvent([]byte(`{"e":"liabilityChange","E":1797300310302,"t":"INTEREST","L":[{"a":"BNB","p":"0.00000000","i":"0.03484837"}],"is":false}`))
+
+	assert.NoError(t, err)
+	change, ok := event.(*LiabilityChangeEvent)
+	if assert.True(t, ok) {
+		assert.Equal(t, "INTEREST", change.Type)
+		assert.False(t, change.IsIsolated)
+		if assert.Len(t, change.Liabilities, 1) {
+			assert.Equal(t, "BNB", change.Liabilities[0].Asset)
+			assert.Equal(t, fixedpoint.Zero, change.Liabilities[0].Principal)
+			assert.Equal(t, fixedpoint.MustNewFromString("0.03484837"), change.Liabilities[0].Interest)
+		}
+	}
+}
+
+func TestParseMarginLevelChange(t *testing.T) {
+	event, err := parseWebSocketEvent([]byte(`{"e":"marginLevelChange","E":1789055758837,"l":"1.2","s":"MARGIN_CALL"}`))
+
+	assert.NoError(t, err)
+	change, ok := event.(*MarginLevelChangeEvent)
+	if assert.True(t, ok) {
+		assert.Equal(t, fixedpoint.MustNewFromString("1.2"), change.MarginLevel)
+		assert.Equal(t, "MARGIN_CALL", change.Status)
+	}
+}
+
 func TestParseOrderUpdate(t *testing.T) {
 	payload := `{
   "e": "executionReport",        // Event type
