@@ -181,7 +181,7 @@ func runConfig(basectx context.Context, cmd *cobra.Command, userConfig *bbgo.Con
 		}
 
 		if userConfig.Sync != nil {
-			environ.BindSync(userConfig.Sync)
+			environ.BindSync(tradingCtx, userConfig.Sync)
 		}
 	}
 

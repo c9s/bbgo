@@ -357,9 +357,17 @@ type SyncConfig struct {
 
 	// UserDataStream is for real-time sync with websocket user data stream
 	UserDataStream *struct {
-		Trades                      bool           `json:"trades,omitempty" yaml:"trades,omitempty"`
-		FilledOrders                bool           `json:"filledOrders,omitempty" yaml:"filledOrders,omitempty"`
-		FuturesPosition             bool           `json:"futuresPosition,omitempty" yaml:"futuresPosition,omitempty"`
+		Trades          bool `json:"trades,omitempty" yaml:"trades,omitempty"`
+		FilledOrders    bool `json:"filledOrders,omitempty" yaml:"filledOrders,omitempty"`
+		FuturesPosition bool `json:"futuresPosition,omitempty" yaml:"futuresPosition,omitempty"`
+
+		// FuturesPositionQuietPeriod is how long no trade must arrive before
+		// the futures position risks are queried. Defaults to 3s.
+		FuturesPositionQuietPeriod types.Duration `json:"futuresPositionQuietPeriod,omitempty" yaml:"futuresPositionQuietPeriod,omitempty"`
+
+		// FuturesPositionSyncInterval is the longest a stream of trades that
+		// never pauses delays the query of the futures position risks.
+		// Defaults to 30s.
 		FuturesPositionSyncInterval types.Duration `json:"futuresPositionSyncInterval,omitempty" yaml:"futuresPositionSyncInterval,omitempty"`
 	} `json:"userDataStream,omitempty" yaml:"userDataStream,omitempty"`
 
