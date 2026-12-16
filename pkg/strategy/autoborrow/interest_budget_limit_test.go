@@ -100,6 +100,31 @@ func TestInterestBudgetLimiter_ClampsToWhatIsLeftOfTheMonth(t *testing.T) {
 	assert.Equal(t, borrowLimit{Reason: borrowLimitClamped, Budget: sessionBudgetName}, limit)
 }
 
+func TestInterestBudgetLimiter_ReservesBufferFromEachFullBudget(t *testing.T) {
+	budget := assetBudgetsOf(map[string]string{"ETH": "50"})
+	budget.MonthlyUSDT = Number(100)
+	budget.BufferRatio = Number("0.02")
+	l := newTestLimiter(budget)
+	basis := testBasis("80")
+	basis.Assets["ETH"] = chargedInterest{USDT: Number(35), Complete: true}
+	l.set(basis)
+
+	// ETH has 49 - 35 = 14 USDT left, less than the session's 98 - 80 = 18.
+	allowed, limit := l.limit("ETH", Number(100), types.BalanceMap{})
+	assert.InDelta(t, 14.0/1.122, allowed.Float64(), limitTol)
+	assert.Equal(t, borrowLimit{Reason: borrowLimitClamped, Budget: "ETH"}, limit)
+
+	// A different asset without its own budget can use the session's 18 USDT.
+	allowed, limit = l.limit("BTC", Number(10), types.BalanceMap{})
+	assert.InDelta(t, 18.0/22.44, allowed.Float64(), limitTol)
+	assert.Equal(t, borrowLimit{Reason: borrowLimitClamped, Budget: sessionBudgetName}, limit)
+
+	l.set(testBasis("98"))
+	allowed, limit = l.limit("BTC", Number(1), types.BalanceMap{})
+	assert.True(t, allowed.IsZero())
+	assert.Equal(t, borrowLimit{Reason: borrowLimitBuffer, Budget: sessionBudgetName}, limit)
+}
+
 // What was not spent earlier in the month is there to borrow with later
 func TestInterestBudgetLimiter_AMonthChargedLessLeavesMoreToBorrow(t *testing.T) {
 	l := newTestLimiter(sessionBudgetOf("100"))
@@ -938,8 +963,17 @@ func TestInterestBudgetLimitConfig_Validate(t *testing.T) {
 	require.Error(t, err)
 
 	var c InterestEstimateConfig
-	require.NoError(t, json.Unmarshal([]byte(`{"interval": "5m", "budget": {"monthlyUSDT": 1000, "limitBorrow": true}}`), &c))
+	require.NoError(t, json.Unmarshal([]byte(`{"interval": "5m", "budget": {"monthlyUSDT": 1000, "limitBorrow": true, "bufferRatio": "2%"}}`), &c))
 	assert.True(t, c.limitsBorrow())
+	require.NoError(t, c.Validate())
+	assert.Equal(t, Number("0.02"), c.Budget.BufferRatio)
+	c.Budget.LimitBorrow = false
+	require.ErrorContains(t, c.Validate(), "requires limitBorrow")
+	c.Budget.LimitBorrow = true
+	for _, ratio := range []string{"-0.01", "1", "1.01"} {
+		c.Budget.BufferRatio = Number(ratio)
+		require.ErrorContains(t, c.Validate(), "bufferRatio")
+	}
 
 	c = InterestEstimateConfig{}
 	require.NoError(t, json.Unmarshal([]byte(`{"interval": "5m", "budget": {"monthlyUSDT": 1000}}`), &c))

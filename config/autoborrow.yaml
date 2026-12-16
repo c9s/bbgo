@@ -67,6 +67,8 @@ exchangeStrategies:
       #     USDT: 600
       #     ETH: 300
       #   limitBorrow: true   # default false: the budgets only report
+      #   bufferRatio: "2%"   # default 0; requires limitBorrow. Borrow up to 98% of each budget;
+      #                       # repayment and alerts still use 100%.
 
     marginRepayAlert:
       slack:
