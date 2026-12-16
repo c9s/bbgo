@@ -32,7 +32,7 @@ reward and margin history stay with `bbgo sync`.
   main process writes. `bbgo sync` stays as a command, for history backfill
   and first-time setup, and warns when it finds the main process writing.
   The main process holds the MySQL named lock
-  `bbgo.execution-writer.<session>.<hash>` (`GET_LOCK`, on a connection it
+  `bbgo:<database>:<session>` (`GET_LOCK`, on a connection it
   keeps, since the lock lives as long as its connection); `bbgo sync` checks
   it with `IS_USED_LOCK`. A second main process that cannot take the lock
   warns too. SQLite has no named locks, so neither warns there.
@@ -139,11 +139,20 @@ reward and margin history stay with `bbgo sync`.
   wrong.
 - **A MySQL named lock belongs to the server, not to a database.** Two
   deployments on different databases of one server, both with a session named
-  `binance`, would share `bbgo.execution-writer.binance` and warn about each
-  other. The lock name ends with 16 hex digits of the SHA-256 of
-  `DATABASE()` and the session name, which the process reads on its own
-  connection. The session name before it is cut to fit MySQL's 64
-  characters; the hash also tells apart sessions whose names are cut alike.
+  `binance`, would share a lock named after the session alone and warn about
+  each other. The name is `bbgo:<database>:<session>`, with `DATABASE()` read
+  on the lock's own connection. A name over MySQL's 64 characters, which
+  `GET_LOCK` rejects, is replaced by a hash of the two.
+- **The lock lives and dies with its connection.** A pod that is killed or
+  crashes releases it, so it never leaves a stale "someone is writing". The
+  other side: the connection idles, and a server that closes it after
+  `wait_timeout` (8 hours by default) releases the lock silently, after which
+  nothing warns. Accepted, since the lock only warns.
+- **The holder is named as far as the database user may see it.** Every MySQL
+  connection carries the `bbgo_host` connection attribute (the pod name).
+  Reading it back needs `SELECT` on
+  `performance_schema.session_connect_attrs`; without it the warning gives the
+  client address (same user, or `PROCESS`) or only the connection id.
 - **Writing before emitting is not needed with async writes.** The emit path
   does not wait for the DB, so there is no ordering between the two.
 - **`SyncTask` uses the DB as its checkpoint.** It needs no cursor of its own,

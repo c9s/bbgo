@@ -14,32 +14,22 @@ import (
 // mysqlLockNameMax is MySQL's limit on the length of a named lock.
 const mysqlLockNameMax = 64
 
-const (
-	executionWriterLockPrefix = "bbgo.execution-writer."
-
-	// executionWriterLockHashLen is the number of hex digits of the hash of
-	// the database and the session that ends the lock name.
-	executionWriterLockHashLen = 16
-)
-
 // ExecutionWriterLockName is the MySQL named lock that the process writing a
-// session's trades and orders through its execution feed holds.
+// session's trades and orders through its execution feed holds:
+// bbgo:<database>:<session>.
 //
 // A MySQL named lock belongs to the whole server, not to a database, so the
-// name carries a hash of the database and the session: two deployments that
-// share a server but not a database, and both name a session binance, must
-// not share the lock. The session name is kept in front, cut to fit the 64
-// characters MySQL allows, so that the lock can still be recognized; the hash
-// tells apart the sessions whose names are cut alike.
+// name carries the database: deployments that share a server but not a
+// database must not share the lock. A name longer than the 64 characters
+// MySQL allows is replaced by a hash of the database and the session.
 func ExecutionWriterLockName(database, sessionName string) string {
-	sum := sha256.Sum256([]byte(database + "\x00" + sessionName))
-	hash := hex.EncodeToString(sum[:])[:executionWriterLockHashLen]
-
-	session := sessionName
-	if room := mysqlLockNameMax - len(executionWriterLockPrefix) - 1 - len(hash); len(session) > room {
-		session = session[:room]
+	name := "bbgo:" + database + ":" + sessionName
+	if len(name) <= mysqlLockNameMax {
+		return name
 	}
-	return executionWriterLockPrefix + session + "." + hash
+
+	sum := sha256.Sum256([]byte(database + "\x00" + sessionName))
+	return "bbgo:" + hex.EncodeToString(sum[:])[:32]
 }
 
 type queryRower interface {
