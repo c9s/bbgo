@@ -75,11 +75,11 @@ func budgetsToRepay(est *interestEstimate) []budgetToRepay {
 const budgetRepaymentPrecision = 8
 
 // fixedpointUnits returns the value in units of 10^-budgetRepaymentPrecision.
-// FormatString avoids the default build's lossy float64-backed String method.
+// FormatString(16) preserves all significant digits in both fixedpoint builds.
 func fixedpointUnits(value fixedpoint.Value, scale *big.Int) (*big.Int, error) {
-	r, ok := new(big.Rat).SetString(value.FormatString(budgetRepaymentPrecision))
+	r, ok := new(big.Rat).SetString(value.FormatString(16))
 	if !ok {
-		return nil, fmt.Errorf("invalid fixedpoint value %q", value.FormatString(budgetRepaymentPrecision))
+		return nil, fmt.Errorf("invalid fixedpoint value %q", value.FormatString(16))
 	}
 
 	numerator := new(big.Int).Mul(r.Num(), scale)
@@ -106,9 +106,6 @@ func projectedInterestSaving(
 func (w *interestEstimateWorker) priceSnapshot(assets []string) margininterest.PriceFunc {
 	prices := make(map[string]fixedpoint.Value, len(assets))
 	for _, asset := range assets {
-		if _, stale := w.priceFailed[asset]; stale {
-			continue
-		}
 		if price, ok := margininterest.PriceOf(w.pricer, asset); ok {
 			prices[asset] = price
 		}

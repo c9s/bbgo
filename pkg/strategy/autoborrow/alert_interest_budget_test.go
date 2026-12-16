@@ -569,7 +569,7 @@ func TestPrincipalForBudgetExcess(t *testing.T) {
 		require.NoError(t, err)
 		roundTrip, err := fixedpointFromUnits(units, big.NewInt(100_000_000))
 		require.NoError(t, err)
-		assert.Equal(t, "99999999.99999991", roundTrip.FormatString(budgetRepaymentPrecision))
+		assert.Zero(t, roundTrip.Compare(borrowed))
 
 		principal, err := principalForBudgetExcess(borrowed, borrowed, projectedInterest, excess, rate, fixedpoint.One, 1)
 		require.NoError(t, err)
@@ -577,6 +577,51 @@ func TestPrincipalForBudgetExcess(t *testing.T) {
 		assert.GreaterOrEqual(t,
 			projectedInterestSaving(borrowed, principal, projectedInterest, rate, fixedpoint.One, 1).Compare(excess), 0)
 	})
+
+	t.Run("large scientific notation ceiling", func(t *testing.T) {
+		borrowed := largeScientificRepaymentTestPrincipal()
+		scale := big.NewInt(100_000_000)
+		units, err := fixedpointUnits(borrowed, scale)
+		require.NoError(t, err)
+		roundTrip, err := fixedpointFromUnits(units, scale)
+		require.NoError(t, err)
+		assert.Zero(t, roundTrip.Compare(borrowed))
+
+		rate := Number("0.003")
+		projectedInterest := margininterest.ProjectInterest(borrowed, rate, 1)
+		principal, err := principalForBudgetExcess(
+			borrowed, borrowed, projectedInterest, projectedInterest, rate, fixedpoint.One, 1,
+		)
+		require.NoError(t, err)
+		assert.LessOrEqual(t, principal.Compare(borrowed), 0)
+		assert.GreaterOrEqual(t,
+			projectedInterestSaving(borrowed, principal, projectedInterest, rate, fixedpoint.One, 1).Compare(projectedInterest), 0)
+	})
+}
+
+func TestBudgetRepayment_PreservesCachedStalePricesDuringReprojection(t *testing.T) {
+	w, _, account := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(168)}, "")
+	w.queryPrice = func(_ context.Context, asset string) error {
+		if asset == testBTC {
+			return errors.New("price unavailable")
+		}
+		return nil
+	}
+
+	var repaid []string
+	w.repay = func(_ context.Context, asset string, amount fixedpoint.Value) error {
+		repaid = append(repaid, asset)
+		require.Equal(t, "ETH", asset)
+		require.Equal(t, Number(62), amount)
+		account.SetBalance(asset, debtBalance(asset, fixedpoint.Zero, Number(38)))
+		return nil
+	}
+
+	est := w.tick(context.Background())
+	assert.Equal(t, []string{"ETH"}, repaid)
+	assert.Equal(t, []string{testBTC}, est.StalePrice)
+	assert.Equal(t, Number(30), est.Projection.Assets[testBTC].USDT)
+	assert.Equal(t, margininterest.BudgetStatusUnknown, est.Budget.Status())
 }
 
 func TestBudgetRepayment_UsesOnePriceSnapshotForProjectionAndCap(t *testing.T) {
