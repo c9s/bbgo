@@ -140,26 +140,48 @@ func (s *ExecutionStore) OrderIDsSince(
 
 // The trade upserts leave strategy and pnl alone, so that they never
 // overwrite a value written by someone else. A stored trade gets its fee
-// updated, which settles a trade first stored with its fee processing, and
-// keeps the source it was first stored with.
+// updated, which settles a trade first stored with its fee processing, but a
+// copy of the trade without a fee never resets a stored fee to zero. The
+// stored trade keeps the source it was first stored with.
+//
+// The order upserts store the order uuid the way OrderService does: binary
+// on MySQL, which OrderService reads back with BIN_TO_UUID. A stored order is
+// only updated by a copy that has executed at least as much, so that a late
+// copy never takes a filled order back. MySQL compares the executed quantity
+// at the scale of its DECIMAL(16, 8) column, so that a copy with the same
+// quantity is not taken for one that has executed less.
+//
+// MySQL evaluates the assignments of ON DUPLICATE KEY UPDATE from left to
+// right, and a column read after its assignment reads the new value: the
+// columns a condition reads are assigned last.
 const (
 	mysqlUpsertTradeSQL = `INSERT INTO trades (id, order_id, order_uuid, exchange, price, quantity, quote_quantity, symbol, side, is_buyer, is_maker, traded_at, fee, fee_currency, is_margin, is_futures, is_isolated, source)
 VALUES (:id, :order_id, IF(:order_uuid != '', UUID_TO_BIN(:order_uuid, true), ''), :exchange, :price, :quantity, :quote_quantity, :symbol, :side, :is_buyer, :is_maker, :traded_at, :fee, :fee_currency, :is_margin, :is_futures, :is_isolated, :source)
-ON DUPLICATE KEY UPDATE fee=:fee, fee_currency=:fee_currency, source=IF(source = '', :source, source)`
+ON DUPLICATE KEY UPDATE
+fee_currency=IF(:fee = 0 AND fee != 0, fee_currency, :fee_currency),
+fee=IF(:fee = 0 AND fee != 0, fee, :fee),
+source=IF(source = '', :source, source)`
 
 	sqliteUpsertTradeSQL = `INSERT INTO trades (id, order_id, order_uuid, exchange, price, quantity, quote_quantity, symbol, side, is_buyer, is_maker, traded_at, fee, fee_currency, is_margin, is_futures, is_isolated, source)
 VALUES (:id, :order_id, :order_uuid, :exchange, :price, :quantity, :quote_quantity, :symbol, :side, :is_buyer, :is_maker, :traded_at, :fee, :fee_currency, :is_margin, :is_futures, :is_isolated, :source)
-ON CONFLICT (exchange, symbol, side, id) DO UPDATE SET fee=excluded.fee, fee_currency=excluded.fee_currency,
+ON CONFLICT (exchange, symbol, side, id) DO UPDATE SET
+fee_currency=CASE WHEN excluded.fee = 0 AND trades.fee != 0 THEN trades.fee_currency ELSE excluded.fee_currency END,
+fee=CASE WHEN excluded.fee = 0 AND trades.fee != 0 THEN trades.fee ELSE excluded.fee END,
 source=CASE WHEN trades.source = '' THEN excluded.source ELSE trades.source END`
 
 	mysqlUpsertOrderSQL = `INSERT INTO orders (exchange, order_id, client_order_id, order_type, status, symbol, price, stop_price, quantity, executed_quantity, side, is_working, time_in_force, created_at, updated_at, is_margin, is_futures, is_isolated, uuid, actual_order_id)
-VALUES (:exchange, :order_id, :client_order_id, :order_type, :status, :symbol, :price, :stop_price, :quantity, :executed_quantity, :side, :is_working, :time_in_force, :created_at, :updated_at, :is_margin, :is_futures, :is_isolated, :uuid, :actual_order_id)
-ON DUPLICATE KEY UPDATE status=:status, executed_quantity=:executed_quantity, is_working=:is_working, updated_at=:updated_at`
+VALUES (:exchange, :order_id, :client_order_id, :order_type, :status, :symbol, :price, :stop_price, :quantity, :executed_quantity, :side, :is_working, :time_in_force, :created_at, :updated_at, :is_margin, :is_futures, :is_isolated, IF(:uuid != '', UUID_TO_BIN(:uuid, true), ''), :actual_order_id)
+ON DUPLICATE KEY UPDATE
+status=IF(ROUND(:executed_quantity, 8) >= executed_quantity, :status, status),
+is_working=IF(ROUND(:executed_quantity, 8) >= executed_quantity, :is_working, is_working),
+updated_at=IF(ROUND(:executed_quantity, 8) >= executed_quantity, :updated_at, updated_at),
+executed_quantity=IF(ROUND(:executed_quantity, 8) >= executed_quantity, :executed_quantity, executed_quantity)`
 
 	sqliteUpsertOrderSQL = `INSERT INTO orders (exchange, order_id, client_order_id, order_type, status, symbol, price, stop_price, quantity, executed_quantity, side, is_working, time_in_force, created_at, updated_at, is_margin, is_futures, is_isolated, uuid, actual_order_id)
 VALUES (:exchange, :order_id, :client_order_id, :order_type, :status, :symbol, :price, :stop_price, :quantity, :executed_quantity, :side, :is_working, :time_in_force, :created_at, :updated_at, :is_margin, :is_futures, :is_isolated, :uuid, :actual_order_id)
 ON CONFLICT (order_id, exchange) DO UPDATE SET status=excluded.status, executed_quantity=excluded.executed_quantity,
-is_working=excluded.is_working, updated_at=excluded.updated_at`
+is_working=excluded.is_working, updated_at=excluded.updated_at
+WHERE excluded.executed_quantity >= orders.executed_quantity`
 )
 
 func (s *ExecutionStore) isMySQL() bool {

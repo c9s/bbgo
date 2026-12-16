@@ -74,6 +74,18 @@ func TestExecutionStore_Trades(t *testing.T) {
 	require.Len(t, rows, 1)
 	assert.Equal(t, "0.01", rows[0].Fee.String())
 	assert.Equal(t, types.TradeSourceStream, rows[0].Source)
+
+	// a late copy with the fee still processing keeps the settled fee
+	late := pending
+	late.FeeProcessing = true
+	late.FeeCurrency = ""
+	require.NoError(t, store.UpsertTrades(ctx, []types.Trade{late}))
+
+	rows = nil
+	require.NoError(t, store.DB.Select(&rows, "SELECT fee, fee_currency FROM trades WHERE symbol = 'BTCUSDT' AND id = 2"))
+	require.Len(t, rows, 1)
+	assert.Equal(t, "0.01", rows[0].Fee.String())
+	assert.Equal(t, "BNB", rows[0].FeeCurrency)
 }
 
 func TestExecutionStore_Attributes(t *testing.T) {
@@ -134,4 +146,20 @@ func TestExecutionStore_Orders(t *testing.T) {
 	require.Len(t, rows, 1)
 	assert.Equal(t, types.OrderStatusFilled, rows[0].Status)
 	assert.Equal(t, "2", rows[0].ExecutedQuantity.String())
+
+	// a late copy that has executed less does not take the order back
+	require.NoError(t, store.UpsertOrders(ctx, []types.Order{order}))
+
+	rows = nil
+	require.NoError(t, store.DB.Select(&rows, "SELECT status, executed_quantity FROM orders WHERE order_id = 7"))
+	require.Len(t, rows, 1)
+	assert.Equal(t, types.OrderStatusFilled, rows[0].Status)
+	assert.Equal(t, "2", rows[0].ExecutedQuantity.String())
+}
+
+// The MySQL upserts must store the uuids the way TradeService and
+// OrderService do, which read them back with BIN_TO_UUID.
+func TestExecutionStore_MySQLStoresBinaryUUIDs(t *testing.T) {
+	assert.Contains(t, mysqlUpsertTradeSQL, "IF(:order_uuid != '', UUID_TO_BIN(:order_uuid, true), '')")
+	assert.Contains(t, mysqlUpsertOrderSQL, "IF(:uuid != '', UUID_TO_BIN(:uuid, true), '')")
 }
