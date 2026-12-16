@@ -3,6 +3,16 @@ entries:
   bbgo:
   - apiVersion: v2
     appVersion: 1.63.0
+    created: "2026-12-16T09:19:45.258133136Z"
+    description: Helm chart for bbgo trading bot
+    digest: 07374c07bb248bf12f2e58e689ea47b91e715eea12a0622612b74e3f8e8080c0
+    name: bbgo
+    type: application
+    urls:
+    - https://github.com/c9s/bbgo/releases/download/bbgo-0.4.7/bbgo-0.4.7.tgz
+    version: 0.4.7
+  - apiVersion: v2
+    appVersion: 1.63.0
     created: "2026-04-14T04:34:55.614038206Z"
     description: Helm chart for bbgo trading bot
     digest: 5dcbd837e41762abe0eb5690a780119c43fc557e69f6df5294e3d7f4a0eaf11a
@@ -31,4 +41,4 @@ entries:
     urls:
     - https://github.com/c9s/bbgo/releases/download/bbgo-0.4.3/bbgo-0.4.3.tgz
     version: 0.4.3
-generated: "2026-04-14T04:34:55.614052722Z"
+generated: "2026-12-16T09:19:45.258147988Z"
