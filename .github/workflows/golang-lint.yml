@@ -27,11 +27,16 @@ jobs:
           # the module cache for the build it has to do first.
           cache: true
       - name: golangci-lint
-        # NOTE: .golangci.yml sets `issues-exit-code: 0`, so this step reports
-        # findings but cannot fail. The green check it produces on every pull
-        # request is therefore unconditional. Flipping that to 1 is a separate
-        # decision, because the size of the existing backlog has not been
-        # measured against the pinned v2.13.
+        # Findings fail the step, but only those a change introduces:
+        # only-new-issues filters the report down to the lines of the pull
+        # request (or the pushed commits), so the existing backlog of about
+        # 2,000 findings does not block unrelated changes. Fix the backlog
+        # separately and drop only-new-issues once it is cleared.
+        #
+        # The pinned version must be built with a Go at least as new as the
+        # one in go.mod: v2.13 could not read Go 1.27 export data and failed
+        # every package at typecheck.
         uses: golangci/golangci-lint-action@v9
         with:
-          version: 'v2.13'
+          version: 'v2.15.0'
+          only-new-issues: true
