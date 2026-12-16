@@ -9,10 +9,27 @@ here.
 
 The order upsert does not update `price` or `quantity`, so an exchange that
 amends an order in place leaves the stored order with its original values.
-Related: the upsert has no version check, so if non-terminal orders are ever
-written, an older update written late overwrites a newer one. A fix would
-compare with `Order.IsNewerThan` before writing, or make the SQL conditional
-on the status rank and the executed quantity.
+The upsert only updates a stored order from a copy that has executed at
+least as much, which keeps a late copy from taking a filled order back. That
+is not a full version check: two copies with the same executed quantity, say
+an amended price, are written in arrival order. A full check would compare
+with `Order.IsNewerThan` before writing, or add the status rank and
+`updated_at` to the SQL condition.
+
+## Orders that close long after they were created
+
+The order backfill starts from the creation time of the last stored order,
+less the overlap, and `ClosedOrderBatchQuery` windows by creation time on
+most exchanges. An order created before that point that is still open, and
+closes while the process is down or while its stream update is lost, is
+outside every window, so it is never backfilled. Its trades are, since trades
+are windowed by trade time. `bbgo sync` has the same gap, for the same reason.
+
+Moving the checkpoint to `updated_at` does not close it: the window would
+start later, not earlier, since the exchanges still filter by creation time.
+Options: after the trade backfill, query by ID (`QueryOrder`) the orders that
+stored trades name and the orders table lacks; or keep the IDs of the orders
+open at shutdown and query them at start.
 
 ## Persisting non-terminal orders
 
