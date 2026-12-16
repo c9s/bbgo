@@ -485,7 +485,9 @@ func TestBudgetRepayment_RanksAvoidableInterestAndStopsAtBudget(t *testing.T) {
 
 func TestBudgetRepayment_CapsRepaymentToBudgetExcessBeforeBorrowing(t *testing.T) {
 	ctx := context.Background()
-	w, _, account := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(170), LimitBorrow: true}, "")
+	w, notifier, account := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(170), BufferRatio: Number("0.02")}, "")
+	prices := map[string]string{"ETH": "100", testBTC: "1000"}
+	w.pricer = testPrices(prices)
 	withBorrowLimit(w)
 	release, err := w.claimBudget()
 	require.NoError(t, err)
@@ -514,6 +516,16 @@ func TestBudgetRepayment_CapsRepaymentToBudgetExcessBeforeBorrowing(t *testing.T
 
 	strategy.checkAndBorrow(ctx)
 	assert.Empty(t, service.borrowed, "the zero budget headroom must prevent borrowing back")
+
+	// The price dip leaves 0.10 USDT free, inside the 3.40 USDT reserve.
+	prices[testBTC] = "990"
+	est = w.tick(ctx)
+	assert.Equal(t, Number("169.9"), est.Budget.MonthUSDT)
+	assert.Equal(t, margininterest.BudgetStatusOK, est.Budget.Status())
+	assert.Empty(t, notifier.updates)
+	strategy.checkAndBorrow(ctx)
+	assert.Empty(t, service.borrowed)
+	assert.Equal(t, 1.0, borrowLimitedCount(t, w.session.Name, testBTC, borrowLimitBuffer))
 }
 
 func TestBudgetRepayment_ReranksFromRefreshedBalances(t *testing.T) {

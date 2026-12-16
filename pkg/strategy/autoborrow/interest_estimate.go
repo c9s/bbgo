@@ -84,6 +84,7 @@ var defaultProjectionMonths = []int{1, 3}
 //     assets:                  # per asset
 //     USDT: 600
 //     limitBorrow: true        # borrow only what the budgets can still pay for
+//     bufferRatio: "2%"        # reserve 2% of each budget for price or rate changes
 type InterestEstimateConfig struct {
 	// Interval is the estimate interval, 0 turns the estimate off
 	Interval types.Duration `json:"interval"`
@@ -141,6 +142,10 @@ type InterestBudgetConfig struct {
 	// the estimate is incomplete. Nothing is repaid. Off by default: the budgets
 	// then only report.
 	LimitBorrow bool `json:"limitBorrow,omitempty"`
+
+	// BufferRatio reserves a fraction of each monthly budget for fluctuations.
+	// Only new borrowing uses the reduced ceiling; repayment and alerts use 100%.
+	BufferRatio fixedpoint.Value `json:"bufferRatio,omitempty"`
 }
 
 // Validate checks the price mode, the projection months and the budget
@@ -150,6 +155,13 @@ func (c *InterestEstimateConfig) Validate() error {
 	}
 
 	if c.Budget != nil {
+		if ratio := c.Budget.BufferRatio; ratio.Sign() < 0 || ratio.Compare(fixedpoint.One) >= 0 {
+			return fmt.Errorf("invalid interest budget bufferRatio %s, expected 0 <= bufferRatio < 1", ratio)
+		}
+		if !c.Budget.BufferRatio.IsZero() && !c.Budget.LimitBorrow {
+			return fmt.Errorf("interest budget bufferRatio requires limitBorrow")
+		}
+
 		if c.Budget.MonthlyUSDT.Sign() < 0 {
 			return fmt.Errorf("invalid interest budget monthlyUSDT %s, expected a positive number, or 0 for no budget", c.Budget.MonthlyUSDT.String())
 		}

@@ -253,11 +253,13 @@ The estimate, the budget, and the alert only inform an operator. The borrow limi
 
 The borrow limit has one job: stop `bbgo` from opening a new debt that the budget cannot cover. It does not try to bring an account that is already over budget back under budget. That requires repaying debt, and repaying stays the operator's decision.
 
+Set `interestEstimate.budget.bufferRatio` to reserve part of each session and asset budget for price and rate changes. It defaults to zero, must be at least zero and below 100%, and requires `limitBorrow` when nonzero. For example, with `"2%"` and a 1,000 USDT budget, new borrowing can bring the forecast up to 980 USDT. Between 980 and 1,000 USDT the budget triggers neither borrowing nor repayment. Above 1,000 USDT, optional repayment still targets 1,000 USDT, not 980. This prevents a small price dip after repayment from immediately allowing new borrowing. Alerts and reported budget figures still use the full budget.
+
 ```mermaid
 flowchart TD
     b{"does a budget apply<br/>to the asset?"}
     e{"is there a current<br/>estimate?"}
-    o{"is anything left<br/>of the budget?"}
+    o{"is anything left<br/>after the buffer?"}
     c{"could a charge, a rate,<br/>or a price be missing?"}
     f{"does the borrow fit?"}
     full["borrow all of it"]
@@ -265,7 +267,7 @@ flowchart TD
     b -- yes --> e
     e -- no --> n1["borrow nothing<br/>(no_estimate)"]
     e -- yes --> o
-    o -- no --> n2["borrow nothing<br/>(over_budget)"]
+    o -- no --> n2["borrow nothing<br/>(over_budget or buffer)"]
     o -- yes --> c
     c -- yes --> n3["borrow nothing<br/>(unknown)"]
     c -- no --> f
@@ -285,7 +287,7 @@ How `bbgo` calculates how much fits:
 - **A borrow is reduced to fit, rather than blocked outright.** The limit is the largest amount whose interest still fits in the remaining budget. Blocking a borrow completely is just the case where that amount is zero. If the reduced amount falls below the minimum amount the exchange lets you borrow, `bbgo` skips the borrow, just like any other borrow that is too small.
 - **The cost of a new borrow uses today's rate and price.** It counts one immediate charge at the moment of the borrow (counted as a full hour) plus every hourly charge left in the month.
 - **The limit keeps counting a borrow's immediate charge until the history shows it.** The interest history is synced once per sync interval, so the "already charged" number does not yet include the immediate charge of a borrow made since the last sync. The limiter remembers those charges itself and subtracts them from the remaining budget, until a sync that started at least one hour after the borrow. Without this, every borrow in the last hour of a month would see the same remaining budget, because such a borrow pays nothing except its immediate charge. For up to one sync interval a charge can be counted twice, which errs on the safe side.
-- **A borrow must fit within what is left of the calendar month.** That remaining room is the budget, minus what has already been charged, minus what existing debts will be charged if held until the end of the month. Because of this, a month with low charges early on leaves more room to borrow later. The budget is a total for the month, not a fixed hourly rate.
+- **A borrow must fit within what is left of the calendar month.** That remaining room is the budget minus its buffer, minus what has already been charged, minus what existing debts will be charged if held until the end of the month. Because of this, a month with low charges early on leaves more room to borrow later. The budget is a total for the month, not a fixed hourly rate.
 - **The limit does not look at next month.** Near the end of a month, a new borrow only pays a few hourly charges before the month ends, so the remaining budget may allow a large debt. That debt can start the next month already projected over next month's budget. Nothing repays it automatically; instead, the alert notifies the operator, and `autoborrow` borrows nothing more under that budget while it stays over.
 - **Both the asset budget and the session budget apply**, and the smaller limit wins. If an asset has no budget of its own, it still follows the session budget. If neither budget applies to an asset, that asset is not limited.
 

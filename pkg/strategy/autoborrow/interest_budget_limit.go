@@ -33,6 +33,9 @@ const (
 	// borrowLimitOverBudget: nothing is left of the budget
 	borrowLimitOverBudget borrowLimitReason = "over_budget"
 
+	// borrowLimitBuffer: only the reserve for price and rate changes is left
+	borrowLimitBuffer borrowLimitReason = "buffer"
+
 	// borrowLimitClamped: only a part of the borrow fits what is left of the budget
 	borrowLimitClamped borrowLimitReason = "clamped"
 )
@@ -237,7 +240,7 @@ func (l *interestBudgetLimiter) askedAssets() []string {
 // smaller limit wins. An asset no budget applies to is not limited.
 //
 // Under each budget the borrow has to fit what is left of the calendar month:
-// the budget, less what was charged, less the debts held to the month end. So a
+// the budget less the buffer, charges and debts held to the month end. So a
 // month that was charged little so far leaves more to borrow with. The month
 // after is not looked at: a debt taken near the month end can start the next
 // month over its budget, and nothing here repays it.
@@ -313,6 +316,11 @@ func (l *interestBudgetLimiter) fit(
 	// part of them is missing
 	if headroom.Sign() <= 0 {
 		return fixedpoint.Zero, borrowLimitOverBudget
+	}
+
+	headroom = headroom.Sub(budget.amount.Mul(l.config.Budget.BufferRatio))
+	if headroom.Sign() <= 0 {
+		return fixedpoint.Zero, borrowLimitBuffer
 	}
 
 	if !budget.charged.Complete || !projected.Complete() || anyIn(basis.StalePrice, scope) {
