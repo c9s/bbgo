@@ -786,7 +786,14 @@ func (w *interestEstimateWorker) tick(ctx context.Context) *interestEstimate {
 func (w *interestEstimateWorker) projectMonth(
 	est *interestEstimate, debts types.BalanceMap, rates types.MarginNextHourlyInterestRateMap, charged margininterest.Realized,
 ) {
-	est.Projection = margininterest.ProjectAssets(w.coveredAssets(), debts, rates, w.pricer, est.RemainingHours)
+	w.projectMonthWithPricer(est, debts, rates, charged, w.pricer)
+}
+
+func (w *interestEstimateWorker) projectMonthWithPricer(
+	est *interestEstimate, debts types.BalanceMap, rates types.MarginNextHourlyInterestRateMap,
+	charged margininterest.Realized, pricer margininterest.PriceFunc,
+) {
+	est.Projection = margininterest.ProjectAssets(w.coveredAssets(), debts, rates, pricer, est.RemainingHours)
 	est.MonthTotalUSDT = est.Realized.TotalUSDT.Add(est.Projection.TotalUSDT)
 	est.StaleDebtPrice = nil
 	for _, asset := range est.StalePrice {

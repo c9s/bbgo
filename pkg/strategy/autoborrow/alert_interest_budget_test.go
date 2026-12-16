@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -556,6 +558,86 @@ func TestPrincipalForBudgetExcess(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("large fractional principal", func(t *testing.T) {
+		borrowed := largeFractionalRepaymentTestPrincipal()
+		rate := Number("0.003")
+		projectedInterest := margininterest.ProjectInterest(borrowed, rate, 1)
+		excess := projectedInterest
+
+		units, err := fixedpointUnits(borrowed, big.NewInt(100_000_000))
+		require.NoError(t, err)
+		roundTrip, err := fixedpointFromUnits(units, big.NewInt(100_000_000))
+		require.NoError(t, err)
+		assert.Equal(t, "99999999.99999991", roundTrip.FormatString(budgetRepaymentPrecision))
+
+		principal, err := principalForBudgetExcess(borrowed, borrowed, projectedInterest, excess, rate, fixedpoint.One, 1)
+		require.NoError(t, err)
+		assert.LessOrEqual(t, principal.Compare(borrowed), 0)
+		assert.GreaterOrEqual(t,
+			projectedInterestSaving(borrowed, principal, projectedInterest, rate, fixedpoint.One, 1).Compare(excess), 0)
+	})
+}
+
+func TestBudgetRepayment_UsesOnePriceSnapshotForProjectionAndCap(t *testing.T) {
+	w, _, account := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(185)}, "")
+	priceCalls := 0
+	w.pricer = func(asset string) (fixedpoint.Value, bool) {
+		if asset == testBTC {
+			priceCalls++
+			switch priceCalls {
+			case 1:
+				return Number(2000), true
+			case 2:
+				return Number(1000), true
+			default:
+				return Number(500), true
+			}
+		}
+		return Number(100), true
+	}
+
+	var repaid fixedpoint.Value
+	w.repay = func(_ context.Context, asset string, amount fixedpoint.Value) error {
+		require.Equal(t, testBTC, asset)
+		repaid = amount
+		balance := account.Balances()[asset]
+		principal := amount.Sub(balance.Interest)
+		balance.Available = balance.Available.Sub(amount)
+		balance.Borrowed = balance.Borrowed.Sub(principal)
+		balance.Interest = fixedpoint.Zero
+		account.SetBalance(asset, balance)
+		return nil
+	}
+
+	est := w.tick(context.Background())
+	assert.GreaterOrEqual(t, priceCalls, 3)
+	assert.InDelta(t, 3.5, repaid.Float64(), 1e-5) // refreshed price leaves 5 USDT excess
+	assert.Equal(t, Number("172.5"), est.Budget.MonthUSDT)
+}
+
+func TestNextBudgetRepaymentKeepsSelectedCandidateWhenCapFails(t *testing.T) {
+	budgetEvaluation := margininterest.EvaluateBudget(Number(100), fixedpoint.Zero, Number(110), true)
+	w := &interestEstimateWorker{pricer: testPrices(map[string]string{"AAA": "1", "ZZZ": "1"})}
+	est := &interestEstimate{
+		Budget:         &budgetEvaluation,
+		RemainingHours: 1,
+		Projection: margininterest.Projection{Assets: map[string]margininterest.AssetProjection{
+			"AAA": {Asset: "AAA", HourlyRate: Number("0.2"), RateOK: true, Interest: Number(20), PriceOK: true},
+			"ZZZ": {Asset: "ZZZ", HourlyRate: fixedpoint.One, RateOK: true, Interest: fixedpoint.PosInf, PriceOK: true},
+		}},
+	}
+	debts := types.BalanceMap{
+		"AAA": debtBalance("AAA", Number(100), Number(100)),
+		"ZZZ": debtBalance("ZZZ", fixedpoint.PosInf, fixedpoint.PosInf),
+	}
+
+	asset, amount, saved := w.nextBudgetRepayment(
+		logrus.New(), est, debts, budgetToRepay{}, map[string]fixedpoint.Value{}, w.pricer,
+	)
+	assert.Equal(t, "AAA", asset)
+	assert.InDelta(t, 50, amount.Float64(), 1e-6)
+	assert.Equal(t, Number(10), saved)
 }
 
 func TestBudgetRepayment_ReranksFromRefreshedBalances(t *testing.T) {
