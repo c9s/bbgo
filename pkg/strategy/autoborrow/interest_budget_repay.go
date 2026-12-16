@@ -76,6 +76,13 @@ func budgetsToRepay(est *interestEstimate) []budgetToRepay {
 func (w *interestEstimateWorker) nextBudgetRepayment(
 	log logrus.FieldLogger, est *interestEstimate, debts types.BalanceMap, budget budgetToRepay, attempted map[string]fixedpoint.Value,
 ) (asset string, amount, saved fixedpoint.Value) {
+	evaluation, ok := budget.evaluation(est)
+	if !ok {
+		return "", fixedpoint.Zero, fixedpoint.Zero
+	}
+	excess := evaluation.MonthUSDT.Sub(evaluation.BudgetUSDT)
+	bestSaving := fixedpoint.Zero
+
 	for _, a := range sortedKeys(debts) {
 		if !budget.covers(a) {
 			continue
@@ -90,7 +97,7 @@ func (w *interestEstimateWorker) nextBudgetRepayment(
 			"available": b.Available.String(),
 			"borrowed":  b.Borrowed.String(),
 			"interest":  b.Interest.String(),
-			"repay":     repay.String(),
+			"max_repay": repay.String(),
 		})
 
 		if _, stale := w.priceFailed[a]; stale {
@@ -118,12 +125,21 @@ func (w *interestEstimateWorker) nextBudgetRepayment(
 		remaining := margininterest.ProjectInterest(b.Borrowed.Sub(principal), ap.HourlyRate, est.RemainingHours)
 		saving := ap.Interest.Mul(price).Sub(remaining.Mul(price))
 		assetLog.WithFields(logrus.Fields{
-			"price":       price.String(),
-			"hourly_rate": ap.HourlyRate.String(),
-			"saved_usdt":  saving.String(),
+			"price":          price.String(),
+			"hourly_rate":    ap.HourlyRate.String(),
+			"max_saved_usdt": saving.String(),
 		}).Info("interest budget repay: candidate")
-		if saving.Compare(saved) > 0 {
-			asset, amount, saved = a, repay, saving
+		if saving.Compare(bestSaving) > 0 {
+			amount = repay
+			if saving.Compare(excess) > 0 {
+				// Round up at fixedpoint precision so division cannot leave the budget over.
+				principalToRepay := principal.Mul(excess).Div(saving).Round(8, fixedpoint.Up)
+				amount = fixedpoint.Min(repay, principalToRepay.Add(b.Interest))
+			}
+			assetLog.WithField("repay_amount", amount.String()).
+				WithField("saved_usdt", fixedpoint.Min(saving, excess).String()).
+				Debug("interest budget repay: selected candidate")
+			asset, saved, bestSaving = a, fixedpoint.Min(saving, excess), saving
 		}
 	}
 	return asset, amount, saved

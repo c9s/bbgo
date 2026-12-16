@@ -243,7 +243,7 @@ stateDiagram-v2
 
 #### Optional repayment before alerting
 
-With `interestBudgetAlert.repayBeforeAlert: true`, a separate repayment pass runs before the alert and goes through every budget. A budget whose charged interest is already over is skipped, because repaying cannot undo it. A budget that is projected over is repaid: the session budget from any debt, an asset budget only from that asset. The pass ranks those assets by how much month-end interest their available funds can eliminate in USDT. A repayment is capped at the smaller of available balance and debt. Unpaid interest is settled first; only the rest reduces the principal used in the projection.
+With `interestBudgetAlert.repayBeforeAlert: true`, a separate repayment pass runs before the alert and goes through every budget. A budget whose charged interest is already over is skipped, because repaying cannot undo it. A budget that is projected over is repaid: the session budget from any debt, an asset budget only from that asset. The pass ranks those assets by how much month-end interest their available funds can eliminate in USDT. A repayment is capped at the smaller of available balance and debt, and at the amount needed to bring the projection back within that budget. Unpaid interest is settled first; only the rest reduces the principal used in the projection.
 
 For each budget, the pass repays the asset with the greatest saving, rereads the account and rechecks. It moves on as soon as that budget is back within its limit, or when nothing left reduces its interest. If the account cannot be refreshed, the pass stops. The budget alert then opens if any budget is still over.
 

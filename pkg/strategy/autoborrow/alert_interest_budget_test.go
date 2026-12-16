@@ -483,6 +483,39 @@ func TestBudgetRepayment_RanksAvoidableInterestAndStopsAtBudget(t *testing.T) {
 	assert.Empty(t, notifier.updates)
 }
 
+func TestBudgetRepayment_CapsRepaymentToBudgetExcessBeforeBorrowing(t *testing.T) {
+	ctx := context.Background()
+	w, _, account := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(170), LimitBorrow: true}, "")
+	withBorrowLimit(w)
+	release, err := w.claimBudget()
+	require.NoError(t, err)
+	t.Cleanup(release)
+
+	service := newFakeMarginBorrowRepayService(map[string]fixedpoint.Value{testBTC: Number(1000)})
+	strategy := newTestStrategy(t, account, service, MarginAssetConfig{Asset: testBTC, Low: Number(20)})
+	strategy.ExchangeSession = w.session
+
+	var repaid fixedpoint.Value
+	w.repay = func(_ context.Context, asset string, amount fixedpoint.Value) error {
+		require.Equal(t, testBTC, asset)
+		repaid = amount
+		balance := account.Balances()[asset]
+		principal := amount.Sub(balance.Interest)
+		balance.Available = balance.Available.Sub(amount)
+		balance.Borrowed = balance.Borrowed.Sub(principal)
+		balance.Interest = fixedpoint.Zero
+		account.SetBalance(asset, balance)
+		return nil
+	}
+
+	est := w.tick(ctx)
+	assert.Equal(t, Number(11), repaid) // 1 interest + 10 principal saves the 20 USDT excess
+	assert.Equal(t, Number(170), est.Budget.MonthUSDT)
+
+	strategy.checkAndBorrow(ctx)
+	assert.Empty(t, service.borrowed, "the zero budget headroom must prevent borrowing back")
+}
+
 func TestBudgetRepayment_ReranksFromRefreshedBalances(t *testing.T) {
 	w, notifier, account := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(120)}, "")
 	var calls []string
@@ -495,8 +528,8 @@ func TestBudgetRepayment_ReranksFromRefreshedBalances(t *testing.T) {
 			// More USDT became available: it now saves 50, more than ETH's 22.
 			account.SetBalance("USDT", debtBalance("USDT", Number(500), Number(1000)))
 		case "USDT":
-			require.Equal(t, Number(500), amount)
-			account.SetBalance("USDT", debtBalance("USDT", fixedpoint.Zero, Number(500)))
+			require.Equal(t, Number(400), amount)
+			account.SetBalance("USDT", debtBalance("USDT", Number(100), Number(600)))
 		default:
 			t.Fatalf("unexpected repayment of %s", asset)
 		}
@@ -504,7 +537,7 @@ func TestBudgetRepayment_ReranksFromRefreshedBalances(t *testing.T) {
 	}
 	est := w.tick(context.Background())
 	assert.Equal(t, []string{testBTC, "USDT"}, calls)
-	assert.Equal(t, Number(110), est.Budget.MonthUSDT)
+	assert.Equal(t, Number(120), est.Budget.MonthUSDT)
 	assert.Empty(t, notifier.comments)
 }
 
