@@ -110,7 +110,8 @@ type Trade struct {
 
 	// Source records where the trade came from. It is set by the execution
 	// feed and is empty for a trade read straight from a stream or an API.
-	Source TradeSource `json:"source,omitempty" db:"-"`
+	// The stored value is where the trade was first seen.
+	Source TradeSource `json:"source,omitempty" db:"source"`
 }
 
 // TradeSource is where a trade was received from.
