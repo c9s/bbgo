@@ -98,15 +98,15 @@ func warnExecutionFeedWriters(ctx context.Context, environ *bbgo.Environment) {
 	}
 
 	for _, session := range environ.Sessions() {
-		holder, err := service.ExecutionWriterLockHeldBy(ctx, environ.DatabaseService.DB, session.Name)
+		held, err := service.ExecutionWriterLockHeld(ctx, environ.DatabaseService.DB, session.Name)
 		if err != nil {
 			log.WithError(err).Debugf("unable to check the execution writer lock of session %s", session.Name)
 			continue
 		}
 
-		if holder != nil {
-			log.Warnf("session %s: a running bbgo process (%s) writes its trades and orders through the execution feed; "+
-				"bbgo sync writes the same records again, and a cron job running it can be removed", session.Name, holder)
+		if held {
+			log.Warnf("session %s: a running bbgo process writes its trades and orders through the execution feed; "+
+				"bbgo sync writes the same records again, and a cron job running it can be removed", session.Name)
 		}
 	}
 }

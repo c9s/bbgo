@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"os"
-	"strings"
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jmoiron/sqlx"
@@ -100,38 +98,6 @@ func ReformatMysqlDSN(dsn string) (string, error) {
 
 	// we need timestamp and datetime fields to be parsed into time.Time struct
 	config.ParseTime = true
-
-	if host, err := os.Hostname(); err == nil {
-		config.ConnectionAttributes = addConnectionAttribute(config.ConnectionAttributes, HostConnectionAttribute, host)
-	}
-
 	dsn = config.FormatDSN()
 	return dsn, nil
-}
-
-// HostConnectionAttribute is the MySQL connection attribute that carries the
-// host name of the bbgo process, its pod name on Kubernetes. MySQL shows it
-// in performance_schema.session_connect_attrs, which tells which process a
-// connection belongs to when many share a server.
-const HostConnectionAttribute = "bbgo_host"
-
-// addConnectionAttribute adds key:value to the comma-separated connection
-// attributes of a MySQL DSN, unless the key is already set there. The driver
-// splits the attributes on "," and ":", so the value loses those.
-func addConnectionAttribute(attrs, key, value string) string {
-	value = strings.NewReplacer(",", "", ":", "").Replace(value)
-	if value == "" {
-		return attrs
-	}
-
-	for attr := range strings.SplitSeq(attrs, ",") {
-		if k, _, _ := strings.Cut(attr, ":"); k == key {
-			return attrs
-		}
-	}
-
-	if attrs != "" {
-		attrs += ","
-	}
-	return attrs + key + ":" + value
 }

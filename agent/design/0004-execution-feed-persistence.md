@@ -148,11 +148,6 @@ reward and margin history stay with `bbgo sync`.
   other side: the connection idles, and a server that closes it after
   `wait_timeout` (8 hours by default) releases the lock silently, after which
   nothing warns. Accepted, since the lock only warns.
-- **The holder is named as far as the database user may see it.** Every MySQL
-  connection carries the `bbgo_host` connection attribute (the pod name).
-  Reading it back needs `SELECT` on
-  `performance_schema.session_connect_attrs`; without it the warning gives the
-  client address (same user, or `PROCESS`) or only the connection id.
 - **Writing before emitting is not needed with async writes.** The emit path
   does not wait for the DB, so there is no ordering between the two.
 - **`SyncTask` uses the DB as its checkpoint.** It needs no cursor of its own,

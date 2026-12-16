@@ -747,13 +747,13 @@ func (session *ExchangeSession) enableExecutionFeedPersistence(
 	store := service.NewExecutionStore(db, session.ExchangeName, session.Margin, session.Futures, isIsolated)
 	session.executionFeed.EnablePersistence(store)
 
-	lock, holder, err := service.AcquireExecutionWriterLock(ctx, db, session.Name)
+	lock, lockName, err := service.AcquireExecutionWriterLock(ctx, db, session.Name)
 	switch {
 	case err != nil:
 		logger.WithError(err).Warnf("unable to take the execution writer lock, bbgo sync cannot tell that this process writes the trades")
-	case holder != nil:
-		logger.Warnf("the execution writer lock %s is held by %s: two processes are writing this session's trades and orders",
-			holder.LockName, holder)
+	case lock == nil && db.DriverName() == "mysql":
+		logger.Warnf("another process holds the execution writer lock %s: two processes are writing this session's trades and orders",
+			lockName)
 	default:
 		session.executionWriterLock = lock
 	}
