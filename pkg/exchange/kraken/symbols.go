@@ -46,7 +46,8 @@ type symbolRegistry struct {
 	// byName maps every pair name (display, alternate, internal, ws v1) to the bbgo symbol.
 	byName map[string]string
 
-	// assets maps every asset name (internal, alternate, display) to the display name.
+	// assets maps every asset name (internal, alternate, display) to the bbgo currency, which
+	// is the display name except for the assets in globalAssets.
 	assets map[string]string
 }
 
@@ -85,13 +86,14 @@ func (r *symbolRegistry) update(
 			continue
 		}
 
+		base, quote := toGlobalAsset(p.Base), toGlobalAsset(p.Quote)
 		names := pairNames{
-			Symbol:   p.Base + p.Quote,
+			Symbol:   base + quote,
 			Display:  display,
 			AltName:  p.AltName,
 			Internal: internalByAlt[p.AltName],
-			Base:     p.Base,
-			Quote:    p.Quote,
+			Base:     base,
+			Quote:    quote,
 		}
 
 		bySymbol[names.Symbol] = names
@@ -105,14 +107,15 @@ func (r *symbolRegistry) update(
 	assets := make(map[string]string, len(displayAssets)*3)
 	displayByAlt := make(map[string]string, len(displayAssets))
 	for display, a := range displayAssets {
-		displayByAlt[a.AltName] = display
-		assets[display] = display
-		assets[a.AltName] = display
+		global := toGlobalAsset(display)
+		displayByAlt[a.AltName] = global
+		assets[display] = global
+		assets[a.AltName] = global
 	}
 
 	for internal, a := range internalAssets {
-		if display, ok := displayByAlt[a.AltName]; ok {
-			assets[internal] = display
+		if global, ok := displayByAlt[a.AltName]; ok {
+			assets[internal] = global
 		}
 	}
 
@@ -121,6 +124,23 @@ func (r *symbolRegistry) update(
 	r.bySymbol = bySymbol
 	r.byName = byName
 	r.assets = assets
+}
+
+// globalAssets holds the Kraken display assets whose bbgo currency is spelled differently.
+// Kraken still lists Nano under its old ticker NANO (NANO/USD on WebSocket v2, NANOUSD as the
+// alternate name), while the other exchanges, Binance included, list it as XNO. Only the bbgo
+// symbol and currency are renamed; the requests keep using the Kraken pair names.
+var globalAssets = map[string]string{
+	"NANO": "XNO",
+}
+
+// toGlobalAsset returns the bbgo currency of a Kraken display asset.
+func toGlobalAsset(display string) string {
+	if global, ok := globalAssets[display]; ok {
+		return global
+	}
+
+	return display
 }
 
 func isSpotCurrencyPair(p krakenapi.AssetPair) bool {
@@ -153,8 +173,8 @@ func (r *symbolRegistry) toGlobalSymbol(name string) (string, error) {
 	return symbol, nil
 }
 
-// toGlobalCurrency resolves any Kraken asset name to the bbgo currency, the display name.
-// Unknown assets are returned unchanged.
+// toGlobalCurrency resolves any Kraken asset name to the bbgo currency, the display name
+// (renamed by globalAssets). Unknown assets are returned unchanged.
 func (r *symbolRegistry) toGlobalCurrency(asset string) string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

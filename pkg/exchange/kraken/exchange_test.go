@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -171,6 +172,77 @@ func TestSymbolRegistry(t *testing.T) {
 	assert.Equal(t, "ETH", ex.symbols.toGlobalCurrency("XETH"))
 	assert.Equal(t, "USDT", ex.symbols.toGlobalCurrency("USDT"))
 	assert.Equal(t, "KFEE", ex.symbols.toGlobalCurrency("KFEE"), "unknown assets are kept")
+}
+
+func TestSymbolRegistry_NanoIsXNO(t *testing.T) {
+	pair := func(wsName, base, quote string) krakenapi.AssetPair {
+		return krakenapi.AssetPair{
+			AltName:         strings.ReplaceAll(wsName, "/", ""),
+			WSName:          wsName,
+			AssetClassBase:  "currency",
+			Base:            base,
+			AssetClassQuote: "currency",
+			Quote:           quote,
+		}
+	}
+
+	displayPairs := krakenapi.AssetPairMap{
+		"NANO/USD": pair("NANO/USD", "NANO", "USD"),
+		"NANO/BTC": pair("NANO/XBT", "NANO", "BTC"),
+	}
+	internalPairs := krakenapi.AssetPairMap{
+		"NANOUSD": pair("NANO/USD", "NANO", "ZUSD"),
+		"NANOXBT": pair("NANO/XBT", "NANO", "XXBT"),
+	}
+	displayAssets := krakenapi.AssetMap{
+		"NANO": {AssetClass: "currency", AltName: "NANO"},
+		"USD":  {AssetClass: "currency", AltName: "USD"},
+		"BTC":  {AssetClass: "currency", AltName: "XBT"},
+	}
+	internalAssets := krakenapi.AssetMap{
+		"NANO": {AssetClass: "currency", AltName: "NANO"},
+		"ZUSD": {AssetClass: "currency", AltName: "USD"},
+		"XXBT": {AssetClass: "currency", AltName: "XBT"},
+	}
+
+	r := newSymbolRegistry()
+	r.update(displayPairs, internalPairs, displayAssets, internalAssets)
+
+	names, err := r.lookup("XNOUSD")
+	require.NoError(t, err)
+	assert.Equal(t, pairNames{
+		Symbol:   "XNOUSD",
+		Display:  "NANO/USD",
+		AltName:  "NANOUSD",
+		Internal: "NANOUSD",
+		Base:     "XNO",
+		Quote:    "USD",
+	}, names, "the requests keep the Kraken names")
+
+	_, err = r.lookup("NANOUSD")
+	assert.Error(t, err)
+
+	for _, name := range []string{"NANO/USD", "NANOUSD"} {
+		symbol, err := r.toGlobalSymbol(name)
+		require.NoError(t, err, name)
+		assert.Equal(t, "XNOUSD", symbol, name)
+	}
+
+	for _, name := range []string{"NANO/BTC", "NANOXBT", "NANO/XBT"} {
+		symbol, err := r.toGlobalSymbol(name)
+		require.NoError(t, err, name)
+		assert.Equal(t, "XNOBTC", symbol, name)
+	}
+
+	assert.Equal(t, "XNO", r.toGlobalCurrency("NANO"))
+	assert.Equal(t, "BTC", r.toGlobalCurrency("XXBT"))
+
+	balances := toGlobalBalances(r, krakenapi.ExtendedBalanceMap{
+		"NANO": {Balance: num("12.5"), HoldTrade: num("2.5")},
+	})
+	require.Contains(t, balances, "XNO")
+	assert.Equal(t, num("10"), balances["XNO"].Available)
+	assert.Equal(t, num("2.5"), balances["XNO"].Locked)
 }
 
 func TestExchange_QueryMarkets(t *testing.T) {
