@@ -32,10 +32,10 @@ reward and margin history stay with `bbgo sync`.
   main process writes. `bbgo sync` stays as a command, for history backfill
   and first-time setup, and warns when it finds the main process writing.
   The main process holds the MySQL named lock
-  `bbgo.execution-writer.<session>` (`GET_LOCK`, on a connection it keeps,
-  since the lock lives as long as its connection); `bbgo sync` checks it with
-  `IS_USED_LOCK`. A second main process that cannot take the lock warns too.
-  SQLite has no named locks, so neither warns there.
+  `bbgo.execution-writer.<session>.<hash>` (`GET_LOCK`, on a connection it
+  keeps, since the lock lives as long as its connection); `bbgo sync` checks
+  it with `IS_USED_LOCK`. A second main process that cannot take the lock
+  warns too. SQLite has no named locks, so neither warns there.
 - **Symbols.** The feed writes what it polls: active symbols, `Watch`ed
   symbols and `watchSymbols`. A session with no strategy can still run a feed
   with persistence, with its symbols in `watchSymbols`, to record an account.
@@ -137,6 +137,13 @@ reward and margin history stay with `bbgo sync`.
   written with `UUID_TO_BIN(:uuid, true)` and read with `BIN_TO_UUID`, as
   `OrderService` and `TradeService` do; a uuid written as text reads back
   wrong.
+- **A MySQL named lock belongs to the server, not to a database.** Two
+  deployments on different databases of one server, both with a session named
+  `binance`, would share `bbgo.execution-writer.binance` and warn about each
+  other. The lock name ends with 16 hex digits of the SHA-256 of
+  `DATABASE()` and the session name, which the process reads on its own
+  connection. The session name before it is cut to fit MySQL's 64
+  characters; the hash also tells apart sessions whose names are cut alike.
 - **Writing before emitting is not needed with async writes.** The emit path
   does not wait for the DB, so there is no ordering between the two.
 - **`SyncTask` uses the DB as its checkpoint.** It needs no cursor of its own,
