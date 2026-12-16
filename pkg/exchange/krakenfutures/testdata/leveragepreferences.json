@@ -1,0 +1,11 @@
+{
+ "result": "success",
+ "serverTime": "2022-06-28T15:01:12.762Z",
+ "leveragePreferences": [
+  {
+   "symbol": "PF_XBTUSD",
+   "maxLeverage": 10,
+   "marginMode": "isolated"
+  }
+ ]
+}

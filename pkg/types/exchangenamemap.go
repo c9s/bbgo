@@ -2,17 +2,18 @@
 package types
 
 var AllExchangeNames = map[ExchangeName]struct{}{
-	ExchangeMax:      {},
-	ExchangeBinance:  {},
-	ExchangeOKEx:     {},
-	ExchangeKucoin:   {},
-	ExchangeBitget:   {},
-	ExchangeBacktest: {},
-	ExchangeBybit:    {},
-	ExchangeCoinBase: {},
-	ExchangeBitfinex: {},
-	ExchangeBackpack: {},
-	ExchangeKraken:   {},
+	ExchangeMax:           {},
+	ExchangeBinance:       {},
+	ExchangeOKEx:          {},
+	ExchangeKucoin:        {},
+	ExchangeBitget:        {},
+	ExchangeBacktest:      {},
+	ExchangeBybit:         {},
+	ExchangeCoinBase:      {},
+	ExchangeBitfinex:      {},
+	ExchangeBackpack:      {},
+	ExchangeKraken:        {},
+	ExchangeKrakenFutures: {},
 }
 
 var AllExchangeNamesSlice = []ExchangeName{
@@ -27,6 +28,7 @@ var AllExchangeNamesSlice = []ExchangeName{
 	ExchangeBitfinex,
 	ExchangeBackpack,
 	ExchangeKraken,
+	ExchangeKrakenFutures,
 }
 
 func ExchangeNameStrings(slice []ExchangeName) (out []string) {

@@ -333,3 +333,51 @@ the minimum size (about 3 USDC on BTCUSDC, plus the fee), kept afterwards. It ch
 on the executions channel field by field against QueryOrderTrades and the trade history, the
 filled order update, the balance snapshot that follows, and that the balances moved by exactly
 the cost and the fee, the fee in the quote currency. Verified 2026-12-13.
+
+## 11. Futures adapter implementation notes
+
+`pkg/exchange/krakenfutures` is the `krakenfutures` exchange, separate from `kraken`: its own
+api package (`krakenfuturesapi`), host, keys and wallet. Things that are easy to get wrong:
+
+- **Signing path.** `Authent` hashes `postData + nonce + endpointPath`, with `endpointPath`
+  stripped of `/derivatives` (the official Go SDK does the same) but the `/api/history/...`
+  paths kept whole. `postData` is the query string of a GET and the form body of a POST/PUT,
+  byte for byte as sent. The documented example secret has no base64 padding; both forms are
+  accepted.
+- **"success" is not acceptance.** `sendorder` answers `result: success` for a rejected order;
+  the outcome is `sendStatus.status` (`placed`, or e.g. `insufficientAvailableFunds`,
+  `postWouldExecute`). `cancelorder` likewise reports `cancelled`, `filled` or `notFound`.
+- **The order book's bids are ascending** on the live api (the docs say descending): the best
+  bid is the last entry. `QueryDepth` sorts both sides.
+- **Instruments.** Only `flexible_futures` remain: `PF_` perpetuals and `FF_` fixed maturity
+  contracts, all linear and USD-quoted, margined by the multi-collateral wallet. The inverse
+  `PI_` / `FI_` contracts are gone. Markets are the perpetuals only, as `BASE+QUOTE`
+  (`PF_XBTUSD` → `BTCUSD`; `/instruments` already reports `BTC`). `contractValueTradePrecision`
+  can be negative: `PF_PEPEUSD` trades in multiples of 1000.
+- **Two rate limit pools.** `/derivatives` is 500 points per 10 s (orders cost 10,
+  `cancelallorders` 25, the rest 2); `/api/history` is a 100-token bucket refilled at 100 per
+  10 minutes, so the trade and closed order queries page with the maximum page size (1000) and
+  stop at a short page.
+- **History.** The trades and closed orders come from `/api/history/v3/executions` and
+  `/orders`, in unix milliseconds, paged by continuation token. A closed order is the last
+  cancellation, rejection, or fully filling update of its id.
+- **WebSocket.** The Derivatives WebSocket v1 is retired on 2027-03-01; the stream will use the
+  Unified WebSocket (`wss://uws.kraken.com/v2`), the spot v2 format with `asset_class:
+  derivatives`. Its private side needs a token from the **Spot** REST `GetWebSocketsToken`,
+  i.e. a Kraken spot api key; a Derivatives key does not work there.
+
+### Testing
+
+`go test ./pkg/exchange/krakenfutures/...` runs offline. Against the live api:
+
+```bash
+TEST_KRAKENFUTURES_PUBLIC=1 go test ./pkg/exchange/krakenfutures/...                # no key
+TEST_KRAKENFUTURES=1 go test ./pkg/exchange/krakenfutures/... -run Private           # read only
+TEST_KRAKENFUTURES=1 TEST_KRAKENFUTURES_ORDER=1 go test ./pkg/exchange/krakenfutures -run Lifecycle
+```
+
+The private tests read `KRAKENFUTURES_API_KEY` / `KRAKENFUTURES_API_SECRET`, a **Derivatives**
+api key (a spot key answers `authenticationError`), from the environment or `.env.local`, and
+never log them. `KRAKENFUTURES_DEMO=1` points them at `demo-futures.kraken.com`, whose accounts
+are free. The lifecycle test places a post-only buy of the minimum size 20% under the bid and
+cancels it.

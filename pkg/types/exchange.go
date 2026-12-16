@@ -17,17 +17,18 @@ const DateFormat = "2006-01-02"
 type ExchangeName string
 
 const (
-	ExchangeMax      ExchangeName = "max"
-	ExchangeBinance  ExchangeName = "binance"
-	ExchangeOKEx     ExchangeName = "okex"
-	ExchangeKucoin   ExchangeName = "kucoin"
-	ExchangeBitget   ExchangeName = "bitget"
-	ExchangeBacktest ExchangeName = "backtest"
-	ExchangeBybit    ExchangeName = "bybit"
-	ExchangeCoinBase ExchangeName = "coinbase"
-	ExchangeBitfinex ExchangeName = "bitfinex"
-	ExchangeBackpack ExchangeName = "backpack"
-	ExchangeKraken   ExchangeName = "kraken"
+	ExchangeMax           ExchangeName = "max"
+	ExchangeBinance       ExchangeName = "binance"
+	ExchangeOKEx          ExchangeName = "okex"
+	ExchangeKucoin        ExchangeName = "kucoin"
+	ExchangeBitget        ExchangeName = "bitget"
+	ExchangeBacktest      ExchangeName = "backtest"
+	ExchangeBybit         ExchangeName = "bybit"
+	ExchangeCoinBase      ExchangeName = "coinbase"
+	ExchangeBitfinex      ExchangeName = "bitfinex"
+	ExchangeBackpack      ExchangeName = "backpack"
+	ExchangeKraken        ExchangeName = "kraken"
+	ExchangeKrakenFutures ExchangeName = "krakenfutures"
 )
 
 var SupportedExchanges = map[ExchangeName]struct{}{
