@@ -11,6 +11,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 
+	"github.com/c9s/bbgo/pkg/exchange/kraken/krakenapi"
 	"github.com/c9s/bbgo/pkg/exchange/krakenfutures/krakenfuturesapi"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
@@ -59,6 +60,11 @@ type Exchange struct {
 
 	client *krakenfuturesapi.RestClient
 
+	// wsClient is a Kraken Spot REST client, authenticated with a Kraken (spot) api key: the
+	// private channels of the Unified WebSocket take a token from the Spot
+	// GetWebSocketsToken, which a Derivatives api key cannot mint. nil without such a key.
+	wsClient *krakenapi.RestClient
+
 	symbols *symbolRegistry
 
 	// symbolsLoadMu serializes the loads of the symbol registry.
@@ -101,10 +107,21 @@ func (e *Exchange) PlatformFeeCurrency() string {
 	return PlatformToken
 }
 
-// NewStream returns a bare stream until the Unified WebSocket stream is added.
+// SetWebSocketCredentials sets the Kraken (spot) api key the private stream mints its
+// WebSocket token with; the key needs the "Access WebSocket API" permission. The Derivatives api
+// key of New cannot mint it. Without it, the private stream has no order or trade updates.
+func (e *Exchange) SetWebSocketCredentials(key, secret string) error {
+	client := krakenapi.NewClient()
+	if err := client.Auth(key, secret); err != nil {
+		return err
+	}
+
+	e.wsClient = client
+	return nil
+}
+
 func (e *Exchange) NewStream() types.Stream {
-	s := types.NewStandardStream()
-	return &s
+	return NewStream(e)
 }
 
 func (e *Exchange) SupportedInterval() map[types.Interval]int {

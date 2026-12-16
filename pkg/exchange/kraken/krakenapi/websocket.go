@@ -17,6 +17,7 @@ const (
 	ChannelOHLC       = "ohlc"
 	ChannelExecutions = "executions"
 	ChannelBalances   = "balances"
+	ChannelPositions  = "positions"
 	ChannelHeartbeat  = "heartbeat"
 	ChannelStatus     = "status"
 )
@@ -27,6 +28,13 @@ const (
 	MethodUnsubscribe = "unsubscribe"
 	MethodPing        = "ping"
 	MethodPong        = "pong"
+)
+
+// The asset classes of the Unified WebSocket (uws.kraken.com/v2), which uses this v2 format for
+// Spot and Derivatives alike; its market channels take an asset_class.
+const (
+	AssetClassSpot        = "spot"
+	AssetClassDerivatives = "derivatives"
 )
 
 // The message types of the channel data.
@@ -64,6 +72,13 @@ func (r WebSocketRequest) String() string {
 type SubscribeParams struct {
 	Channel string   `json:"channel"`
 	Symbol  []string `json:"symbol,omitempty"`
+
+	// AssetClass selects the market on the Unified WebSocket, one of AssetClassSpot and
+	// AssetClassDerivatives. The Spot WebSocket v2 does not take it.
+	AssetClass string `json:"asset_class,omitempty"`
+
+	// WithMargin adds the margin figures to the positions channel.
+	WithMargin *bool `json:"with_margin,omitempty"`
 
 	// Depth is the book depth, one of BookDepths.
 	Depth int `json:"depth,omitempty"`
@@ -258,6 +273,7 @@ type ExecutionReport struct {
 	OrderType   OrderType `json:"order_type"`
 	TimeInForce string    `json:"time_in_force"`
 	PostOnly    *bool     `json:"post_only"`
+	ReduceOnly  *bool     `json:"reduce_only"`
 
 	OrderQty   *fixedpoint.Value `json:"order_qty"`
 	LimitPrice *fixedpoint.Value `json:"limit_price"`
@@ -307,6 +323,10 @@ func (r *ExecutionReport) Merge(o ExecutionReport) {
 		r.PostOnly = o.PostOnly
 	}
 
+	if o.ReduceOnly != nil {
+		r.ReduceOnly = o.ReduceOnly
+	}
+
 	for _, f := range []struct{ dst, src **fixedpoint.Value }{
 		{&r.OrderQty, &o.OrderQty},
 		{&r.LimitPrice, &o.LimitPrice},
@@ -351,6 +371,36 @@ type BalancesEvent struct {
 	Type     string        `json:"type"`
 	Data     []BalanceData `json:"data"`
 	Sequence int64         `json:"sequence"`
+}
+
+// FuturesPosition is a futures position of the positions channel (Unified WebSocket,
+// derivatives). Size is signed: negative for a short. The margin fields are present with
+// with_margin.
+type FuturesPosition struct {
+	Tradeable        string           `json:"tradeable"`
+	Size             fixedpoint.Value `json:"size"`
+	EntryPrice       fixedpoint.Value `json:"entry_price"`
+	MarkPrice        fixedpoint.Value `json:"mark_price"`
+	IndexPrice       fixedpoint.Value `json:"index_price"`
+	FillTime         time.Time        `json:"fill_time"`
+	PnL              fixedpoint.Value `json:"pnl"`
+	PnLCurrency      string           `json:"pnl_currency"`
+	InitialMargin    fixedpoint.Value `json:"initial_margin"`
+	MaintMargin      fixedpoint.Value `json:"maintenance_margin"`
+	LiquidationPrice fixedpoint.Value `json:"liquidation_threshold"`
+	EffectiveLever   fixedpoint.Value `json:"effective_leverage"`
+	MaxFixedLeverage fixedpoint.Value `json:"max_fixed_leverage"`
+}
+
+// PositionsEvent carries all the open positions of the account, in the snapshot and in every
+// update alike.
+type PositionsEvent struct {
+	Type  string `json:"type"`
+	Error string `json:"error"`
+	Data  struct {
+		Time    time.Time         `json:"time"`
+		Futures []FuturesPosition `json:"futures"`
+	} `json:"data"`
 }
 
 // webSocketMessage holds the fields that tell the frame kinds apart: a request
@@ -399,6 +449,8 @@ func ParseWebSocketMessage(data []byte) (interface{}, error) {
 		event = &ExecutionsEvent{}
 	case ChannelBalances:
 		event = &BalancesEvent{}
+	case ChannelPositions:
+		event = &PositionsEvent{}
 	default:
 		return nil, nil
 	}

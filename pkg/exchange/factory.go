@@ -28,6 +28,11 @@ const (
 
 	// OptionKeyDemo selects the demo environment of exchanges that have one (Kraken Futures).
 	OptionKeyDemo = "DEMO"
+
+	// OptionKeyWebSocketAPIKey and OptionKeyWebSocketAPISecret are a second api key, for the
+	// WebSocket of exchanges that authenticate it with another key (Kraken Futures).
+	OptionKeyWebSocketAPIKey    = "WS_API_KEY"
+	OptionKeyWebSocketAPISecret = "WS_API_SECRET"
 )
 
 // Options is a map of exchange options used to initialize an exchange
@@ -107,13 +112,25 @@ var factories = map[types.ExchangeName]Factory{
 		},
 	},
 	types.ExchangeKrakenFutures: {
-		EnvLoader: DemoEnvVarLoader,
+		EnvLoader: KrakenFuturesEnvVarLoader,
 		Constructor: func(options Options) (types.Exchange, error) {
+			newExchange := krakenfutures.New
 			if options[OptionKeyDemo] == "1" || options[OptionKeyDemo] == "true" {
-				return krakenfutures.NewDemo(options[OptionKeyAPIKey], options[OptionKeyAPISecret])
+				newExchange = krakenfutures.NewDemo
 			}
 
-			return krakenfutures.New(options[OptionKeyAPIKey], options[OptionKeyAPISecret])
+			ex, err := newExchange(options[OptionKeyAPIKey], options[OptionKeyAPISecret])
+			if err != nil {
+				return nil, err
+			}
+
+			if key, secret := options[OptionKeyWebSocketAPIKey], options[OptionKeyWebSocketAPISecret]; key != "" && secret != "" {
+				if err := ex.SetWebSocketCredentials(key, secret); err != nil {
+					return nil, err
+				}
+			}
+
+			return ex, nil
 		},
 	},
 }
@@ -193,14 +210,26 @@ func DefaultEnvVarLoader(varPrefix string) (Options, error) {
 	}, nil
 }
 
-// DemoEnvVarLoader is DefaultEnvVarLoader plus <prefix>_DEMO, which selects the demo
-// environment of the exchange.
-func DemoEnvVarLoader(varPrefix string) (Options, error) {
+// KrakenFuturesEnvVarLoader is DefaultEnvVarLoader, for the Derivatives api key, plus:
+//
+//   - <prefix>_DEMO=1 selects demo-futures.kraken.com
+//   - <prefix>_WS_API_KEY / <prefix>_WS_API_SECRET, a Kraken (spot) api key that mints the
+//     token of the private WebSocket channels, falling back to KRAKEN_API_KEY /
+//     KRAKEN_API_SECRET, the key of the kraken exchange
+func KrakenFuturesEnvVarLoader(varPrefix string) (Options, error) {
 	options, err := DefaultEnvVarLoader(varPrefix)
 	if err != nil {
 		return nil, err
 	}
 
 	options[OptionKeyDemo] = os.Getenv(varPrefix + "_DEMO")
+
+	key, secret := os.Getenv(varPrefix+"_WS_API_KEY"), os.Getenv(varPrefix+"_WS_API_SECRET")
+	if key == "" || secret == "" {
+		key, secret = os.Getenv("KRAKEN_API_KEY"), os.Getenv("KRAKEN_API_SECRET")
+	}
+
+	options[OptionKeyWebSocketAPIKey] = key
+	options[OptionKeyWebSocketAPISecret] = secret
 	return options, nil
 }
