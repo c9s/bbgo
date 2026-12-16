@@ -47,15 +47,14 @@ jobs:
           # release yet (tag <name>-<version>), and CR_SKIP_EXISTING turns an
           # unbumped version into a silent no-op. Fail when a chart's content
           # differs from the released tag of the same version.
+          # Read the fields as YAML, not text: a quoted `version: "0.4.6"`
+          # must still map to the tag bbgo-0.4.6.
+          command -v yq > /dev/null || { echo "::error::yq is not installed"; exit 1; }
           failed=0
           for chart in charts/*/; do
             chart=${chart%/}
-            name=$(awk '/^name:/ {print $2; exit}' "$chart/Chart.yaml")
-            version=$(awk '/^version:/ {print $2; exit}' "$chart/Chart.yaml")
-            if [[ -z "$name" || -z "$version" ]]; then
-              echo "::error file=$chart/Chart.yaml::cannot read name/version"
-              exit 1
-            fi
+            name=$(yq -e '.name' "$chart/Chart.yaml") || { echo "::error file=$chart/Chart.yaml::cannot read name"; exit 1; }
+            version=$(yq -e '.version' "$chart/Chart.yaml") || { echo "::error file=$chart/Chart.yaml::cannot read version"; exit 1; }
             tag="$name-$version"
             if ! git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
               echo "$tag is not released yet: it will be published."
