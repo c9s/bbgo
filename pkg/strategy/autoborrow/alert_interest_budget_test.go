@@ -511,7 +511,7 @@ func TestBudgetRepayment_CapsRepaymentToBudgetExcessBeforeBorrowing(t *testing.T
 	}
 
 	est := w.tick(ctx)
-	assert.Equal(t, Number(11), repaid) // 1 interest + 10 principal saves the 20 USDT excess
+	assert.InDelta(t, 11, repaid.Float64(), 1e-5) // 1 interest + 10 principal saves the 20 USDT excess
 	assert.Equal(t, Number(170), est.Budget.MonthUSDT)
 
 	strategy.checkAndBorrow(ctx)
@@ -528,6 +528,36 @@ func TestBudgetRepayment_CapsRepaymentToBudgetExcessBeforeBorrowing(t *testing.T
 	assert.Equal(t, 1.0, borrowLimitedCount(t, w.session.Name, testBTC, borrowLimitBuffer))
 }
 
+func TestPrincipalForBudgetExcess(t *testing.T) {
+	tests := []struct {
+		name, borrowed, excess, hourlyRate string
+	}{
+		{name: "large balance", borrowed: "10000000", excess: "10000", hourlyRate: "0.003"},
+		{name: "fractional excess", borrowed: "15", excess: "0.00000001", hourlyRate: "2"},
+	}
+	quantum := Number("0.00000001")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			borrowed := Number(tt.borrowed)
+			excess := Number(tt.excess)
+			rate := Number(tt.hourlyRate)
+			price := fixedpoint.One
+			projectedInterest := margininterest.ProjectInterest(borrowed, rate, 1)
+
+			principal, err := principalForBudgetExcess(borrowed, borrowed, projectedInterest, excess, rate, price, 1)
+			require.NoError(t, err)
+			saving := projectedInterestSaving(borrowed, principal, projectedInterest, rate, price, 1)
+			assert.GreaterOrEqual(t, saving.Compare(excess), 0)
+			assert.LessOrEqual(t, principal.Compare(borrowed), 0)
+
+			previous := principal.Sub(quantum)
+			if previous.Sign() >= 0 {
+				assert.Less(t, projectedInterestSaving(borrowed, previous, projectedInterest, rate, price, 1).Compare(excess), 0)
+			}
+		})
+	}
+}
+
 func TestBudgetRepayment_ReranksFromRefreshedBalances(t *testing.T) {
 	w, notifier, account := newRepaymentTestWorker(t, &InterestBudgetConfig{MonthlyUSDT: Number(120)}, "")
 	var calls []string
@@ -540,7 +570,7 @@ func TestBudgetRepayment_ReranksFromRefreshedBalances(t *testing.T) {
 			// More USDT became available: it now saves 50, more than ETH's 22.
 			account.SetBalance("USDT", debtBalance("USDT", Number(500), Number(1000)))
 		case "USDT":
-			require.Equal(t, Number(400), amount)
+			require.InDelta(t, 400, amount.Float64(), 1e-6)
 			account.SetBalance("USDT", debtBalance("USDT", Number(100), Number(600)))
 		default:
 			t.Fatalf("unexpected repayment of %s", asset)

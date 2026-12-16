@@ -2,6 +2,8 @@ package autoborrow
 
 import (
 	"context"
+	"fmt"
+	"math/big"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -70,6 +72,71 @@ func budgetsToRepay(est *interestEstimate) []budgetToRepay {
 	return out
 }
 
+const budgetRepaymentPrecision = 8
+
+// fixedpointUnitsCeil returns the number of fixedpoint units, rounded up to
+// budgetRepaymentPrecision decimal places, without multiplying fixedpoint values.
+func fixedpointUnitsCeil(value fixedpoint.Value, scale *big.Int) (*big.Int, error) {
+	r, ok := new(big.Rat).SetString(value.String())
+	if !ok {
+		return nil, fmt.Errorf("invalid fixedpoint value %q", value.String())
+	}
+
+	numerator := new(big.Int).Mul(r.Num(), scale)
+	units, remainder := new(big.Int).QuoRem(numerator, r.Denom(), new(big.Int))
+	if remainder.Sign() > 0 {
+		units.Add(units, big.NewInt(1))
+	}
+	return units, nil
+}
+
+func fixedpointFromUnits(units, scale *big.Int) fixedpoint.Value {
+	whole, fraction := new(big.Int), new(big.Int)
+	whole.QuoRem(units, scale, fraction)
+	return fixedpoint.MustNewFromString(fmt.Sprintf("%s.%0*d", whole.String(), budgetRepaymentPrecision, fraction.Int64()))
+}
+
+func projectedInterestSaving(
+	borrowed, principal, projectedInterest, hourlyRate, price fixedpoint.Value, hours int,
+) fixedpoint.Value {
+	remaining := margininterest.ProjectInterest(borrowed.Sub(principal), hourlyRate, hours)
+	return projectedInterest.Mul(price).Sub(remaining.Mul(price))
+}
+
+// principalForBudgetExcess finds the smallest 1e-8 principal repayment whose
+// projected saving reaches excess. Comparing the actual projection at each
+// step avoids both multiplication overflow and losses from fixedpoint division.
+func principalForBudgetExcess(
+	borrowed, maxPrincipal, projectedInterest, excess, hourlyRate, price fixedpoint.Value, hours int,
+) (fixedpoint.Value, error) {
+	scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(budgetRepaymentPrecision), nil)
+	high, err := fixedpointUnitsCeil(maxPrincipal, scale)
+	if err != nil {
+		return fixedpoint.Zero, err
+	}
+	low := new(big.Int)
+	one := big.NewInt(1)
+
+	for new(big.Int).Sub(high, low).Cmp(one) > 0 {
+		mid := new(big.Int).Add(low, high)
+		mid.Rsh(mid, 1)
+		principal := fixedpoint.Min(fixedpointFromUnits(mid, scale), maxPrincipal)
+		saving := projectedInterestSaving(borrowed, principal, projectedInterest, hourlyRate, price, hours)
+		if saving.Compare(excess) >= 0 {
+			high = mid
+		} else {
+			low = mid
+		}
+	}
+
+	principal := fixedpoint.Min(fixedpointFromUnits(high, scale), maxPrincipal)
+	if saving := projectedInterestSaving(borrowed, principal, projectedInterest, hourlyRate, price, hours); saving.Compare(excess) < 0 {
+		return fixedpoint.Zero, fmt.Errorf("repayment of %s only saves %s USDT, below the %s USDT excess",
+			principal, saving, excess)
+	}
+	return principal, nil
+}
+
 // nextBudgetRepayment picks, among the debts of budget, the repayment that
 // removes the most projected interest in USDT. Repayments settle outstanding
 // interest first; only principal stops accruing.
@@ -122,8 +189,7 @@ func (w *interestEstimateWorker) nextBudgetRepayment(
 			assetLog.Info("interest budget repay: skip candidate, missing price")
 			continue
 		}
-		remaining := margininterest.ProjectInterest(b.Borrowed.Sub(principal), ap.HourlyRate, est.RemainingHours)
-		saving := ap.Interest.Mul(price).Sub(remaining.Mul(price))
+		saving := projectedInterestSaving(b.Borrowed, principal, ap.Interest, ap.HourlyRate, price, est.RemainingHours)
 		assetLog.WithFields(logrus.Fields{
 			"price":          price.String(),
 			"hourly_rate":    ap.HourlyRate.String(),
@@ -131,15 +197,24 @@ func (w *interestEstimateWorker) nextBudgetRepayment(
 		}).Info("interest budget repay: candidate")
 		if saving.Compare(bestSaving) > 0 {
 			amount = repay
+			candidateSaving := saving
 			if saving.Compare(excess) > 0 {
-				// Round up at fixedpoint precision so division cannot leave the budget over.
-				principalToRepay := principal.Mul(excess).Div(saving).Round(8, fixedpoint.Up)
+				principalToRepay, err := principalForBudgetExcess(
+					b.Borrowed, principal, ap.Interest, excess, ap.HourlyRate, price, est.RemainingHours,
+				)
+				if err != nil {
+					assetLog.WithError(err).Error("interest budget repay: unable to calculate capped repayment")
+					continue
+				}
 				amount = fixedpoint.Min(repay, principalToRepay.Add(b.Interest))
+				candidateSaving = projectedInterestSaving(
+					b.Borrowed, principalToRepay, ap.Interest, ap.HourlyRate, price, est.RemainingHours,
+				)
 			}
 			assetLog.WithField("repay_amount", amount.String()).
-				WithField("saved_usdt", fixedpoint.Min(saving, excess).String()).
+				WithField("saved_usdt", candidateSaving.String()).
 				Debug("interest budget repay: selected candidate")
-			asset, saved, bestSaving = a, fixedpoint.Min(saving, excess), saving
+			asset, saved, bestSaving = a, candidateSaving, saving
 		}
 	}
 	return asset, amount, saved
