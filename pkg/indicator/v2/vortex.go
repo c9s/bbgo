@@ -78,8 +78,16 @@ func Vortex(source KLineSubscription) *VortexStream {
 		s.tr[j] = math.Max(highLow, math.Max(highPrevClosing, lowPrevClosing))
 		s.trSum += s.tr[j]
 
-		s.PlusVi.PushAndEmit(s.plusVmSum / s.trSum)
-		s.MinusVi.PushAndEmit(s.minusVmSum / s.trSum)
+		// A flat window has no true range and no vortex movement either, so
+		// the ratios would be 0/0 = NaN. Report 0, as for the first candle.
+		var plusVi, minusVi float64
+		if s.trSum != 0 {
+			plusVi = s.plusVmSum / s.trSum
+			minusVi = s.minusVmSum / s.trSum
+		}
+
+		s.PlusVi.PushAndEmit(plusVi)
+		s.MinusVi.PushAndEmit(minusVi)
 	})
 	return s
 }

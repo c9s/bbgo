@@ -1,6 +1,7 @@
 package indicatorv2
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,4 +33,28 @@ func TestVortex(t *testing.T) {
 	for i, v := range expectedMinusVi {
 		assert.InDelta(t, v, ind.MinusVi.Slice[i], 0.01, "Expected Vortex.slice[%d] to be %v, but got %v", i, v, ind.MinusVi.Slice[i])
 	}
+}
+
+func TestVortexZeroRangeStaysFinite(t *testing.T) {
+	stream := &types.StandardStream{}
+	kLines := KLines(stream, "", "")
+	ind := Vortex(kLines)
+
+	// a flat market: no true range and no vortex movement
+	for i := 0; i < 3; i++ {
+		stream.EmitKLineClosed(types.KLine{Low: n(10), High: n(10), Close: n(10)})
+	}
+
+	stream.EmitKLineClosed(types.KLine{Low: n(10), High: n(12), Close: n(11)})
+
+	for i := range ind.PlusVi.Slice {
+		plus, minus := ind.PlusVi.Slice[i], ind.MinusVi.Slice[i]
+		assert.False(t, math.IsNaN(plus) || math.IsInf(plus, 0), "+VI[%d]=%v", i, plus)
+		assert.False(t, math.IsNaN(minus) || math.IsInf(minus, 0), "-VI[%d]=%v", i, minus)
+	}
+
+	assert.Equal(t, 0.0, ind.PlusVi.Slice[1])
+	assert.Equal(t, 0.0, ind.MinusVi.Slice[1])
+	assert.InDelta(t, 1.0, ind.PlusVi.Last(0), 0.0001)
+	assert.InDelta(t, 0.0, ind.MinusVi.Last(0), 0.0001)
 }
