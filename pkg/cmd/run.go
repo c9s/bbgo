@@ -181,7 +181,7 @@ func runConfig(basectx context.Context, cmd *cobra.Command, userConfig *bbgo.Con
 		}
 
 		if userConfig.Sync != nil {
-			environ.BindSync(userConfig.Sync)
+			environ.BindSync(tradingCtx, userConfig.Sync)
 		}
 	}
 
@@ -257,6 +257,22 @@ func runConfig(basectx context.Context, cmd *cobra.Command, userConfig *bbgo.Con
 		if err := session.UserDataStream.Close(); err != nil {
 			log.WithError(err).Errorf("[%s] user data stream close error", session.Name)
 		}
+	}
+
+	// with the streams closed, flush what the execution feeds have not
+	// written to the database yet; each feed bounds its own flush time
+	sessions := environ.Sessions()
+	feedClosed := make(chan struct{}, len(sessions))
+	for _, session := range sessions {
+		go func(session *bbgo.ExchangeSession) {
+			defer func() { feedClosed <- struct{}{} }()
+			if err := session.CloseExecutionFeed(context.Background()); err != nil {
+				log.WithError(err).Errorf("[%s] execution feed close error", session.Name)
+			}
+		}(session)
+	}
+	for range sessions {
+		<-feedClosed
 	}
 
 	return nil

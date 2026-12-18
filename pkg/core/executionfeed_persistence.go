@@ -109,6 +109,12 @@ func (f *ExecutionFeed) EnablePersistence(store ExecutionStore) {
 	f.writer.start()
 }
 
+// Persists reports whether EnablePersistence was called: the feed is then
+// what writes the session's trades and orders.
+func (f *ExecutionFeed) Persists() bool {
+	return f.store != nil
+}
+
 // Close flushes the records waiting to be written, for at most
 // Persistence.ShutdownTimeout. A feed without persistence has nothing to do.
 func (f *ExecutionFeed) Close() error {
