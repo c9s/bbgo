@@ -3,8 +3,6 @@ package service
 import (
 	"context"
 	"fmt"
-	"sort"
-	"strings"
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
@@ -19,58 +17,11 @@ type ExchangeFuturesService interface {
 }
 
 type FuturesService struct {
-	DB                         *sqlx.DB
-	PositionRiskUpdateInterval time.Duration
-
-	positionRiskLastUpdateTime map[string]time.Time
+	DB *sqlx.DB
 }
 
 func NewFuturesService(db *sqlx.DB) *FuturesService {
-	return &FuturesService{
-		DB:                         db,
-		positionRiskLastUpdateTime: make(map[string]time.Time),
-	}
-}
-
-func (s *FuturesService) QueryPositionsAndInsert(
-	ctx context.Context, exchange ExchangeFuturesService, currentTime time.Time, symbol ...string) error {
-	symbolStr := "*"
-	if len(symbol) > 0 {
-		// sort to ensure the symbolStr is the same for the same set of symbols
-		sort.Slice(symbol, func(i, j int) bool {
-			return symbol[i] < symbol[j]
-		})
-		symbolStr = strings.Join(symbol, ",")
-	}
-	var lastUpdateTime time.Time
-	if updateTime, ok := s.positionRiskLastUpdateTime[symbolStr]; ok {
-		lastUpdateTime = updateTime
-	}
-
-	if !lastUpdateTime.IsZero() {
-		if currentTime.Before(lastUpdateTime) {
-			return nil
-		}
-
-		if s.PositionRiskUpdateInterval != 0 && currentTime.Sub(lastUpdateTime) < s.PositionRiskUpdateInterval {
-			return nil
-		}
-	}
-	s.positionRiskLastUpdateTime[symbolStr] = currentTime
-
-	risks, err := exchange.QueryPositionRisk(ctx, symbol...)
-	if err != nil {
-		return fmt.Errorf("failed to query %s position risk: %w", symbol, err)
-	}
-
-	for _, risk := range risks {
-		risk.UpdateTime = types.MillisecondTimestamp(time.Now())
-		if err := s.InsertPositionRisk(risk); err != nil {
-			return fmt.Errorf("failed to insert position risk (%+v): %w", risk, err)
-		}
-	}
-
-	return nil
+	return &FuturesService{DB: db}
 }
 
 type QueryFuturesPositionRiskOptions struct {

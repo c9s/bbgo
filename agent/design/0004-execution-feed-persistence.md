@@ -98,9 +98,26 @@ reward and margin history stay with `bbgo sync`.
   record**, so that one bad record does not lose the 99 good ones around it.
   A record is never retried after that: the next startup backfill is the
   retry.
-- **The futures position risk writer makes a REST call inside the feed
-  callback**, as it did inside the stream callback. It is throttled by
-  `futuresPositionSyncInterval`, but while it runs, the feed emits nothing.
+- **The futures position risk is queried once the trades pause, off the
+  trade callback.** The callback only marks the trade's symbol pending and
+  never blocks. A goroutine per futures session queries the pending symbols
+  in one call once no trade has arrived for
+  `futuresPositionQuietPeriod` (3s), and at the latest
+  `futuresPositionSyncInterval` (30s) after the first trade of a burst, so
+  that a market maker trading every second is still recorded. A failed query
+  is retried with a warning, its delay doubling from the quiet period up to
+  the interval; trades during the delay join the retry.
+  - It replaces a REST call made inside the callback, throttled on the first
+    trade of a burst: while the call ran the feed emitted nothing, and the
+    stored position was the one at the start of the burst, not after it.
+    Its throttle was a map without a lock, shared by every session's
+    callback, keyed by symbol alone.
+  - It is not a `sessionworker`: that package imports `pkg/bbgo`, where
+    `BindSync` lives, and its pool has no way to stop a worker.
+  - Only sessions with `futures: true` get a writer. The old filter,
+    `trade.IsFutures || trade.IsIsolated`, also matched isolated margin.
+  - Nothing is queried on shutdown; the next trade after a restart, or
+    `bbgo sync`, records the position.
 - **The `source` column is selected by name on MySQL** (`TradeService`
   builds its column list from the `db` tags), so the migration must be
   applied before the new binary queries trades. bbgo applies migrations on

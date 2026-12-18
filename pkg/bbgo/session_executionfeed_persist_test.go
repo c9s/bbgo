@@ -56,6 +56,9 @@ func newPersistTestEnvironment(t *testing.T) (*Environment, *ExchangeSession) {
 	ctx := context.Background()
 	db := service.NewDatabaseService("sqlite3", ":memory:")
 	require.NoError(t, db.Connect())
+	// every connection to :memory: opens a database of its own: keep one,
+	// for the writers that run on their own goroutines
+	db.DB.SetMaxOpenConns(1)
 	require.NoError(t, db.Upgrade(ctx))
 	t.Cleanup(func() { _ = db.Close() })
 
@@ -123,7 +126,7 @@ func TestBindSync_SkipsStreamWritersWhenTheFeedPersists(t *testing.T) {
 	t.Run("feed persists", func(t *testing.T) {
 		environ, session := newPersistTestEnvironment(t)
 		session.enableExecutionFeedPersistence(context.Background(), environ, environ.Logger())
-		environ.BindSync(syncConfig)
+		environ.BindSync(context.Background(), syncConfig)
 
 		// the feed is not bound to the stream here: only a stream writer
 		// could write this trade
@@ -134,9 +137,71 @@ func TestBindSync_SkipsStreamWritersWhenTheFeedPersists(t *testing.T) {
 
 	t.Run("feed does not persist", func(t *testing.T) {
 		environ, session := newPersistTestEnvironment(t)
-		environ.BindSync(syncConfig)
+		environ.BindSync(context.Background(), syncConfig)
 
 		session.UserDataStream.(*types.StandardStream).EmitTradeUpdate(persistTestTrade(1))
 		assert.Equal(t, 1, countTrades(t, environ))
+	})
+}
+
+// futuresTestExchange is a mock exchange with the futures position risk
+// service.
+type futuresTestExchange struct {
+	*mocks.MockExchange
+	*fakePositionRiskQuerier
+}
+
+func (e *futuresTestExchange) SetLeverage(ctx context.Context, symbol string, leverage int) error {
+	return nil
+}
+
+func (e *futuresTestExchange) QueryFundingFeeHistory(
+	ctx context.Context, symbol string, startTime, endTime *time.Time,
+) ([]types.FundingFee, error) {
+	return nil, nil
+}
+
+func TestBindSync_FuturesPositionWriter(t *testing.T) {
+	syncConfig := &SyncConfig{}
+	require.NoError(t, yaml.Unmarshal([]byte(`userDataStream: {futuresPosition: true, futuresPositionQuietPeriod: 20ms}`), syncConfig))
+
+	setup := func(t *testing.T, futures bool) (*Environment, *ExchangeSession, *fakePositionRiskQuerier) {
+		environ, session := newPersistTestEnvironment(t)
+		querier := newFakePositionRiskQuerier()
+		session.Exchange = &futuresTestExchange{MockExchange: session.Exchange.(*mocks.MockExchange), fakePositionRiskQuerier: querier}
+		session.Futures = futures
+		environ.SyncService = &service.SyncService{FuturesService: service.NewFuturesService(environ.DatabaseService.DB)}
+
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		environ.BindSync(ctx, syncConfig)
+		return environ, session, querier
+	}
+
+	countRisks := func(t *testing.T, environ *Environment) int {
+		var n int
+		require.NoError(t, environ.DatabaseService.DB.Get(&n, "SELECT COUNT(*) FROM futures_position_risks"))
+		return n
+	}
+
+	t.Run("futures session", func(t *testing.T) {
+		environ, session, querier := setup(t, true)
+		stream := session.UserDataStream.(*types.StandardStream)
+		for i := uint64(1); i <= 10; i++ {
+			stream.EmitTradeUpdate(persistTestTrade(i))
+		}
+
+		assert.Equal(t, []string{"BTCUSDT"}, waitForQuery(t, querier, time.Second))
+		assert.Eventually(t, func() bool { return countRisks(t, environ) == 1 }, time.Second, 5*time.Millisecond)
+		assert.Len(t, querier.Calls(), 1, "ten trades, one query")
+	})
+
+	t.Run("spot session", func(t *testing.T) {
+		environ, session, querier := setup(t, false)
+		session.UserDataStream.(*types.StandardStream).EmitTradeUpdate(persistTestTrade(1))
+
+		time.Sleep(100 * time.Millisecond)
+		assert.Empty(t, querier.Calls())
+		assert.Equal(t, 0, countRisks(t, environ))
 	})
 }

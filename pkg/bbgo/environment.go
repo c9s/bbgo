@@ -509,7 +509,9 @@ func (environ *Environment) SyncStartTime() time.Time {
 	return environ.syncStartTime
 }
 
-func (environ *Environment) BindSync(config *SyncConfig) {
+// BindSync binds the database writers of sync.userDataStream to the sessions.
+// The futures position writers it starts run until ctx is done.
+func (environ *Environment) BindSync(ctx context.Context, config *SyncConfig) {
 	// skip this if we are running back-test
 	if environ.BacktestService != nil {
 		return
@@ -565,32 +567,6 @@ func (environ *Environment) BindSync(config *SyncConfig) {
 		}
 	}
 
-	futuresPositionWriterCreator := func(ex service.ExchangeFuturesService) func(types.Trade) {
-		return func(trade types.Trade) {
-			if !(trade.IsFutures || trade.IsIsolated) {
-				return
-			}
-
-			err := environ.SyncService.FuturesService.QueryPositionsAndInsert(
-				context.Background(),
-				ex,
-				trade.Time.Time(),
-				trade.Symbol,
-			)
-			if err != nil {
-				log.WithError(err).Errorf(
-					"failed to query and insert position risk: %s",
-					trade.String(),
-				)
-			}
-		}
-	}
-
-	// setup the futures position sync interval
-	if environ.SyncService != nil && environ.SyncService.FuturesService != nil {
-		environ.SyncService.FuturesService.PositionRiskUpdateInterval = config.UserDataStream.FuturesPositionSyncInterval.Duration()
-	}
-
 	for _, session := range environ.sessions {
 		// avoid using the iterator variable.
 		s2 := session
@@ -624,15 +600,30 @@ func (environ *Environment) BindSync(config *SyncConfig) {
 				)
 				continue
 			}
-			if ex, ok := session.Exchange.(service.ExchangeFuturesService); ok {
-				futuresPositionWriter := futuresPositionWriterCreator(ex)
-				// follow the feed's trades when it persists, so that a trade
-				// the stream missed updates the position risk too
-				if feedPersists {
-					feed.OnTradeUpdate(futuresPositionWriter)
-				} else {
-					session.UserDataStream.OnTradeUpdate(futuresPositionWriter)
-				}
+			if !session.Futures {
+				continue
+			}
+
+			ex, ok := session.Exchange.(service.ExchangeFuturesService)
+			if !ok {
+				continue
+			}
+
+			writer := newFuturesPositionWriter(
+				ex,
+				environ.SyncService.FuturesService,
+				config.UserDataStream.FuturesPositionQuietPeriod.Duration(),
+				config.UserDataStream.FuturesPositionSyncInterval.Duration(),
+				log.WithField("session", session.Name),
+			)
+			go writer.Run(ctx)
+
+			// follow the feed's trades when it persists, so that a trade
+			// the stream missed updates the position risk too
+			if feedPersists {
+				feed.OnTradeUpdate(writer.Notify)
+			} else {
+				session.UserDataStream.OnTradeUpdate(writer.Notify)
 			}
 		}
 	}
