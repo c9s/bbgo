@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+// Package bbgo.exchange.fubon.v1 is the protocol between the Fubon exchange
+// adapter and its sidecar.
+//
+// The broker ships futures SDKs for Python, C# and Node.js only, so the adapter
+// reaches the trading session through a local sidecar process that wraps the
+// Python SDK (pkg/exchange/fubon/sidecar). Market data is plain HTTP and is
+// queried by the adapter itself; the sidecar only supplies the token for it.
+//
+// Quantities and prices in this protocol are always in the broker's native
+// units. Any conversion to bbgo's units belongs in the adapter.
+package bbgo.exchange.fubon.v1;
+
+option go_package = "github.com/c9s/bbgo/pkg/exchange/fubon/fubonpb";
+
+// Set a deadline on every call: while the SDK waits for the broker the sidecar
+// answers nothing, and on a stalled connection that can take about a minute.
+service Sidecar {
+  // Status reports which account the sidecar is logged in to, so the adapter
+  // can refuse to start against the wrong one.
+  rpc Status(StatusRequest) returns (StatusResponse) {}
+
+  // GetMarketDataToken returns the token the market data HTTP API expects.
+  // It fails with UNAVAILABLE when the token cannot be obtained, or when another
+  // call is already obtaining one; retry after a pause.
+  rpc GetMarketDataToken(GetMarketDataTokenRequest) returns (GetMarketDataTokenResponse) {}
+}
+
+message StatusRequest {}
+
+// A sidecar that could not log in does not serve, so an answer means it logged
+// in at start. It does not tell whether the broker has dropped the session since.
+message StatusResponse {
+  // account is the futures account the sidecar trades with, as the SDK reports
+  // it. Treat it as sensitive: compare it, do not log it.
+  string account = 1;
+
+  string sidecar_version = 2;
+  string sdk_version = 3;
+}
+
+message GetMarketDataTokenRequest {
+  // refresh asks the sidecar for a new token instead of the one it has cached.
+  // Set it after the market data API rejected the cached token. If the new
+  // exchange fails, the cached token is kept.
+  bool refresh = 1;
+}
+
+message GetMarketDataTokenResponse {
+  string token = 1;
+}
