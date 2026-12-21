@@ -1,0 +1,46 @@
+{
+ "date": "2026-12-18",
+ "type": "FUTURE_AH",
+ "exchange": "TAIFEX",
+ "symbol": "MXFA7",
+ "name": "小型臺指017",
+ "previousClose": 40090,
+ "openPrice": 38652,
+ "openTime": 1797577200043000,
+ "highPrice": 39765,
+ "highTime": 1797620528084000,
+ "lowPrice": 38652,
+ "lowTime": 1797577200043000,
+ "closePrice": 39587,
+ "closeTime": 1797627599662000,
+ "avgPrice": 39215.83,
+ "change": 858,
+ "changePercent": 2.22,
+ "amplitude": 2.87,
+ "lastPrice": 39587,
+ "lastSize": 1,
+ "total": {
+  "tradeVolume": 128648,
+  "totalBidMatch": 101619,
+  "totalAskMatch": 102650,
+  "time": 1797627599662000
+ },
+ "lastTrade": {
+  "bid": 39586,
+  "ask": 39608,
+  "price": 39587,
+  "size": 1,
+  "time": 1797627599662000,
+  "serial": 317782
+ },
+ "lastTrial": {
+  "bid": 38650,
+  "ask": 38657,
+  "price": 38650,
+  "size": 49,
+  "time": 1797577195000000,
+  "serial": 2097
+ },
+ "serial": 6645144,
+ "lastUpdated": 1797627600059000
+}

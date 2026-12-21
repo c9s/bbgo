@@ -1,0 +1,46 @@
+{
+ "date": "2026-12-18",
+ "type": "FUTURE",
+ "exchange": "TAIFEX",
+ "symbol": "TXFA7",
+ "name": "臺股期貨017",
+ "previousClose": 38529,
+ "openPrice": 39500,
+ "openTime": 1797554700035000,
+ "highPrice": 39667,
+ "highTime": 1797554724483000,
+ "lowPrice": 38400,
+ "lowTime": 1797566667438000,
+ "closePrice": 38757,
+ "closeTime": 1797572699770000,
+ "avgPrice": 38880.41,
+ "change": 214,
+ "changePercent": 0.56,
+ "amplitude": 3.29,
+ "lastPrice": 38751,
+ "lastSize": 3,
+ "total": {
+  "tradeVolume": 71101,
+  "totalBidMatch": 52856,
+  "totalAskMatch": 52091,
+  "time": 1797572699770000
+ },
+ "lastTrade": {
+  "bid": 38738,
+  "ask": 38750,
+  "price": 38751,
+  "size": 3,
+  "time": 1797572699770000,
+  "serial": 599703
+ },
+ "lastTrial": {
+  "bid": 39557,
+  "ask": 39561,
+  "price": 39530,
+  "size": 214,
+  "time": 1797554695000000,
+  "serial": 64543
+ },
+ "serial": 14633435,
+ "lastUpdated": 1797572700018000
+}
