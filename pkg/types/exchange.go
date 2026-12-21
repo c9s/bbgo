@@ -64,11 +64,15 @@ func (n *ExchangeName) UnmarshalJSON(data []byte) error {
 }
 
 func (n ExchangeName) IsValid() bool {
+	// SupportedExchanges is also the session list of a backtest without backtest.sessions and
+	// leaves some exchanges out (e.g. krakenfutures), so the known names count as valid too.
+	// exchange.Register adds out-of-tree exchanges to SupportedExchanges only.
 	if _, exist := SupportedExchanges[n]; exist {
 		return true
 	}
 
-	return false
+	_, exist := AllExchangeNames[n]
+	return exist
 }
 
 func (n ExchangeName) String() string {
