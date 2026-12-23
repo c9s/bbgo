@@ -56,7 +56,13 @@ func (inc *VIDYA) Update(value float64) {
 	}
 	CMO := math.Abs((upsum - downsum) / (upsum + downsum))*/
 	change := types.Change(&inc.input)
-	CMO := math.Abs(types.Sum(change, inc.Window) / types.Sum(types.Abs(change), inc.Window))
+	denom := types.Sum(types.Abs(change), inc.Window)
+	var CMO float64
+	if denom == 0 {
+		CMO = 0
+	} else {
+		CMO = math.Abs(types.Sum(change, inc.Window) / denom)
+	}
 	alpha := 2. / float64(inc.Window+1)
 	inc.Values.Push(value*alpha*CMO + inc.Values.Last(0)*(1.-alpha*CMO))
 	if inc.Values.Length() > MaxNumOfEWMA {
