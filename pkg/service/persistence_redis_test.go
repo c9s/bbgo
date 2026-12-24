@@ -1,18 +1,44 @@
 package service
 
 import (
+	"context"
+	"os"
 	"testing"
+	"time"
 
+	"github.com/go-redis/redis/v8"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 )
 
+// requireRedis returns a client for the local Redis at 127.0.0.1:6379.
+//
+// The test skips when nothing answers there, so go test ./pkg/... passes on a
+// machine without Redis. The CI workflow provisions one, so the test still runs
+// there. Set TEST_REDIS to make an unreachable Redis a failure instead of a skip.
+func requireRedis(t *testing.T) *redis.Client {
+	t.Helper()
+
+	client := redis.NewClient(&redis.Options{Addr: "127.0.0.1:6379", DB: 0})
+	t.Cleanup(func() { _ = client.Close() })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	if err := client.Ping(ctx).Err(); err != nil {
+		if _, required := os.LookupEnv("TEST_REDIS"); required {
+			t.Fatalf("TEST_REDIS is set but redis is unreachable: %v", err)
+		}
+		t.Skipf("redis is unreachable at 127.0.0.1:6379, skipping: %v", err)
+	}
+
+	return client
+}
+
 func TestRedisPersistentService(t *testing.T) {
 	redisService := NewRedisPersistenceService(&RedisPersistenceConfig{
-		Host: "127.0.0.1",
-		Port: "6379",
-		DB:   0,
+		Redis: requireRedis(t),
 	})
 	assert.NotNil(t, redisService)
 

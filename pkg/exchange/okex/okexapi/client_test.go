@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"strconv"
 	"testing"
@@ -11,10 +12,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
-	"github.com/c9s/bbgo/pkg/types"
-
+	"github.com/c9s/bbgo/pkg/testing/httptesting"
 	"github.com/c9s/bbgo/pkg/testutil"
+	"github.com/c9s/bbgo/pkg/types"
 )
 
 func getTestClientOrSkip(t *testing.T) *RestClient {
@@ -33,46 +35,111 @@ func getTestClientOrSkip(t *testing.T) *RestClient {
 	return client
 }
 
-func getPublicTestClientOrSkip(t *testing.T) *RestClient {
-	if b, _ := strconv.ParseBool(os.Getenv("CI")); b {
-		t.Skip("skip test for CI")
-	}
-
+// newPublicMockClient returns a client whose requests are answered by the
+// handlers registered on the returned transport, so the public endpoint tests
+// need no network. Live calls are covered by the credential-gated tests.
+func newPublicMockClient() (*RestClient, *httptesting.MockTransport) {
+	transport := &httptesting.MockTransport{}
 	client := NewClient()
-	return client
+	client.HttpClient = &http.Client{Transport: transport}
+	return client, transport
 }
 
-func TestClient_GetInstrumentsRequest(t *testing.T) {
-	client := getPublicTestClientOrSkip(t)
-	ctx := context.Background()
-	req := client.NewGetInstrumentsInfoRequest()
+// okexResponse wraps data in the OKX v5 response envelope.
+func okexResponse(data string) *http.Response {
+	return httptesting.BuildResponseString(http.StatusOK, `{"code":"0","msg":"","data":`+data+`}`)
+}
 
-	instruments, err := req.Do(ctx)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, instruments)
-	t.Logf("instruments: %+v", instruments)
+const marketTickerJSON = `{
+	"instType": "SPOT",
+	"instId": "BTC-USDT",
+	"last": "44814.4",
+	"lastSz": "0.0012",
+	"askPx": "44814.5",
+	"askSz": "1.2",
+	"bidPx": "44814.4",
+	"bidSz": "0.8",
+	"open24h": "45163.9",
+	"high24h": "46493.3",
+	"low24h": "44343.1",
+	"volCcy24h": "55327390.1",
+	"vol24h": "1234.5",
+	"ts": "1766046039011"
+}`
+
+func TestClient_GetInstrumentsRequest(t *testing.T) {
+	client, transport := newPublicMockClient()
+	transport.GET("/api/v5/public/instruments", func(req *http.Request) (*http.Response, error) {
+		assert.Equal(t, "SPOT", req.URL.Query().Get("instType"))
+		return okexResponse(`[{
+			"instType": "SPOT",
+			"instId": "BTC-USDT",
+			"baseCcy": "BTC",
+			"quoteCcy": "USDT",
+			"settleCcy": "",
+			"ctVal": "",
+			"ctMult": "",
+			"ctValCcy": "",
+			"listTime": "1606468572000",
+			"expTime": "",
+			"tickSz": "0.1",
+			"lotSz": "0.00000001",
+			"minSz": "0.00001",
+			"instFamily": "",
+			"state": "live"
+		}]`), nil
+	})
+
+	instruments, err := client.NewGetInstrumentsInfoRequest().Do(context.Background())
+	require.NoError(t, err)
+	require.Len(t, instruments, 1)
+
+	inst := instruments[0]
+	assert.Equal(t, "BTC-USDT", inst.InstrumentID)
+	assert.Equal(t, "BTC", inst.BaseCurrency)
+	assert.Equal(t, "USDT", inst.QuoteCurrency)
+	assert.Equal(t, "0.1", inst.TickSize.String())
+	assert.Equal(t, "0.00000001", inst.LotSize.String())
+	assert.Equal(t, "0.00001", inst.MinSize.String())
+	assert.Equal(t, "live", inst.State)
+	assert.Equal(t, int64(1606468572000), inst.ListTime.Time().UnixMilli())
 }
 
 func TestClient_GetMarketTickers(t *testing.T) {
-	client := getPublicTestClientOrSkip(t)
-	ctx := context.Background()
-	req := client.NewGetTickersRequest()
+	client, transport := newPublicMockClient()
+	transport.GET("/api/v5/market/tickers", func(req *http.Request) (*http.Response, error) {
+		return okexResponse(`[` + marketTickerJSON + `]`), nil
+	})
 
-	tickers, err := req.Do(ctx)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, tickers)
-	t.Logf("tickers: %+v", tickers)
+	tickers, err := client.NewGetTickersRequest().Do(context.Background())
+	require.NoError(t, err)
+	require.Len(t, tickers, 1)
+	assertMarketTicker(t, tickers[0])
 }
 
 func TestClient_GetMarketTicker(t *testing.T) {
-	client := getPublicTestClientOrSkip(t)
-	ctx := context.Background()
-	req := client.NewGetTickerRequest().InstId("BTC-USDT")
+	client, transport := newPublicMockClient()
+	transport.GET("/api/v5/market/ticker", func(req *http.Request) (*http.Response, error) {
+		assert.Equal(t, "BTC-USDT", req.URL.Query().Get("instId"))
+		return okexResponse(`[` + marketTickerJSON + `]`), nil
+	})
 
-	tickers, err := req.Do(ctx)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, tickers)
-	t.Logf("tickers: %+v", tickers)
+	tickers, err := client.NewGetTickerRequest().InstId("BTC-USDT").Do(context.Background())
+	require.NoError(t, err)
+	require.Len(t, tickers, 1)
+	assertMarketTicker(t, tickers[0])
+}
+
+func assertMarketTicker(t *testing.T, ticker MarketTicker) {
+	t.Helper()
+	assert.Equal(t, "BTC-USDT", ticker.InstrumentID)
+	assert.Equal(t, "44814.4", ticker.Last.String())
+	assert.Equal(t, "44814.5", ticker.AskPrice.String())
+	assert.Equal(t, "44814.4", ticker.BidPrice.String())
+	assert.Equal(t, "46493.3", ticker.High24H.String())
+	assert.Equal(t, "44343.1", ticker.Low24H.String())
+	assert.Equal(t, "1234.5", ticker.Volume24H.String())
+	assert.Equal(t, int64(1766046039011), ticker.Timestamp.Time().UnixMilli())
 }
 
 func TestClient_GetAccountBalance(t *testing.T) {
@@ -89,16 +156,27 @@ func TestClient_GetAccountBalance(t *testing.T) {
 }
 
 func TestClient_GetFundingRateRequest(t *testing.T) {
-	client := getPublicTestClientOrSkip(t)
-	ctx := context.Background()
-	req := client.NewGetFundingRate()
+	client, transport := newPublicMockClient()
+	transport.GET("/api/v5/public/funding-rate", func(req *http.Request) (*http.Response, error) {
+		assert.Equal(t, "BTC-USDT-SWAP", req.URL.Query().Get("instId"))
+		return okexResponse(`[{
+			"instType": "SWAP",
+			"instId": "BTC-USDT-SWAP",
+			"fundingRate": "0.0001",
+			"nextFundingRate": "0.00012",
+			"fundingTime": "1766059200000"
+		}]`), nil
+	})
 
-	instrument, err := req.
+	fundingRate, err := client.NewGetFundingRate().
 		InstrumentID("BTC-USDT-SWAP").
-		Do(ctx)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, instrument)
-	t.Logf("instrument: %+v", instrument)
+		Do(context.Background())
+	require.NoError(t, err)
+	require.NotNil(t, fundingRate)
+	assert.Equal(t, "BTC-USDT-SWAP", fundingRate.InstrumentID)
+	assert.Equal(t, "0.0001", fundingRate.FundingRate.String())
+	assert.Equal(t, "0.00012", fundingRate.NextFundingRate.String())
+	assert.Equal(t, int64(1766059200000), fundingRate.FundingTime.Time().UnixMilli())
 }
 
 func TestClient_PlaceOrderRequest(t *testing.T) {
