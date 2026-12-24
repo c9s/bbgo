@@ -19,9 +19,8 @@ import (
 // Deprecated: superseded by pkg/marketdata. This implementation has known
 // limitations that are not being fixed: QueryKLinesCh emits only intervals[0],
 // ignores the since/until range and the symbol list, and returns a nil error
-// channel that backtest.Exchange.SubscribeMarketData then blocks a goroutine on
-// forever. It is kept compiling until the backtest engine is rewired onto
-// marketdata.Source.
+// channel, so it can not report a failure. The backtest engine reads it
+// through marketdata/sources/backtestdb like any other BackTestable.
 type BacktestServiceCSV struct {
 	kLines      map[types.Interval][]types.KLine
 	path        string

@@ -495,39 +495,13 @@ var BacktestCmd = &cobra.Command{
 		for _, exK := range exchangeSources {
 			exK.Callbacks = kLineHandlers
 		}
+		// The market data of every session is replayed through one merge, in
+		// event time order across sessions. A feed error fails the run instead
+		// of producing a report from truncated data.
+		feedErrC := make(chan error, 1)
 		go func() {
 			defer cancelRun()
-
-			// Optimize back-test speed for single exchange source
-			var numOfExchangeSources = len(exchangeSources)
-			if numOfExchangeSources == 1 {
-				exSource := exchangeSources[0]
-				for k := range exSource.C {
-					exSource.Exchange.ConsumeKLine(k, requiredInterval)
-				}
-
-				if err := exSource.Exchange.CloseMarketData(); err != nil {
-					log.WithError(err).Errorf("close market data error")
-				}
-				return
-			}
-
-			keepRunMultiExchangeData := true
-			for keepRunMultiExchangeData {
-				for _, exK := range exchangeSources {
-					k, more := <-exK.C
-					if !more {
-						if err := exK.Exchange.CloseMarketData(); err != nil {
-							log.WithError(err).Errorf("close market data error")
-							return
-						}
-						keepRunMultiExchangeData = false
-						break
-					}
-
-					exK.Exchange.ConsumeKLine(k, requiredInterval)
-				}
-			}
+			feedErrC <- backtest.RunExchangeSources(runCtx, exchangeSources, requiredInterval)
 		}()
 
 		cmdutil.WaitForSignal(runCtx, syscall.SIGINT, syscall.SIGTERM)
@@ -541,6 +515,17 @@ var BacktestCmd = &cobra.Command{
 
 		// put the logger back to print the pnl
 		log.SetLevel(log.InfoLevel)
+
+		// runCtx is done either because the feed finished, which sent its
+		// result before cancelling it, or because of a signal, which stops the
+		// run early by the user's choice and leaves nothing to read here.
+		select {
+		case err := <-feedErrC:
+			if err != nil {
+				return err
+			}
+		default:
+		}
 
 		// aggregate total balances
 		initTotalBalances := types.BalanceMap{}

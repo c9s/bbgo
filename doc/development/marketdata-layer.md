@@ -1,18 +1,18 @@
 # Market data layer
 
 `pkg/marketdata` reads historical market data from several origins and merges it
-into a single stream ordered by event time. It is independent of the backtest
-engine: nothing in `pkg/backtest` reads it yet.
+into a single stream ordered by event time. The backtest engine reads its klines
+through it; see [Wiring it into the engine](#wiring-it-into-the-engine).
 
 ## Why it exists
 
 The engine could previously consume one thing from one place. `service.BackTestable`
 exposes a single streaming method returning `chan types.KLine`,
-`backtest.Exchange.SubscribeMarketData` drops every channel that is not
-`KLineChannel`, and the multi-source path in `pkg/cmd/backtest.go` pulls one
+`backtest.Exchange.SubscribeMarketData` dropped every channel that is not
+`KLineChannel`, and the multi-source path in `pkg/cmd/backtest.go` pulled one
 kline from each session in turn **without comparing timestamps at all**. So two
-exchanges with different kline density silently desynchronise, and L2 has no way
-in.
+exchanges with different kline density silently desynchronised, and L2 had no
+way in.
 
 ## The three pieces
 
@@ -147,13 +147,34 @@ raw record is carried on `Event.Raw` alongside it.
 
 ## Wiring it into the engine
 
-Not done yet. The shape it will take: `SubscribeMarketData` builds a
-`marketdata.Request` from `MarketDataStream.GetSubscriptions()` — honouring
-`BookChannel` and `MarketTradeChannel` instead of logging that they are
-unsupported — and the round-robin loop in `pkg/cmd/backtest.go` becomes a single
-`MergeCursor` across every session, which is what actually fixes cross-exchange
-time skew. `ConsumeKLine` becomes `ConsumeEvent`, and `e.currentTime` advances
-from `ev.Key.TimeNs` for every event type rather than only for klines, which is
-what makes intra-bar order timing meaningful. A strategy wanting klines from a
-trades-only source gets them from `pkg/core/klinedriver.TickKLineDriver`, whose
-`ProcessTick` takes an explicit time for exactly this reason.
+The backtest engine reads its klines through this layer.
+
+- `backtest.Exchange.KLineRequest` turns a session's subscriptions into a
+  `marketdata.Request`: the cross product of its symbols and kline intervals,
+  plus the interval the matching engine needs and the report intervals. That is
+  the same set of klines the engine always loaded.
+- Each session's source is `Exchange.MarketDataSource()`. By default it is
+  `sources/backtestdb` over the `service.BackTestable` the exchange was created
+  with, so `bbgo backtest` over a synced database reads exactly what it read
+  before; `SetMarketDataSource` replaces it.
+- `backtest.RunExchangeSources` opens every session's source, merges them in one
+  `MergeCursor` named by session, and hands each kline to its own exchange's
+  `ConsumeKLine`. This replaced the loop in `pkg/cmd/backtest.go` that pulled one
+  kline from each session in turn without comparing timestamps, and stopped when
+  the first session ran out.
+- A source error stops the replay and fails `bbgo backtest`: the merge fails
+  fast, and the command returns the error instead of writing a report from
+  truncated data.
+
+Over the same database the result is unchanged: `TestRunExchangeSources_SameResultAsLegacyLoop`
+replays a deterministic strategy through the old loop and through the merge and
+requires identical trades and balances.
+
+Still to do: `KLineRequest` drops `BookChannel` and `MarketTradeChannel`
+subscriptions with a log line, because the matching engine only consumes klines.
+Replaying them means `ConsumeKLine` becoming `ConsumeEvent`, with
+`e.currentTime` advancing from `ev.Key.TimeNs` for every event type rather than
+only for klines, which is what makes intra-bar order timing meaningful. A
+strategy wanting klines from a trades-only source would get them from
+`pkg/core/klinedriver.TickKLineDriver`, whose `ProcessTick` takes an explicit
+time for exactly this reason.
