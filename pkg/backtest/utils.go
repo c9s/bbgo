@@ -1,6 +1,8 @@
 package backtest
 
 import (
+	"fmt"
+	"sort"
 	"time"
 
 	"github.com/sirupsen/logrus"
@@ -35,25 +37,35 @@ func CollectSubscriptionIntervals(environ *bbgo.Environment) (allKLineIntervals 
 	return allKLineIntervals, requiredInterval, backTestIntervals
 }
 
+// InitializeExchangeSources prepares one ExchangeDataSource per session, with
+// the request for the klines that will feed it; RunExchangeSources replays
+// them. The sources are ordered by session name, so a run does not depend on
+// map iteration order.
 func InitializeExchangeSources(
 	sessions map[string]*bbgo.ExchangeSession,
 	startTime, endTime time.Time,
 	defaultSymbols []string, requiredInterval types.Interval,
 	extraIntervals ...types.Interval,
 ) (exchangeSources []*ExchangeDataSource, err error) {
-	for _, session := range sessions {
-		backtestEx := session.Exchange.(*Exchange)
+	names := make([]string, 0, len(sessions))
+	for name := range sessions {
+		names = append(names, name)
+	}
+	sort.Strings(names)
 
-		c, err := backtestEx.SubscribeMarketData(startTime, endTime, defaultSymbols, requiredInterval, extraIntervals...)
-		if err != nil {
-			return exchangeSources, err
+	for _, name := range names {
+		session := sessions[name]
+		backtestEx, ok := session.Exchange.(*Exchange)
+		if !ok {
+			return exchangeSources, fmt.Errorf("backtest: session %s is not a backtest exchange", name)
 		}
 
-		sessionCopy := session
+		req, hasRequest := backtestEx.KLineRequest(startTime, endTime, defaultSymbols, requiredInterval, extraIntervals...)
 		src := &ExchangeDataSource{
-			C:        c,
-			Exchange: backtestEx,
-			Session:  sessionCopy,
+			Exchange:   backtestEx,
+			Session:    session,
+			request:    req,
+			hasRequest: hasRequest,
 		}
 		backtestEx.Src = src
 		exchangeSources = append(exchangeSources, src)
