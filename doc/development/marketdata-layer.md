@@ -165,6 +165,41 @@ The backtest engine reads its klines through this layer.
 - A source error stops the replay and fails `bbgo backtest`: the merge fails
   fast, and the command returns the error instead of writing a report from
   truncated data.
+- When the config declares `backtest.dataSources`, `bbgo backtest` reads them
+  instead of the database and needs none. The sources are built by
+  `pkg/marketdata/registry`, and `backtest.SourceBackTestable` gives each
+  session the sources whose capability covers its exchange (merging them when
+  several do). It also answers the kline queries outside the replay — the
+  matching engine's first price and the strategies' kline history — by reading
+  a window of the source, so across a gap in the data it returns fewer klines
+  than the database, which would reach past the gap.
+- `--csv` reads `backtest.dataSources` too. Without them it translates the
+  deprecated `backtest.csvConfig` into a `binanceCsv` source over the klines of
+  the same market: the local CSV files that path used to read were written by a
+  downloader that no longer exists, and `BacktestServiceCSV` is no longer used.
+
+To backtest from the Binance archives with no database:
+
+```yaml
+backtest:
+  startTime: "2022-05-09"
+  endTime: "2022-05-16"
+  symbols: [BTCUSDT]
+  sessions: [binance]
+  dataSources:
+    - type: binanceCsv
+      params:
+        market: spot
+        datasets: [klines]
+        symbols: [BTCUSDT]
+```
+
+Only klines drive the matching engine, so the sources have to serve every kline
+interval the run needs — the subscribed ones, 1m (or 1s) for the matching
+engine, and 1h and 1d for the report. A session whose sources leave one out is
+rejected before the replay starts, rather than replaying it as nothing, and a
+trades-only source is rejected the same way. A missing archive day fails the
+run unless `allowMissingDays` is set.
 
 Over the same database the result is unchanged: `TestRunExchangeSources_SameResultAsLegacyLoop`
 replays a deterministic strategy through the old loop and through the merge and

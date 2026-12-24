@@ -19,8 +19,9 @@ import (
 // Deprecated: superseded by pkg/marketdata. This implementation has known
 // limitations that are not being fixed: QueryKLinesCh emits only intervals[0],
 // ignores the since/until range and the symbol list, and returns a nil error
-// channel, so it can not report a failure. The backtest engine reads it
-// through marketdata/sources/backtestdb like any other BackTestable.
+// channel, so it can not report a failure. bbgo backtest no longer uses it:
+// --csv reads backtest.dataSources, or translates backtest.csvConfig into a
+// binanceCsv source.
 type BacktestServiceCSV struct {
 	kLines      map[types.Interval][]types.KLine
 	path        string

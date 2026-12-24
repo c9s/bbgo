@@ -2,7 +2,8 @@
 # Market data sources for backtesting.
 #
 # Sources declared here are merged into a single stream ordered by event time.
-# Nothing reads this yet from the backtest engine itself; inspect it with
+# `bbgo backtest` reads its klines from them instead of the database when
+# backtest.dataSources is set; it needs no database then. Inspect them with
 #
 #   bbgo marketdata dump --config config/marketdata.yaml --from-config \
 #       --since 2026-09-15 --until 2026-09-16 --check-book

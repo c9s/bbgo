@@ -95,6 +95,13 @@ func runFeed(ctx context.Context, entries []feedEntry, requiredInterval types.In
 			continue
 		}
 
+		// a source serving only part of the request would open fine and
+		// replay the rest as nothing; without the interval that drives the
+		// matching engine the backtest would trade on nothing at all
+		if err := marketdata.CheckCoverage([]marketdata.Source{entry.source}, entry.request); err != nil {
+			return closeAll(fmt.Errorf("backtest: session %s: %w", entry.name, err))
+		}
+
 		cur, err := entry.source.Open(ctx, entry.request)
 		if err != nil {
 			return closeAll(fmt.Errorf("backtest: opening market data source %s for session %s: %w",
