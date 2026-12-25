@@ -145,6 +145,7 @@ The client turns any non-2xx into an error carrying the status and whatever body
   `types.MillisecondTimestamp`, which accepts both.
 - The spec types the market precisions (`basePrecision`, `quotePrecision`, ...) as integers;
   the live API returns them as strings (`"basePrecision": "8"`, verified).
+- The market `feeGroupId` is an integer in the spec and a string on the wire (verified).
 - `statusReasonCode` is a string in REST responses and a number in the WebSocket examples.
 
 ---
