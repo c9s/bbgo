@@ -350,3 +350,51 @@ Planned pull requests, stacked:
 3. the exchange: `types.Exchange`, order query and trade history services, conversions;
 4. the stream: market data (book, trades, klines built from trades, ticker) and user data
    (orders, trades, balances), plus the factory registration.
+
+---
+
+## 11. Adapter implementation notes
+
+### What is implemented
+
+| Layer | Status |
+|---|---|
+| `bullishapi` REST | time, nonce, markets, tick, hybrid order book, market trades, candles; HMAC login, trading accounts, asset accounts, create order, cancel order / all / all by market, amend, orders, order history, order by id and client order id, trades, trade history |
+| `types.Exchange` | all methods; `CancelReplace` is cancel-then-create |
+| `types.ExchangeOrderQueryService` | `QueryOrder` (by order id or client order id), `QueryOrderTrades` |
+| `types.ExchangeTradeHistoryService` | `QueryTrades`, `QueryClosedOrders` |
+| `types.ExchangeDepthQueryService`, `CustomIntervalProvider` | yes |
+
+### Choices worth knowing
+
+- **Trading account.** `New(key, secret, tradingAccountID)`; an empty id resolves, on the first
+  private call, to the primary trading account of the key (or its only account). The account's
+  `rateLimitToken` is picked up at the same time.
+- **Markets.** Only `SPOT` markets that are enabled for spot trading are returned. The markets
+  are cached for the trade conversion, which needs the base and quote assets for the fee
+  currency.
+- **Client order ids.** An empty `ClientOrderID` gets a generated one (the clock in
+  microseconds, kept unique); a non-numeric one is rejected, as the Bitfinex adapter does,
+  rather than silently replaced, because strategies match their orders by it.
+- **Order types.** `LIMIT`, `LIMIT_MAKER` (`POST_ONLY`), `MARKET` and `STOP_LIMIT`; time in force
+  `GTC`, `IOC`, `FOK`. Margin (`allowBorrow`) is not sent.
+- **History.** `QueryTrades` and `QueryClosedOrders` read one 7-day window at a time, within the
+  90-day retention, and move on to the next window while a window is empty. The batch sync
+  treats an empty result as "nothing here" and jumps ahead (by 24 h for trades, by 30 days for
+  closed orders), so an empty short window would otherwise skip data.
+- **Klines.** `QueryKLines` pages the candle endpoint (newest first) and returns oldest first.
+  Without a start time it returns the `Limit` latest klines up to the end time; the candle that
+  is still open comes back with `Closed = false`.
+- **Rate limits.** Shared limiters keep orders at 20/s and queries at 10/s, well below the
+  50/s per category and the per-IP limit whose 429 blocks the IP for a minute.
+
+### Testing
+
+- `bullishapi`: decode tests on recorded public responses, `MockTransport` tests of the
+  session and signing, and an integration test that only reads (`BULLISH_API_KEY`,
+  `BULLISH_API_SECRET`, optional `BULLISH_TRADING_ACCOUNT_ID`; skipped in CI).
+- `bullish`: `MockTransport` tests of every method. The public methods were also run against the
+  live API.
+- Not verified against a live account yet: login, orders, balances and history. Before relying
+  on long-lived orders, check whether `GET /v2/orders?status=OPEN` returns an order opened more
+  than 24 hours ago.
