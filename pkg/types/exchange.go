@@ -29,6 +29,7 @@ const (
 	ExchangeBackpack      ExchangeName = "backpack"
 	ExchangeKraken        ExchangeName = "kraken"
 	ExchangeKrakenFutures ExchangeName = "krakenfutures"
+	ExchangeFubon         ExchangeName = "fubon"
 )
 
 var SupportedExchanges = map[ExchangeName]struct{}{

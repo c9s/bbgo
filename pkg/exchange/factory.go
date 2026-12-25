@@ -11,6 +11,7 @@ import (
 	"github.com/c9s/bbgo/pkg/exchange/bitget"
 	"github.com/c9s/bbgo/pkg/exchange/bybit"
 	"github.com/c9s/bbgo/pkg/exchange/coinbase"
+	"github.com/c9s/bbgo/pkg/exchange/fubon"
 	"github.com/c9s/bbgo/pkg/exchange/kraken"
 	"github.com/c9s/bbgo/pkg/exchange/krakenfutures"
 	"github.com/c9s/bbgo/pkg/exchange/kucoin"
@@ -33,6 +34,10 @@ const (
 	// WebSocket of exchanges that authenticate it with another key (Kraken Futures).
 	OptionKeyWebSocketAPIKey    = "WS_API_KEY"
 	OptionKeyWebSocketAPISecret = "WS_API_SECRET"
+
+	// OptionKeySidecarSocket is the unix socket of the local sidecar, for exchanges that are
+	// reached through one (Fubon). The credentials stay in the sidecar.
+	OptionKeySidecarSocket = "SIDECAR_SOCKET"
 )
 
 // Options is a map of exchange options used to initialize an exchange
@@ -131,6 +136,14 @@ var factories = map[types.ExchangeName]Factory{
 			}
 
 			return ex, nil
+		},
+	},
+	types.ExchangeFubon: {
+		EnvLoader: func(varPrefix string) (Options, error) {
+			return Options{OptionKeySidecarSocket: os.Getenv(varPrefix + "_SIDECAR_SOCKET")}, nil
+		},
+		Constructor: func(options Options) (types.Exchange, error) {
+			return fubon.New(options[OptionKeySidecarSocket]), nil
 		},
 	},
 }

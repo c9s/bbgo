@@ -1,0 +1,5 @@
+{
+ "message": "product must be a 3-letter product code (e.g. TXF, TXO); select the contract with contractMonth=yyyyMM (weekly yyyyMMWn; options also strikePrice and callPut)",
+ "error": "Bad Request",
+ "statusCode": 400
+}
