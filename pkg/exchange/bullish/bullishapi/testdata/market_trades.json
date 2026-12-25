@@ -1,0 +1,38 @@
+[
+ {
+  "symbol": "BTCUSDC",
+  "tradeId": "100140000131522122",
+  "price": "50297.1397",
+  "quantity": "0.00000133",
+  "side": "SELL",
+  "isTaker": false,
+  "createdAtTimestamp": "1798192107688",
+  "publishedAtTimestamp": "1798192107688",
+  "lastUpdatedTimestamp": "1798192107688",
+  "createdAtDatetime": "2026-12-25T09:48:27.688Z"
+ },
+ {
+  "symbol": "BTCUSDC",
+  "tradeId": "100140000131522116",
+  "price": "50297.1389",
+  "quantity": "0.00000622",
+  "side": "BUY",
+  "isTaker": false,
+  "createdAtTimestamp": "1798192107679",
+  "publishedAtTimestamp": "1798192107680",
+  "lastUpdatedTimestamp": "1798192107680",
+  "createdAtDatetime": "2026-12-25T09:48:27.679Z"
+ },
+ {
+  "symbol": "BTCUSDC",
+  "tradeId": "100140000131522113",
+  "price": "50297.1459",
+  "quantity": "0.00010290",
+  "side": "SELL",
+  "isTaker": false,
+  "createdAtTimestamp": "1798192107657",
+  "publishedAtTimestamp": "1798192107657",
+  "lastUpdatedTimestamp": "1798192107657",
+  "createdAtDatetime": "2026-12-25T09:48:27.657Z"
+ }
+]

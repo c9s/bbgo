@@ -1,0 +1,41 @@
+{
+ "data": [
+  {
+   "open": "50317.5249",
+   "high": "50341.3622",
+   "low": "50240.4473",
+   "close": "50323.9800",
+   "volume": "19.94612212",
+   "otcVolume": "0.00000000",
+   "createdAtTimestamp": "1798192020000",
+   "createdAtDatetime": "2026-12-25T09:47:00.000Z",
+   "publishedAtTimestamp": "1798192119526"
+  },
+  {
+   "open": "50316.8156",
+   "high": "50358.2127",
+   "low": "50288.6298",
+   "close": "50317.4492",
+   "volume": "29.90925974",
+   "otcVolume": "0.00000000",
+   "createdAtTimestamp": "1798191960000",
+   "createdAtDatetime": "2026-12-25T09:46:00.000Z",
+   "publishedAtTimestamp": "1798192119526"
+  },
+  {
+   "open": "50248.2000",
+   "high": "50319.0000",
+   "low": "50212.1052",
+   "close": "50316.8167",
+   "volume": "14.01488604",
+   "otcVolume": "0.00000000",
+   "createdAtTimestamp": "1798191900000",
+   "createdAtDatetime": "2026-12-25T09:45:00.000Z",
+   "publishedAtTimestamp": "1798192119526"
+  }
+ ],
+ "links": {
+  "previous": null,
+  "next": "/trading-api/v1/markets/BTCUSDC/candle?_metaData=true&_pageSize=100&createdAtDatetime[gte]=2026-12-25T06:48:00.000Z&createdAtDatetime[lte]=2026-12-25T09:48:00.000Z&timeBucket=1m&_nextPage=MjAyNi0xMi0yNVQwODowODowMC4wMDBa"
+ }
+}

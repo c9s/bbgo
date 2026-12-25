@@ -1,0 +1,90 @@
+[
+ {
+  "defaultedMarginUSD": "0000.0000",
+  "endCustomerId": "PrimeBroker",
+  "fullLiquidationMarginUSD": "0000.0000",
+  "initialMarginUSD": "0000.0000",
+  "isBorrowing": "false",
+  "isConcentrationRiskEnabled": "true",
+  "isDefaulted": "false",
+  "isLending": "false",
+  "isPrimaryAccount": "false",
+  "liquidationMarginUSD": "0000.0000",
+  "liquidityAddonUSD": "1000.0000",
+  "makerFee": "0.00000000",
+  "marginProfile": {
+   "defaultedMarketRiskMultiplierPct": "50.00",
+   "fullLiquidationMarketRiskMultiplierPct": "75.00",
+   "initialMarketRiskMultiplierPct": "200.00",
+   "liquidationMarketRiskMultiplierPct": "100.00",
+   "warningMarketRiskMultiplierPct": "150.00"
+  },
+  "marketRiskUSD": "2000.0000",
+  "maxInitialLeverage": "1",
+  "rateLimitToken": "token-of-111000000000001",
+  "riskLimitUSD": "10000.0000",
+  "takerFee": "0.00020000",
+  "totalBorrowedUSD": "12000.0000",
+  "totalCollateralUSD": "13000.0000",
+  "totalLiabilitiesUSD": "14000.0000",
+  "tradeFeeRate": [
+   {
+    "auctionFee": "0.00005000",
+    "brokerFee": "0.00005000",
+    "feeGroupId": 1,
+    "makerFee": "0.00000000",
+    "makerOtcFee": "0.00005000",
+    "takerFee": "0.00020000",
+    "takerOtcFee": "0.00005000"
+   }
+  ],
+  "tradingAccountDescription": "algo trading account",
+  "tradingAccountId": "111000000000001",
+  "tradingAccountName": "algo",
+  "warningMarginUSD": "0000.0000"
+ },
+ {
+  "defaultedMarginUSD": "0000.0000",
+  "endCustomerId": "PrimeBroker",
+  "fullLiquidationMarginUSD": "0000.0000",
+  "initialMarginUSD": "0000.0000",
+  "isBorrowing": "false",
+  "isConcentrationRiskEnabled": "true",
+  "isDefaulted": "false",
+  "isLending": "false",
+  "isPrimaryAccount": "true",
+  "liquidationMarginUSD": "0000.0000",
+  "liquidityAddonUSD": "1000.0000",
+  "makerFee": "0.00000000",
+  "marginProfile": {
+   "defaultedMarketRiskMultiplierPct": "50.00",
+   "fullLiquidationMarketRiskMultiplierPct": "75.00",
+   "initialMarketRiskMultiplierPct": "200.00",
+   "liquidationMarketRiskMultiplierPct": "100.00",
+   "warningMarketRiskMultiplierPct": "150.00"
+  },
+  "marketRiskUSD": "2000.0000",
+  "maxInitialLeverage": "1",
+  "rateLimitToken": "token-of-111000000000002",
+  "riskLimitUSD": "10000.0000",
+  "takerFee": "0.00020000",
+  "totalBorrowedUSD": "12000.0000",
+  "totalCollateralUSD": "13000.0000",
+  "totalLiabilitiesUSD": "14000.0000",
+  "tradeFeeRate": [
+   {
+    "auctionFee": "0.00005000",
+    "brokerFee": "0.00005000",
+    "feeGroupId": 1,
+    "makerFee": "0.00000000",
+    "makerOtcFee": "0.00005000",
+    "takerFee": "0.00020000",
+    "takerOtcFee": "0.00005000"
+   }
+  ],
+  "tradingAccountDescription": "algo trading account",
+  "tradingAccountId": "111000000000002",
+  "tradingAccountName": "main",
+  "warningMarginUSD": "0000.0000"
+ }
+]
