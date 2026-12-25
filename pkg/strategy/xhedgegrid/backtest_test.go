@@ -137,24 +137,14 @@ func RunBacktest(t *testing.T, strategy bbgo.SingleExchangeStrategy) {
 		return
 	}
 
-	doneC := make(chan struct{})
-	go func() {
-		count := 0
-		exSource := exchangeSources[0]
-		for k := range exSource.C {
-			exSource.Exchange.ConsumeKLine(k, requiredInterval)
-			count++
-		}
+	count := 0
+	exchangeSources[0].Callbacks = append(exchangeSources[0].Callbacks, func(types.KLine, *backtest.ExchangeDataSource) {
+		count++
+	})
 
-		err = exSource.Exchange.CloseMarketData()
-		assert.NoError(t, err)
-
-		assert.Greater(t, count, 0, "kLines count must be greater than 0, please check your backtest date range and symbol settings")
-
-		close(doneC)
-	}()
-
-	<-doneC
+	err = backtest.RunExchangeSources(ctx, exchangeSources, requiredInterval)
+	assert.NoError(t, err)
+	assert.Greater(t, count, 0, "kLines count must be greater than 0, please check your backtest date range and symbol settings")
 	// }}}
 }
 
