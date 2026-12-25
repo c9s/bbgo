@@ -173,9 +173,9 @@ func (c *RestClient) login(ctx context.Context) (*Session, error) {
 	now := c.now()
 	timestamp := strconv.FormatInt(now.UnixMilli(), 10)
 	// the official samples use epoch seconds for the login nonce
-	nonce := strconv.FormatUint(c.loginNonce.Next(uint64(now.Unix())), 10)
+	nonce := strconv.FormatUint(c.loginNonce.Next(clockValue(now.Unix())), 10)
 
-	req, err := c.BaseAPIClient.NewRequest(ctx, http.MethodGet, hmacLoginPath, nil, nil)
+	req, err := c.NewRequest(ctx, http.MethodGet, hmacLoginPath, nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +224,7 @@ func (c *RestClient) NewAuthenticatedRequest(
 		}
 	}
 
-	req, err := c.BaseAPIClient.NewRequest(ctx, method, refURL, params, body)
+	req, err := c.NewRequest(ctx, method, refURL, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -238,7 +238,7 @@ func (c *RestClient) NewAuthenticatedRequest(
 	if method != http.MethodGet {
 		now := c.now()
 		timestamp := strconv.FormatInt(now.UnixMilli(), 10)
-		nonce := strconv.FormatUint(c.nonce.Next(uint64(now.UnixMicro())), 10)
+		nonce := strconv.FormatUint(c.nonce.Next(clockValue(now.UnixMicro())), 10)
 
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("BX-TIMESTAMP", timestamp)
@@ -314,6 +314,15 @@ func signCommand(secret []byte, timestamp, nonce, method, path string, body []by
 	mac := hmac.New(sha256.New, secret)
 	mac.Write([]byte(hex.EncodeToString(digest[:])))
 	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// clockValue converts an epoch value into a nonce base; a clock before 1970 counts as zero.
+func clockValue(v int64) uint64 {
+	if v < 0 {
+		return 0
+	}
+
+	return uint64(v)
 }
 
 // nonceGenerator returns increasing nonces that follow a clock value (epoch microseconds for
