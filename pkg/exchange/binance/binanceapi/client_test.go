@@ -2,7 +2,9 @@ package binanceapi
 
 import (
 	"context"
+	"fmt"
 	"log"
+	"net/http"
 	"net/http/httputil"
 	"os"
 	"strconv"
@@ -10,8 +12,10 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/c9s/bbgo/pkg/fixedpoint"
+	"github.com/c9s/bbgo/pkg/testing/httptesting"
 	"github.com/c9s/bbgo/pkg/testutil"
 )
 
@@ -170,13 +174,20 @@ func TestClient_privateCall(t *testing.T) {
 }
 
 func TestClient_setTimeOffsetFromServer(t *testing.T) {
-	if b, _ := strconv.ParseBool(os.Getenv("CI")); b {
-		t.Skip("skip test for CI")
-	}
+	// the server clock is ten seconds behind ours
+	serverTime := time.Now().Add(-10 * time.Second).UnixMilli()
 
-	client := NewClient("")
+	transport := &httptesting.MockTransport{}
+	transport.GET("/api/v3/time", func(req *http.Request) (*http.Response, error) {
+		return httptesting.BuildResponseString(http.StatusOK, fmt.Sprintf(`{"serverTime":%d}`, serverTime)), nil
+	})
+
+	client := NewClient("https://api.binance.test")
+	client.HttpClient = &http.Client{Transport: transport}
+
 	err := client.SetTimeOffsetFromServer(context.Background())
-	assert.NoError(t, err)
+	require.NoError(t, err)
+	assert.InDelta(t, int64(10_000), client.TimeOffset(), 1_000)
 }
 
 func TestClient_NewTransferAssetRequest(t *testing.T) {

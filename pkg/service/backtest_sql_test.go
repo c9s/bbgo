@@ -3,8 +3,6 @@ package service
 import (
 	"context"
 	"database/sql"
-	"os"
-	"strconv"
 	"testing"
 	"time"
 
@@ -12,15 +10,61 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/c9s/bbgo/pkg/exchange"
+	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
 )
 
-func TestBacktestService_FindMissingTimeRanges_EmptyData(t *testing.T) {
-	if b, _ := strconv.ParseBool(os.Getenv("CI")); b {
-		t.Skip("skip test for CI")
+// syncKLineExchange stands in for the Binance public API in the sync tests. It
+// answers QueryKLines with generated klines, so the tests need no network: with
+// the real exchange and no connectivity, the sync retries until go test times
+// out.
+//
+// It follows the Binance semantics the sync depends on: the klines whose open
+// time falls within [StartTime, EndTime], oldest first, at most 1000 per call.
+type syncKLineExchange struct {
+	// types.Exchange is left nil: calling anything other than the methods below
+	// panics, which points at whatever the code under test started to need.
+	types.Exchange
+}
+
+func (e *syncKLineExchange) Name() types.ExchangeName { return types.ExchangeBinance }
+
+func (e *syncKLineExchange) QueryKLines(
+	ctx context.Context, symbol string, interval types.Interval, options types.KLineQueryOptions,
+) ([]types.KLine, error) {
+	const limit = 1000
+
+	if options.StartTime == nil || options.EndTime == nil {
+		return nil, nil
 	}
 
+	d := interval.Duration()
+	openTime := options.StartTime.Truncate(d)
+	if openTime.Before(*options.StartTime) {
+		openTime = openTime.Add(d)
+	}
+
+	var klines []types.KLine
+	price := fixedpoint.NewFromInt(100)
+	for ; !openTime.After(*options.EndTime) && len(klines) < limit; openTime = openTime.Add(d) {
+		klines = append(klines, types.KLine{
+			Exchange:  types.ExchangeBinance,
+			Symbol:    symbol,
+			Interval:  interval,
+			StartTime: types.Time(openTime),
+			EndTime:   types.Time(openTime.Add(d - time.Millisecond)),
+			Open:      price,
+			High:      price,
+			Low:       price,
+			Close:     price,
+			Closed:    true,
+		})
+	}
+
+	return klines, nil
+}
+
+func TestBacktestService_FindMissingTimeRanges_EmptyData(t *testing.T) {
 	db, err := prepareDB(t)
 	if err != nil {
 		t.Fatal(err)
@@ -31,8 +75,7 @@ func TestBacktestService_FindMissingTimeRanges_EmptyData(t *testing.T) {
 	ctx := context.Background()
 	dbx := sqlx.NewDb(db.DB, "sqlite3")
 
-	ex, err := exchange.NewPublic(types.ExchangeBinance)
-	assert.NoError(t, err)
+	ex := &syncKLineExchange{}
 
 	service := &BacktestService{DB: dbx}
 
@@ -46,10 +89,6 @@ func TestBacktestService_FindMissingTimeRanges_EmptyData(t *testing.T) {
 }
 
 func TestBacktestService_QueryExistingDataRange(t *testing.T) {
-	if b, _ := strconv.ParseBool(os.Getenv("CI")); b {
-		t.Skip("skip test for CI")
-	}
-
 	db, err := prepareDB(t)
 	if err != nil {
 		t.Fatal(err)
@@ -60,8 +99,7 @@ func TestBacktestService_QueryExistingDataRange(t *testing.T) {
 	ctx := context.Background()
 	dbx := sqlx.NewDb(db.DB, "sqlite3")
 
-	ex, err := exchange.NewPublic(types.ExchangeBinance)
-	assert.NoError(t, err)
+	ex := &syncKLineExchange{}
 
 	service := &BacktestService{DB: dbx}
 
@@ -77,10 +115,6 @@ func TestBacktestService_QueryExistingDataRange(t *testing.T) {
 }
 
 func TestBacktestService_SyncPartial(t *testing.T) {
-	if b, _ := strconv.ParseBool(os.Getenv("CI")); b {
-		t.Skip("skip test for CI")
-	}
-
 	db, err := prepareDB(t)
 	if err != nil {
 		t.Fatal(err)
@@ -91,8 +125,7 @@ func TestBacktestService_SyncPartial(t *testing.T) {
 	ctx := context.Background()
 	dbx := sqlx.NewDb(db.DB, "sqlite3")
 
-	ex, err := exchange.NewPublic(types.ExchangeBinance)
-	assert.NoError(t, err)
+	ex := &syncKLineExchange{}
 
 	service := &BacktestService{DB: dbx}
 
@@ -127,10 +160,6 @@ func TestBacktestService_SyncPartial(t *testing.T) {
 }
 
 func TestBacktestService_FindMissingTimeRanges(t *testing.T) {
-	if b, _ := strconv.ParseBool(os.Getenv("CI")); b {
-		t.Skip("skip test for CI")
-	}
-
 	db, err := prepareDB(t)
 	if err != nil {
 		t.Fatal(err)
@@ -141,8 +170,7 @@ func TestBacktestService_FindMissingTimeRanges(t *testing.T) {
 	ctx := context.Background()
 	dbx := sqlx.NewDb(db.DB, "sqlite3")
 
-	ex, err := exchange.NewPublic(types.ExchangeBinance)
-	assert.NoError(t, err)
+	ex := &syncKLineExchange{}
 
 	service := &BacktestService{DB: dbx}
 
