@@ -1,0 +1,24 @@
+[
+ {
+  "assetId": "1",
+  "assetSymbol": "BTC",
+  "availableQuantity": "0.51000000",
+  "borrowedQuantity": "0.00000000",
+  "loanedQuantity": "0.00000000",
+  "lockedQuantity": "0.01000000",
+  "tradingAccountId": "111000000000001",
+  "updatedAtDatetime": "2026-12-25T09:30:00.456Z",
+  "updatedAtTimestamp": "1798191000456"
+ },
+ {
+  "assetId": "5",
+  "assetSymbol": "USDC",
+  "availableQuantity": "10250.1234",
+  "borrowedQuantity": "0.0000",
+  "loanedQuantity": "0.0000",
+  "lockedQuantity": "751.8075",
+  "tradingAccountId": "111000000000001",
+  "updatedAtDatetime": "2026-12-25T09:30:00.456Z",
+  "updatedAtTimestamp": "1798191000456"
+ }
+]

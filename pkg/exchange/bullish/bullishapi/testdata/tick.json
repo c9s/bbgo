@@ -1,0 +1,42 @@
+{
+ "askVolume": "0.00056898",
+ "average": "49239.5483",
+ "baseVolume": "15108.35277067",
+ "bestAsk": "47760.3000",
+ "bestBid": "47760.2000",
+ "bidVolume": "0.00023774",
+ "change": "2114.9413",
+ "close": "50297.0190",
+ "createdAtTimestamp": "1798192106689",
+ "publishedAtTimestamp": "1798192107482",
+ "high": "50358.4654",
+ "last": "50297.0190",
+ "lastTradeDatetime": "2026-12-25T09:48:26.678Z",
+ "lastTradeSize": "0.00000036",
+ "low": "48048.5955",
+ "open": "48182.0777",
+ "percentage": "4.39",
+ "quoteVolume": "742015455.8291",
+ "symbol": "BTCUSDC",
+ "type": "ticker",
+ "vwap": "49111.7063",
+ "currentPrice": "50297.0094",
+ "ammData": [
+  {
+   "feeTierId": "1",
+   "tierPrice": "50297.08689817761",
+   "currentPrice": "50297.0868",
+   "bidSpreadFee": "0.00000000",
+   "askSpreadFee": "0.00000000"
+  },
+  {
+   "feeTierId": "2",
+   "tierPrice": "50295.15701999999",
+   "currentPrice": "50295.1570",
+   "bidSpreadFee": "0.00020000",
+   "askSpreadFee": "0.00020000"
+  }
+ ],
+ "createdAtDatetime": "2026-12-25T09:48:26.689Z",
+ "otcBaseVolume": "0.00000000"
+}
