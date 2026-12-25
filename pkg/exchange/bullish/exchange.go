@@ -59,6 +59,9 @@ var (
 type Exchange struct {
 	client *bullishapi.RestClient
 
+	// wsBaseURL is the WebSocket host of the environment
+	wsBaseURL string
+
 	// tradingAccountID is the trading account every private request is made for; it is
 	// resolved on first use when it is not configured.
 	tradingAccountID string
@@ -77,15 +80,15 @@ type Exchange struct {
 // New returns the exchange for an HMAC api key. tradingAccountID selects the trading account;
 // when it is empty, the primary trading account of the key is used.
 func New(key, secret, tradingAccountID string) (*Exchange, error) {
-	return newExchange(bullishapi.NewClient(), key, secret, tradingAccountID)
+	return newExchange(bullishapi.NewClient(), bullishapi.WebSocketBaseURL, key, secret, tradingAccountID)
 }
 
 // NewSandbox returns the exchange of the simnext sandbox, which needs a sandbox api key.
 func NewSandbox(key, secret, tradingAccountID string) (*Exchange, error) {
-	return newExchange(bullishapi.NewSandboxClient(), key, secret, tradingAccountID)
+	return newExchange(bullishapi.NewSandboxClient(), bullishapi.SandboxWebSocketBaseURL, key, secret, tradingAccountID)
 }
 
-func newExchange(client *bullishapi.RestClient, key, secret, tradingAccountID string) (*Exchange, error) {
+func newExchange(client *bullishapi.RestClient, wsBaseURL, key, secret, tradingAccountID string) (*Exchange, error) {
 	if len(key) > 0 && len(secret) > 0 {
 		if err := client.Auth(key, secret); err != nil {
 			return nil, err
@@ -94,6 +97,7 @@ func newExchange(client *bullishapi.RestClient, key, secret, tradingAccountID st
 
 	return &Exchange{
 		client:           client,
+		wsBaseURL:        wsBaseURL,
 		tradingAccountID: strings.TrimSpace(tradingAccountID),
 	}, nil
 }
@@ -111,13 +115,9 @@ func (e *Exchange) GetClient() *bullishapi.RestClient {
 	return e.client
 }
 
-// NewStream returns the websocket stream.
-//
-// The WebSocket stream is not implemented yet; until it is, this returns a bare stream with no
-// endpoint, and the exchange is not registered in the exchange factory.
+// NewStream returns the WebSocket stream.
 func (e *Exchange) NewStream() types.Stream {
-	s := types.NewStandardStream()
-	return &s
+	return NewStream(e)
 }
 
 func (e *Exchange) SupportedInterval() map[types.Interval]int {
@@ -208,6 +208,16 @@ func (e *Exchange) QueryMarkets(ctx context.Context) (types.MarketMap, error) {
 	e.marketsMu.Unlock()
 
 	return out, nil
+}
+
+// cachedMarket returns a spot market from the cache, without loading the markets. The stream
+// uses it, since it must not make REST calls on its read loop.
+func (e *Exchange) cachedMarket(symbol string) (types.Market, bool) {
+	e.marketsMu.Lock()
+	defer e.marketsMu.Unlock()
+
+	m, ok := e.markets[symbol]
+	return m, ok
 }
 
 // market returns a spot market from the cache, loading the markets when it is not there.
