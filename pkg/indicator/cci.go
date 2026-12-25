@@ -68,9 +68,12 @@ func (inc *CCI) Update(value float64) {
 	}
 	md = math.Sqrt(md / float64(inc.Window))
 
-	cci := (value - ma) / (0.015 * md)
-
-	inc.Values.Push(cci)
+	if md == 0 {
+		inc.Values.Push(0)
+	} else {
+		cci := (value - ma) / (0.015 * md)
+		inc.Values.Push(cci)
+	}
 	if len(inc.Values) > MaxNumOfEWMA {
 		inc.Values = inc.Values[MaxNumOfEWMATruncateSize-1:]
 	}

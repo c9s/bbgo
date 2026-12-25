@@ -2,6 +2,7 @@ package indicator
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -35,4 +36,15 @@ func Test_CCI(t *testing.T) {
 		assert.InDelta(t, 81.813449, cci.Index(1), delta)
 		assert.Equal(t, 50-16+1, cci.Length())
 	})
+}
+
+func TestCciZeroDeviationStaysFinite(t *testing.T) {
+	cci := CCI{IntervalWindow: types.IntervalWindow{Window: 3}}
+	for i := 0; i < 6; i++ {
+		cci.Update(100)
+	}
+	for i := 0; i < cci.Length(); i++ {
+		v := cci.Last(i)
+		assert.False(t, math.IsNaN(v) || math.IsInf(v, 0), "CCI[%d]=%v", i, v)
+	}
 }
