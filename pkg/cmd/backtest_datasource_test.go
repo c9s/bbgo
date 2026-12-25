@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/c9s/bbgo/pkg/bbgo"
-	"github.com/c9s/bbgo/pkg/datasource/csvsource"
+	"github.com/c9s/bbgo/pkg/datasource/csvsource" //nolint:staticcheck // the deprecated csvConfig is what --csv translates
 	"github.com/c9s/bbgo/pkg/marketdata"
 	"github.com/c9s/bbgo/pkg/marketdata/registry"
 	"github.com/c9s/bbgo/pkg/marketdata/sources/binancecsv"
@@ -37,6 +37,7 @@ func TestMarketDataCacheDir(t *testing.T) {
 	}
 }
 
+//nolint:staticcheck // the deprecated csvConfig is what --csv translates
 func TestBacktestDataSourceConfigs(t *testing.T) {
 	dataSources := []marketdata.SourceConfig{{
 		Type:   marketdata.SourceTypeBinanceCSV,

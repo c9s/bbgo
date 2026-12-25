@@ -14,6 +14,11 @@ import (
 	"github.com/c9s/bbgo/pkg/types"
 )
 
+const (
+	btcusdt         = "BTCUSDT"
+	sliceSourceName = "slice"
+)
+
 // sliceSource serves fixed klines: those of the requested symbols and
 // intervals whose end time falls within [Since, Until], sorted into OrderKey
 // order by the slice cursor.
@@ -82,15 +87,15 @@ func TestSourceBackTestable_MatchesTheDatabase(t *testing.T) {
 
 	// two days of 1m and 1h klines, with a hole in the 1m ones
 	klines := slices.Concat(
-		genKLines(ex.name, "BTCUSDT", types.Interval1m, t0, t0.Add(48*time.Hour), between(t0.Add(10*time.Hour), t0.Add(11*time.Hour))),
-		genKLines(ex.name, "BTCUSDT", types.Interval1h, t0, t0.Add(48*time.Hour), nil),
+		genKLines(ex.name, btcusdt, types.Interval1m, t0, t0.Add(48*time.Hour), between(t0.Add(10*time.Hour), t0.Add(11*time.Hour))),
+		genKLines(ex.name, btcusdt, types.Interval1h, t0, t0.Add(48*time.Hour), nil),
 	)
 	for chunk := range slices.Chunk(klines, 500) {
 		require.NoError(t, store.BatchInsert(chunk, ex))
 	}
 
 	svc := NewSourceBackTestable(context.Background(), []marketdata.Source{
-		&sliceSource{name: "slice", exchanges: []types.ExchangeName{types.ExchangeBinance}, klines: klines},
+		&sliceSource{name: sliceSourceName, exchanges: []types.ExchangeName{types.ExchangeBinance}, klines: klines},
 	})
 
 	for _, tc := range []struct {
@@ -114,9 +119,9 @@ func TestSourceBackTestable_MatchesTheDatabase(t *testing.T) {
 		{name: "after the data", interval: types.Interval1m, at: t0.Add(50 * time.Hour), limit: 5, gap: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			want, err := store.QueryKLinesForward(ex, "BTCUSDT", tc.interval, tc.at, tc.limit)
+			want, err := store.QueryKLinesForward(ex, btcusdt, tc.interval, tc.at, tc.limit)
 			require.NoError(t, err)
-			got, err := svc.QueryKLinesForward(ex, "BTCUSDT", tc.interval, tc.at, tc.limit)
+			got, err := svc.QueryKLinesForward(ex, btcusdt, tc.interval, tc.at, tc.limit)
 			require.NoError(t, err)
 			if tc.gap {
 				// the same klines, cut where the window ends
@@ -126,9 +131,9 @@ func TestSourceBackTestable_MatchesTheDatabase(t *testing.T) {
 				assert.Equal(t, startTimes(want), startTimes(got), "forward")
 			}
 
-			want, err = store.QueryKLinesBackward(ex, "BTCUSDT", tc.interval, tc.at, tc.limit)
+			want, err = store.QueryKLinesBackward(ex, btcusdt, tc.interval, tc.at, tc.limit)
 			require.NoError(t, err)
-			got, err = svc.QueryKLinesBackward(ex, "BTCUSDT", tc.interval, tc.at, tc.limit)
+			got, err = svc.QueryKLinesBackward(ex, btcusdt, tc.interval, tc.at, tc.limit)
 			require.NoError(t, err)
 			if tc.gap {
 				require.LessOrEqual(t, len(got), len(want))
@@ -144,12 +149,12 @@ func TestSourceBackTestable_QueryKLinesCh(t *testing.T) {
 	ex := &publicExchange{name: types.ExchangeBinance}
 	t0 := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	klines := slices.Concat(
-		genKLines(ex.name, "BTCUSDT", types.Interval1m, t0, t0.Add(2*time.Hour), nil),
-		genKLines(ex.name, "BTCUSDT", types.Interval1h, t0, t0.Add(2*time.Hour), nil),
+		genKLines(ex.name, btcusdt, types.Interval1m, t0, t0.Add(2*time.Hour), nil),
+		genKLines(ex.name, btcusdt, types.Interval1h, t0, t0.Add(2*time.Hour), nil),
 	)
-	svc := NewSourceBackTestable(context.Background(), []marketdata.Source{&sliceSource{name: "slice", klines: klines}})
+	svc := NewSourceBackTestable(context.Background(), []marketdata.Source{&sliceSource{name: sliceSourceName, klines: klines}})
 
-	klineC, errC := svc.QueryKLinesCh(t0, t0.Add(time.Hour), ex, []string{"BTCUSDT"}, []types.Interval{types.Interval1m, types.Interval1h})
+	klineC, errC := svc.QueryKLinesCh(t0, t0.Add(time.Hour), ex, []string{btcusdt}, []types.Interval{types.Interval1m, types.Interval1h})
 	var got []types.KLine
 	for k := range klineC {
 		got = append(got, k)
@@ -196,16 +201,16 @@ func TestSourceBackTestable_SourceFor(t *testing.T) {
 	t.Run("several sources are merged", func(t *testing.T) {
 		t0 := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 		minutes := &sliceSource{name: "minutes", exchanges: []types.ExchangeName{types.ExchangeBinance},
-			klines: genKLines(types.ExchangeBinance, "BTCUSDT", types.Interval1m, t0, t0.Add(2*time.Hour), nil)}
+			klines: genKLines(types.ExchangeBinance, btcusdt, types.Interval1m, t0, t0.Add(2*time.Hour), nil)}
 		hours := &sliceSource{name: "hours", exchanges: []types.ExchangeName{types.ExchangeBinance},
-			klines: genKLines(types.ExchangeBinance, "BTCUSDT", types.Interval1h, t0, t0.Add(2*time.Hour), nil)}
+			klines: genKLines(types.ExchangeBinance, btcusdt, types.Interval1h, t0, t0.Add(2*time.Hour), nil)}
 		svc := NewSourceBackTestable(context.Background(), []marketdata.Source{minutes, hours, okexKLines})
 
 		src, err := svc.SourceFor(types.ExchangeBinance)
 		require.NoError(t, err)
 		assert.Equal(t, []types.Channel{types.KLineChannel}, src.Capabilities().Channels)
 
-		cur, err := src.Open(context.Background(), klineRequest(t0, t0.Add(2*time.Hour), "BTCUSDT", types.Interval1m, types.Interval1h))
+		cur, err := src.Open(context.Background(), klineRequest(t0, t0.Add(2*time.Hour), btcusdt, types.Interval1m, types.Interval1h))
 		require.NoError(t, err)
 		defer cur.Close()
 
@@ -237,7 +242,7 @@ func TestSourceBackTestable_FeedsTheEngine(t *testing.T) {
 	fromDB := f.run(t, f.store, f.legacyFeed(t))
 
 	svc := NewSourceBackTestable(context.Background(), []marketdata.Source{
-		&sliceSource{name: "slice", exchanges: []types.ExchangeName{types.ExchangeBinance}, klines: f.klines},
+		&sliceSource{name: sliceSourceName, exchanges: []types.ExchangeName{types.ExchangeBinance}, klines: f.klines},
 	})
 	fromSource := f.run(t, svc, func(ex *Exchange, session *bbgo.ExchangeSession) {
 		src, err := svc.SourceFor(ex.Name())
