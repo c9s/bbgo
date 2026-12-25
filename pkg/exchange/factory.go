@@ -9,6 +9,7 @@ import (
 	"github.com/c9s/bbgo/pkg/exchange/binance"
 	"github.com/c9s/bbgo/pkg/exchange/bitfinex"
 	"github.com/c9s/bbgo/pkg/exchange/bitget"
+	"github.com/c9s/bbgo/pkg/exchange/bullish"
 	"github.com/c9s/bbgo/pkg/exchange/bybit"
 	"github.com/c9s/bbgo/pkg/exchange/coinbase"
 	"github.com/c9s/bbgo/pkg/exchange/fubon"
@@ -27,8 +28,13 @@ const (
 	OptionKeyAPIPrivateKey = "API_PRIVATE_KEy"
 	OptionKeyAPISubAccount = "API_SUB_ACCOUNT" // for exchanges like Coinbase Pro which support sub accounts
 
-	// OptionKeyDemo selects the demo environment of exchanges that have one (Kraken Futures).
+	// OptionKeyDemo selects the demo environment of exchanges that have one (Kraken Futures,
+	// the Bullish simnext sandbox).
 	OptionKeyDemo = "DEMO"
+
+	// OptionKeyTradingAccountID selects the trading account of exchanges whose api key can
+	// trade for several (Bullish).
+	OptionKeyTradingAccountID = "TRADING_ACCOUNT_ID"
 
 	// OptionKeyWebSocketAPIKey and OptionKeyWebSocketAPISecret are a second api key, for the
 	// WebSocket of exchanges that authenticate it with another key (Kraken Futures).
@@ -138,6 +144,17 @@ var factories = map[types.ExchangeName]Factory{
 			return ex, nil
 		},
 	},
+	types.ExchangeBullish: {
+		EnvLoader: BullishEnvVarLoader,
+		Constructor: func(options Options) (types.Exchange, error) {
+			newExchange := bullish.New
+			if options[OptionKeyDemo] == "1" || options[OptionKeyDemo] == "true" {
+				newExchange = bullish.NewSandbox
+			}
+
+			return newExchange(options[OptionKeyAPIKey], options[OptionKeyAPISecret], options[OptionKeyTradingAccountID])
+		},
+	},
 	types.ExchangeFubon: {
 		EnvLoader: func(varPrefix string) (Options, error) {
 			return Options{OptionKeySidecarSocket: os.Getenv(varPrefix + "_SIDECAR_SOCKET")}, nil
@@ -244,5 +261,21 @@ func KrakenFuturesEnvVarLoader(varPrefix string) (Options, error) {
 
 	options[OptionKeyWebSocketAPIKey] = key
 	options[OptionKeyWebSocketAPISecret] = secret
+	return options, nil
+}
+
+// BullishEnvVarLoader is DefaultEnvVarLoader, for an HMAC api key, plus:
+//
+//   - <prefix>_TRADING_ACCOUNT_ID, the trading account to trade for; the primary trading
+//     account of the key when it is not set
+//   - <prefix>_DEMO=1 selects the simnext sandbox, which needs a sandbox api key
+func BullishEnvVarLoader(varPrefix string) (Options, error) {
+	options, err := DefaultEnvVarLoader(varPrefix)
+	if err != nil {
+		return nil, err
+	}
+
+	options[OptionKeyTradingAccountID] = os.Getenv(varPrefix + "_TRADING_ACCOUNT_ID")
+	options[OptionKeyDemo] = os.Getenv(varPrefix + "_DEMO")
 	return options, nil
 }
