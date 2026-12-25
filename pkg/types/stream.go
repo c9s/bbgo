@@ -565,7 +565,11 @@ func (s *StandardStream) Dial(ctx context.Context, args ...string) (*websocket.C
 		}
 	}
 
-	conn, _, err := defaultDialer.DialContext(ctx, url, header)
+	conn, resp, err := defaultDialer.DialContext(ctx, url, header)
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+
 	if err != nil {
 		return nil, err
 	}

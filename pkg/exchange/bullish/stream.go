@@ -30,6 +30,13 @@ const (
 	topicAssetAccounts   = "assetAccounts"
 )
 
+// The parameters of a subscription.
+const (
+	paramTopic            = "topic"
+	paramSymbol           = "symbol"
+	paramTradingAccountID = "tradingAccountId"
+)
+
 // klineTick is how often the kline drivers close and emit the klines they build from trades.
 const klineTick = time.Second
 
@@ -135,7 +142,7 @@ func newPublicPlan(subs []types.Subscription) publicPlan {
 	addBook := func(topic, symbol string) {
 		if key := topic + symbol; !seenBook[key] {
 			seenBook[key] = true
-			plan.book = append(plan.book, map[string]string{"topic": topic, "symbol": symbol})
+			plan.book = append(plan.book, map[string]string{paramTopic: topic, paramSymbol: symbol})
 		}
 	}
 
@@ -248,7 +255,7 @@ func (s *Stream) setupPublic() {
 func tradeSubscriptions(symbols []string) []map[string]string {
 	out := make([]map[string]string, 0, len(symbols))
 	for _, symbol := range symbols {
-		out = append(out, map[string]string{"topic": topicAnonymousTrades, "symbol": symbol})
+		out = append(out, map[string]string{paramTopic: topicAnonymousTrades, paramSymbol: symbol})
 	}
 
 	return out
@@ -318,7 +325,7 @@ func (s *Stream) handleConnect() {
 		// trades before orders, so that a fill arrives before the order update it causes
 		var subs []map[string]string
 		for _, topic := range []string{topicTrades, topicOrders, topicAssetAccounts} {
-			subs = append(subs, map[string]string{"topic": topic, "tradingAccountId": accountID})
+			subs = append(subs, map[string]string{paramTopic: topic, paramTradingAccountID: accountID})
 		}
 
 		s.subscribe(s.Conn, subs)

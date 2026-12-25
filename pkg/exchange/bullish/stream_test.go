@@ -20,6 +20,8 @@ import (
 	"github.com/c9s/bbgo/pkg/types"
 )
 
+const testSymbolETH = "ETHUSDC"
+
 // The public fixtures were captured from the live WebSockets on 2026-12-25; the private ones
 // follow the AsyncAPI examples of the private data WebSocket.
 
@@ -59,7 +61,7 @@ func TestParseWebSocketEvent_Control(t *testing.T) {
 func TestParseWebSocketEvent_L2(t *testing.T) {
 	e, ok := parseTestData(t, "ws_l2_orderbook.json").(*L2BookEvent)
 	require.True(t, ok)
-	assert.Equal(t, "BTCUSDC", e.Symbol)
+	assert.Equal(t, testSymbol, e.Symbol)
 	require.Len(t, e.SequenceNumberRange, 2)
 	assert.Equal(t, int64(4234167144), e.SequenceNumberRange[0])
 
@@ -77,7 +79,7 @@ func TestParseWebSocketEvent_L1(t *testing.T) {
 	e, ok := parseTestData(t, "ws_l1_orderbook.json").(*L1BookEvent)
 	require.True(t, ok)
 	ticker := e.toGlobalBookTicker()
-	assert.Equal(t, "BTCUSDC", ticker.Symbol)
+	assert.Equal(t, testSymbol, ticker.Symbol)
 	assert.True(t, ticker.Buy.Sign() > 0)
 	assert.True(t, ticker.Sell.Compare(ticker.Buy) > 0)
 	assert.True(t, ticker.BuySize.Sign() > 0)
@@ -87,7 +89,7 @@ func TestParseWebSocketEvent_MarketTrades(t *testing.T) {
 	snapshot, ok := parseTestData(t, "ws_trades_snapshot.json").(*MarketTradesEvent)
 	require.True(t, ok)
 	assert.True(t, snapshot.Snapshot)
-	assert.Equal(t, "BTCUSDC", snapshot.Symbol)
+	assert.Equal(t, testSymbol, snapshot.Symbol)
 	require.Len(t, snapshot.Trades, 3)
 
 	update, ok := parseTestData(t, "ws_trades_update.json").(*MarketTradesEvent)
@@ -128,21 +130,21 @@ func TestParseWebSocketEvent_Private(t *testing.T) {
 
 func TestNewPublicPlan(t *testing.T) {
 	plan := newPublicPlan([]types.Subscription{
-		{Symbol: "BTCUSDC", Channel: types.BookChannel},
-		{Symbol: "BTCUSDC", Channel: types.BookChannel, Options: types.SubscribeOptions{Depth: types.DepthLevel5}},
-		{Symbol: "ETHUSDC", Channel: types.BookTickerChannel},
-		{Symbol: "BTCUSDC", Channel: types.MarketTradeChannel},
-		{Symbol: "BTCUSDC", Channel: types.KLineChannel, Options: types.SubscribeOptions{Interval: types.Interval1m}},
-		{Symbol: "ETHUSDC", Channel: types.KLineChannel, Options: types.SubscribeOptions{Interval: types.Interval5m}},
-		{Symbol: "BTCUSDC", Channel: types.TickerChannel},
+		{Symbol: testSymbol, Channel: types.BookChannel},
+		{Symbol: testSymbol, Channel: types.BookChannel, Options: types.SubscribeOptions{Depth: types.DepthLevel5}},
+		{Symbol: testSymbolETH, Channel: types.BookTickerChannel},
+		{Symbol: testSymbol, Channel: types.MarketTradeChannel},
+		{Symbol: testSymbol, Channel: types.KLineChannel, Options: types.SubscribeOptions{Interval: types.Interval1m}},
+		{Symbol: testSymbolETH, Channel: types.KLineChannel, Options: types.SubscribeOptions{Interval: types.Interval5m}},
+		{Symbol: testSymbol, Channel: types.TickerChannel},
 	})
 
 	assert.Equal(t, []map[string]string{
-		{"topic": "l2Orderbook", "symbol": "BTCUSDC"},
-		{"topic": "l1Orderbook", "symbol": "ETHUSDC"},
+		{paramTopic: topicL2Orderbook, paramSymbol: testSymbol},
+		{paramTopic: topicL1Orderbook, paramSymbol: testSymbolETH},
 	}, plan.book, "deduplicated")
-	assert.Equal(t, []string{"BTCUSDC", "ETHUSDC"}, plan.tradeSymbols, "market trades and klines both need the trades")
-	assert.Equal(t, []types.Interval{types.Interval1m}, plan.klines["BTCUSDC"])
+	assert.Equal(t, []string{testSymbol, testSymbolETH}, plan.tradeSymbols, "market trades and klines both need the trades")
+	assert.Equal(t, []types.Interval{types.Interval1m}, plan.klines[testSymbol])
 	require.Len(t, plan.unsupported, 1)
 	assert.Equal(t, types.TickerChannel, plan.unsupported[0].Channel)
 }
@@ -152,12 +154,12 @@ func TestStream_CreateEndpoint(t *testing.T) {
 
 	s := NewStream(ex)
 	s.SetPublicOnly()
-	s.Subscribe(types.MarketTradeChannel, "BTCUSDC", types.SubscribeOptions{})
+	s.Subscribe(types.MarketTradeChannel, testSymbol, types.SubscribeOptions{})
 	u, err := s.createEndpoint(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, "wss://api.exchange.bullish.com/trading-api/v1/market-data/trades", u, "trades only")
 
-	s.Subscribe(types.BookChannel, "BTCUSDC", types.SubscribeOptions{})
+	s.Subscribe(types.BookChannel, testSymbol, types.SubscribeOptions{})
 	u, err = s.createEndpoint(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, "wss://api.exchange.bullish.com/trading-api/v1/market-data/orderbook", u)
@@ -184,11 +186,11 @@ func TestStream_MarketTrades_SnapshotAndReconnect(t *testing.T) {
 	s.OnMarketTrade(func(trade types.Trade) { emitted = append(emitted, trade.ID) })
 
 	event := func(snapshot bool, ids ...uint64) MarketTradesEvent {
-		e := MarketTradesEvent{Snapshot: snapshot, Symbol: "BTCUSDC"}
+		e := MarketTradesEvent{Snapshot: snapshot, Symbol: testSymbol}
 		// newest first, as the snapshot is
 		for i := len(ids) - 1; i >= 0; i-- {
 			e.Trades = append(e.Trades, bullishapi.MarketTrade{
-				Symbol: "BTCUSDC", TradeID: strconv.FormatUint(ids[i], 10), Side: bullishapi.SideBuy,
+				Symbol: testSymbol, TradeID: strconv.FormatUint(ids[i], 10), Side: bullishapi.SideBuy,
 				Price: fixedpoint.One, Quantity: fixedpoint.One,
 			})
 		}
@@ -225,7 +227,7 @@ func TestStream_L2BookEmitsSnapshots(t *testing.T) {
 	s.dispatchEvent(&next) // a gap is logged, the snapshot still emitted
 
 	require.Len(t, books, 2)
-	assert.Equal(t, "BTCUSDC", books[0].Symbol)
+	assert.Equal(t, testSymbol, books[0].Symbol)
 }
 
 func TestStream_PrivateEvents(t *testing.T) {
@@ -341,8 +343,8 @@ func TestStream_PublicUsesTwoWebSockets(t *testing.T) {
 
 	s := NewStream(ex)
 	s.SetPublicOnly()
-	s.Subscribe(types.BookChannel, "BTCUSDC", types.SubscribeOptions{})
-	s.Subscribe(types.KLineChannel, "BTCUSDC", types.SubscribeOptions{Interval: types.Interval1m})
+	s.Subscribe(types.BookChannel, testSymbol, types.SubscribeOptions{})
+	s.Subscribe(types.KLineChannel, testSymbol, types.SubscribeOptions{Interval: types.Interval1m})
 
 	books := make(chan types.SliceOrderBook, 10)
 	trades := make(chan types.Trade, 100)
@@ -356,7 +358,7 @@ func TestStream_PublicUsesTwoWebSockets(t *testing.T) {
 
 	select {
 	case book := <-books:
-		assert.Equal(t, "BTCUSDC", book.Symbol)
+		assert.Equal(t, testSymbol, book.Symbol)
 	case <-ctx.Done():
 		t.Fatal("no book")
 	}
@@ -368,9 +370,9 @@ func TestStream_PublicUsesTwoWebSockets(t *testing.T) {
 		t.Fatal("no trade")
 	}
 
-	assert.Equal(t, []map[string]string{{"topic": "l2Orderbook", "symbol": "BTCUSDC"}},
+	assert.Equal(t, []map[string]string{{paramTopic: topicL2Orderbook, paramSymbol: testSymbol}},
 		w.subscriptions("/trading-api/v1/market-data/orderbook"))
-	assert.Equal(t, []map[string]string{{"topic": "anonymousTrades", "symbol": "BTCUSDC"}},
+	assert.Equal(t, []map[string]string{{paramTopic: topicAnonymousTrades, paramSymbol: testSymbol}},
 		w.subscriptions("/trading-api/v1/market-data/trades"))
 	assert.Len(t, s.klineDrivers, 1)
 }
@@ -413,8 +415,8 @@ func TestStream_PrivateAuthenticatesWithTheJWTCookie(t *testing.T) {
 	w.mu.Unlock()
 	assert.Equal(t, "JWT_COOKIE=jwt", cookie)
 	assert.Equal(t, []map[string]string{
-		{"topic": "trades", "tradingAccountId": testAccount},
-		{"topic": "orders", "tradingAccountId": testAccount},
-		{"topic": "assetAccounts", "tradingAccountId": testAccount},
+		{paramTopic: topicTrades, paramTradingAccountID: testAccount},
+		{paramTopic: topicOrders, paramTradingAccountID: testAccount},
+		{paramTopic: topicAssetAccounts, paramTradingAccountID: testAccount},
 	}, w.subscriptions(path))
 }
