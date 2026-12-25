@@ -22,6 +22,14 @@ import (
 	"github.com/c9s/bbgo/pkg/types"
 )
 
+const (
+	sessionBinance = "binance"
+	sessionOkex    = "okex"
+
+	currencyUSDT = "USDT"
+	currencyBTC  = "BTC"
+)
+
 // publicExchange is the part of a public exchange the backtest touches: its
 // name, which selects the kline table, and its markets.
 type publicExchange struct {
@@ -137,18 +145,18 @@ func TestRunFeed_TwoExchanges(t *testing.T) {
 	require.NoError(t, store.BatchInsert(okexKLines, okex))
 
 	var log []consumed
-	binanceConsumer := &recordingConsumer{session: "binance", log: &log}
-	okexConsumer := &recordingConsumer{session: "okex", log: &log}
+	binanceConsumer := &recordingConsumer{session: sessionBinance, log: &log}
+	okexConsumer := &recordingConsumer{session: sessionOkex, log: &log}
 
 	until := t0.Add(8 * time.Hour)
 	err := runFeed(context.Background(), []feedEntry{
 		// deliberately not in name order: the merge sorts its inputs itself
 		{
-			name: "okex", source: backtestdb.New("", store, okex), consumer: okexConsumer,
+			name: sessionOkex, source: backtestdb.New("", store, okex), consumer: okexConsumer,
 			request: klineRequest(t0, until, "BTCUSDT", types.Interval5m, types.Interval1h), hasRequest: true,
 		},
 		{
-			name: "binance", source: backtestdb.New("", store, binance), consumer: binanceConsumer,
+			name: sessionBinance, source: backtestdb.New("", store, binance), consumer: binanceConsumer,
 			request: klineRequest(t0, until, "BTCUSDT", types.Interval1m, types.Interval1h), hasRequest: true,
 		},
 	}, types.Interval1m)
@@ -158,9 +166,9 @@ func TestRunFeed_TwoExchanges(t *testing.T) {
 	var gotBinance, gotOkex []types.KLine
 	for _, c := range log {
 		switch c.session {
-		case "binance":
+		case sessionBinance:
 			gotBinance = append(gotBinance, c.kline)
-		case "okex":
+		case sessionOkex:
 			gotOkex = append(gotOkex, c.kline)
 		}
 	}
@@ -170,7 +178,7 @@ func TestRunFeed_TwoExchanges(t *testing.T) {
 
 	// in OrderKey order: event time, then shorter interval first, then the
 	// session name as the tie-break between exchanges
-	sourceIndex := map[string]int32{"binance": 0, "okex": 1}
+	sourceIndex := map[string]int32{sessionBinance: 0, sessionOkex: 1}
 	keyOf := func(c consumed) marketdata.OrderKey {
 		return marketdata.OrderKey{
 			TimeNs:      c.kline.EndTime.Time().UnixNano(),
@@ -330,7 +338,7 @@ func TestRunFeed_DuplicateSessionName(t *testing.T) {
 // randomWalk1m generates deterministic 1m klines for [from, to) and the 1h
 // and 1d klines aggregated from them, the way a synced database holds them.
 func randomWalk1m(ex types.ExchangeName, symbol string, from, to time.Time) []types.KLine {
-	rnd := rand.New(rand.NewSource(42))
+	rnd := rand.New(rand.NewSource(42)) //nolint:gosec // reproducible test data, not security
 	price := 20_000.0
 
 	var minutes []types.KLine
@@ -419,14 +427,14 @@ func TestRunExchangeSources_SameResultAsLegacyLoop(t *testing.T) {
 			EndTime:   &endTime,
 			FeeMode:   bbgo.BacktestFeeModeQuote,
 			Symbols:   []string{symbol},
-			Sessions:  []string{"binance"},
+			Sessions:  []string{sessionBinance},
 			Accounts: map[string]bbgo.BacktestAccount{
-				"binance": {
+				sessionBinance: {
 					MakerFeeRate: fixedpoint.NewFromFloat(0.001),
 					TakerFeeRate: fixedpoint.NewFromFloat(0.001),
 					Balances: bbgo.BacktestAccountBalanceMap{
-						"USDT": fixedpoint.NewFromInt(100_000),
-						"BTC":  fixedpoint.NewFromInt(2),
+						currencyUSDT: fixedpoint.NewFromInt(100_000),
+						currencyBTC:  fixedpoint.NewFromInt(2),
 					},
 				},
 			},
@@ -475,7 +483,7 @@ func TestRunExchangeSources_SameResultAsLegacyLoop(t *testing.T) {
 			}
 		})
 
-		session := &bbgo.ExchangeSession{Name: "binance", Exchange: ex}
+		session := &bbgo.ExchangeSession{Name: sessionBinance, Exchange: ex}
 		baseTradeID, baseOrderID := atomic.LoadUint64(&tradeID), atomic.LoadUint64(&orderID)
 		feed(ex, session)
 
@@ -506,7 +514,7 @@ func TestRunExchangeSources_SameResultAsLegacyLoop(t *testing.T) {
 	})
 
 	merged := run(t, func(ex *Exchange, session *bbgo.ExchangeSession) {
-		sources, err := InitializeExchangeSources(map[string]*bbgo.ExchangeSession{"binance": session},
+		sources, err := InitializeExchangeSources(map[string]*bbgo.ExchangeSession{sessionBinance: session},
 			start, end, nil, requiredInterval, extraIntervals...)
 		require.NoError(t, err)
 		require.NoError(t, RunExchangeSources(context.Background(), sources, requiredInterval))
