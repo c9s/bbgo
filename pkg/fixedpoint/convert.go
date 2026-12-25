@@ -178,7 +178,10 @@ func (v Value) Percentage() string {
 		return "-inf%"
 	}
 
-	trcv := math.Trunc(float64(v)/DefaultPow*100.*1e4) / 1e4
+	// v has DefaultPrecision decimal places, so dividing it by 100 truncates the
+	// percentage to 4 decimal places exactly. Doing this in float64 would turn
+	// 0.29 into 28.9999% (0.29 * 100 * 1e4 = 289999.99999999994).
+	trcv := float64(int64(v)/(DefaultPow/1e6)) / 1e4
 	return strconv.FormatFloat(trcv, 'f', -1, 64) + "%"
 }
 
@@ -191,9 +194,15 @@ func (v Value) FormatPercentage(prec int) string {
 	} else if v == NegInf {
 		return "-inf%"
 	}
-	pow := math.Pow10(prec)
+	// As a percentage, v has DefaultPrecision-2 decimal places. Truncate them to
+	// prec with integer division, as in Percentage.
+	digits := prec
+	if digits > DefaultPrecision-2 {
+		digits = DefaultPrecision - 2
+	}
+	powDiff := int64(math.Round(math.Pow10(DefaultPrecision - 2 - digits)))
 	result := strconv.FormatFloat(
-		math.Trunc(float64(v)/DefaultPow*pow*100.)/pow, 'f', prec, 64)
+		float64(int64(v)/powDiff)/math.Pow10(digits), 'f', prec, 64)
 	return result + "%"
 }
 
