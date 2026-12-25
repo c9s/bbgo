@@ -308,6 +308,36 @@ func TestRunFeed_OpenErrorFailsTheRun(t *testing.T) {
 	assert.Equal(t, 1, b.closed)
 }
 
+func TestRunFeed_PartialCoverageFailsTheRun(t *testing.T) {
+	t0 := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	var log []consumed
+	a := &recordingConsumer{session: "a", log: &log}
+
+	// a source that only has hours, asked for the minutes the matching
+	// engine needs as well
+	hoursOnly := &intervalSource{failingSource: &failingSource{n: 5}, intervals: []types.Interval{types.Interval1h}}
+	err := runFeed(context.Background(), []feedEntry{
+		{name: "a", source: hoursOnly, request: klineRequest(t0, t0.Add(time.Hour), "BTCUSDT", types.Interval1m, types.Interval1h), hasRequest: true, consumer: a},
+	}, types.Interval1m)
+
+	require.ErrorContains(t, err, "no configured source serves")
+	assert.Empty(t, log)
+	assert.Equal(t, 1, a.closed)
+}
+
+// intervalSource restricts the intervals a failingSource declares.
+type intervalSource struct {
+	*failingSource
+	intervals []types.Interval
+}
+
+func (s *intervalSource) Capabilities() marketdata.Capability {
+	c := s.failingSource.Capabilities()
+	c.Intervals = s.intervals
+	return c
+}
+
 func TestRunFeed_SessionWithoutData(t *testing.T) {
 	t0 := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 
@@ -391,13 +421,23 @@ type backtestResult struct {
 	balances types.BalanceMap
 }
 
-// TestRunExchangeSources_SameResultAsLegacyLoop runs the same backtest over
-// the same sqlite database twice: once with the loop the backtest command used
-// to run, which read QueryKLinesCh straight into ConsumeKLine, and once
-// through InitializeExchangeSources and RunExchangeSources. A deterministic
-// strategy places orders on every closed 1h kline, and the trades and final
-// balances must match one for one.
-func TestRunExchangeSources_SameResultAsLegacyLoop(t *testing.T) {
+// backtestFixture is a deterministic backtest: three days of 1m, 1h and 1d
+// klines in a sqlite store, and a strategy that quotes around every closed 1h
+// kline. Running it twice over the same klines must trade the same.
+type backtestFixture struct {
+	symbol     string
+	start, end time.Time
+	market     types.Market
+	public     *publicExchange
+	klines     []types.KLine
+	store      *service.BacktestService
+	userConfig *bbgo.Config
+
+	requiredInterval types.Interval
+	extraIntervals   []types.Interval
+}
+
+func newBacktestFixture(t *testing.T) *backtestFixture {
 	// keep the market cache off the disk, where a real Binance market list may
 	// already be cached under the same key
 	t.Setenv("USE_MARKETS_CACHE_IN_MEMORY", "1")
@@ -407,21 +447,30 @@ func TestRunExchangeSources_SameResultAsLegacyLoop(t *testing.T) {
 	end := start.Add(3 * 24 * time.Hour)
 
 	market := testhelper.Market(symbol)
-	public := &publicExchange{
-		name:    types.ExchangeBinance,
-		markets: types.MarketMap{symbol: market},
+	f := &backtestFixture{
+		symbol: symbol,
+		start:  start,
+		end:    end,
+		market: market,
+		public: &publicExchange{
+			name:    types.ExchangeBinance,
+			markets: types.MarketMap{symbol: market},
+		},
+		store:            newKLineStore(t),
+		requiredInterval: types.Interval1m,
+		extraIntervals:   []types.Interval{types.Interval1h, types.Interval1d},
 	}
 
-	store := newKLineStore(t)
 	// from a day early, so the matching engine finds its first price
+	f.klines = randomWalk1m(f.public.name, symbol, start.AddDate(0, 0, -1), end)
 	// in chunks, which sqlite's bound variable limit needs
-	for chunk := range slices.Chunk(randomWalk1m(public.name, symbol, start.AddDate(0, 0, -1), end), 500) {
-		require.NoError(t, store.BatchInsert(chunk, public))
+	for chunk := range slices.Chunk(f.klines, 500) {
+		require.NoError(t, f.store.BatchInsert(chunk, f.public))
 	}
 
 	startTime := types.LooseFormatTime(start)
 	endTime := types.LooseFormatTime(end)
-	userConfig := &bbgo.Config{
+	f.userConfig = &bbgo.Config{
 		Backtest: &bbgo.Backtest{
 			StartTime: startTime,
 			EndTime:   &endTime,
@@ -440,92 +489,115 @@ func TestRunExchangeSources_SameResultAsLegacyLoop(t *testing.T) {
 			},
 		},
 	}
+	return f
+}
 
-	requiredInterval := types.Interval1m
-	extraIntervals := []types.Interval{types.Interval1h, types.Interval1d}
+// run creates a backtest exchange over srv, lets configure adjust it, runs the
+// strategy while feed replays the klines, and returns what it traded.
+func (f *backtestFixture) run(
+	t *testing.T, srv service.BackTestable, feed func(ex *Exchange, session *bbgo.ExchangeSession),
+) backtestResult {
+	ex, err := NewExchange(f.public.name, f.public, srv, f.userConfig.Backtest)
+	require.NoError(t, err)
 
-	run := func(t *testing.T, feed func(ex *Exchange, session *bbgo.ExchangeSession)) backtestResult {
-		ex, err := NewExchange(public.name, public, store, userConfig.Backtest)
-		require.NoError(t, err)
+	// the streams the environment gives a backtest session
+	marketDataStream := ex.NewStream().(*types.BacktestStream)
+	userDataStream := ex.NewStream().(*types.BacktestStream)
+	ex.MarketDataStream = marketDataStream
+	ex.BindUserData(userDataStream)
+	require.NoError(t, ex.Prepare(f.userConfig))
 
-		// the streams the environment gives a backtest session
-		marketDataStream := ex.NewStream().(*types.BacktestStream)
-		userDataStream := ex.NewStream().(*types.BacktestStream)
-		ex.MarketDataStream = marketDataStream
-		ex.BindUserData(userDataStream)
-		require.NoError(t, ex.Prepare(userConfig))
-
-		var result backtestResult
-
-		// the strategy: around every closed 1h kline, a bid 0.3% below and an
-		// ask 0.3% above the close
-		marketDataStream.Subscribe(types.KLineChannel, symbol, types.SubscribeOptions{Interval: types.Interval1h})
-		marketDataStream.OnKLineClosed(func(k types.KLine) {
-			if k.Interval != types.Interval1h {
-				return
-			}
-			for _, o := range []struct {
-				side  types.SideType
-				price fixedpoint.Value
-			}{
-				{types.SideTypeBuy, k.Close.Mul(fixedpoint.NewFromFloat(0.997))},
-				{types.SideTypeSell, k.Close.Mul(fixedpoint.NewFromFloat(1.003))},
-			} {
-				_, err := ex.SubmitOrder(context.Background(), types.SubmitOrder{
-					Symbol:   symbol,
-					Side:     o.side,
-					Type:     types.OrderTypeLimit,
-					Price:    market.TruncatePrice(o.price),
-					Quantity: fixedpoint.NewFromFloat(0.01),
-					Market:   market,
-				})
-				require.NoError(t, err)
-			}
-		})
-
-		session := &bbgo.ExchangeSession{Name: sessionBinance, Exchange: ex}
-		baseTradeID, baseOrderID := atomic.LoadUint64(&tradeID), atomic.LoadUint64(&orderID)
-		feed(ex, session)
-
-		balances, err := ex.QueryAccountBalances(context.Background())
-		require.NoError(t, err)
-		result.balances = balances
-
-		result.trades = append(result.trades, ex.trades[symbol]...)
-		// the ids come from process-wide counters, so compare them relative
-		// to where each run started
-		for i := range result.trades {
-			result.trades[i].ID -= baseTradeID
-			result.trades[i].OrderID -= baseOrderID
+	// the strategy: around every closed 1h kline, a bid 0.3% below and an
+	// ask 0.3% above the close
+	marketDataStream.Subscribe(types.KLineChannel, f.symbol, types.SubscribeOptions{Interval: types.Interval1h})
+	marketDataStream.OnKLineClosed(func(k types.KLine) {
+		if k.Interval != types.Interval1h {
+			return
 		}
-		return result
-	}
+		for _, o := range []struct {
+			side  types.SideType
+			price fixedpoint.Value
+		}{
+			{types.SideTypeBuy, k.Close.Mul(fixedpoint.NewFromFloat(0.997))},
+			{types.SideTypeSell, k.Close.Mul(fixedpoint.NewFromFloat(1.003))},
+		} {
+			_, err := ex.SubmitOrder(context.Background(), types.SubmitOrder{
+				Symbol:   f.symbol,
+				Side:     o.side,
+				Type:     types.OrderTypeLimit,
+				Price:    f.market.TruncatePrice(o.price),
+				Quantity: fixedpoint.NewFromFloat(0.01),
+				Market:   f.market,
+			})
+			require.NoError(t, err)
+		}
+	})
 
-	legacy := run(t, func(ex *Exchange, session *bbgo.ExchangeSession) {
-		// the single exchange loop the backtest command ran before
+	session := &bbgo.ExchangeSession{Name: sessionBinance, Exchange: ex}
+	baseTradeID, baseOrderID := atomic.LoadUint64(&tradeID), atomic.LoadUint64(&orderID)
+	feed(ex, session)
+
+	var result backtestResult
+	result.balances, err = ex.QueryAccountBalances(context.Background())
+	require.NoError(t, err)
+
+	result.trades = append(result.trades, ex.trades[f.symbol]...)
+	// the ids come from process-wide counters, so compare them relative to
+	// where each run started
+	for i := range result.trades {
+		result.trades[i].ID -= baseTradeID
+		result.trades[i].OrderID -= baseOrderID
+	}
+	return result
+}
+
+// legacyFeed is the single exchange loop the backtest command ran before
+// the merge: QueryKLinesCh read straight into ConsumeKLine.
+func (f *backtestFixture) legacyFeed(t *testing.T) func(ex *Exchange, session *bbgo.ExchangeSession) {
+	return func(ex *Exchange, session *bbgo.ExchangeSession) {
 		ex.Src = &ExchangeDataSource{Exchange: ex, Session: session}
-		klineC, errC := store.QueryKLinesCh(start, end, public, []string{symbol},
-			[]types.Interval{requiredInterval, types.Interval1h, types.Interval1d})
+		klineC, errC := f.store.QueryKLinesCh(f.start, f.end, f.public, []string{f.symbol},
+			slices.Concat([]types.Interval{f.requiredInterval}, f.extraIntervals))
 		for k := range klineC {
-			ex.ConsumeKLine(k, requiredInterval)
+			ex.ConsumeKLine(k, f.requiredInterval)
 		}
 		require.NoError(t, <-errC)
 		require.NoError(t, ex.CloseMarketData())
-	})
-
-	merged := run(t, func(ex *Exchange, session *bbgo.ExchangeSession) {
-		sources, err := InitializeExchangeSources(map[string]*bbgo.ExchangeSession{sessionBinance: session},
-			start, end, nil, requiredInterval, extraIntervals...)
-		require.NoError(t, err)
-		require.NoError(t, RunExchangeSources(context.Background(), sources, requiredInterval))
-	})
-
-	require.Greater(t, len(legacy.trades), 20, "the fixture must exercise the matching engine")
-	require.Len(t, merged.trades, len(legacy.trades))
-
-	for i := range legacy.trades {
-		assert.Equal(t, legacy.trades[i], merged.trades[i], "trade %d", i)
 	}
+}
 
-	assert.Equal(t, legacy.balances, merged.balances)
+// mergedFeed is what the backtest command runs now.
+func (f *backtestFixture) mergedFeed(t *testing.T) func(ex *Exchange, session *bbgo.ExchangeSession) {
+	return func(ex *Exchange, session *bbgo.ExchangeSession) {
+		sources, err := InitializeExchangeSources(map[string]*bbgo.ExchangeSession{sessionBinance: session},
+			f.start, f.end, nil, f.requiredInterval, f.extraIntervals...)
+		require.NoError(t, err)
+		require.NoError(t, RunExchangeSources(context.Background(), sources, f.requiredInterval))
+	}
+}
+
+func assertSameBacktest(t *testing.T, want, got backtestResult) {
+	t.Helper()
+	require.Greater(t, len(want.trades), 20, "the fixture must exercise the matching engine")
+	require.Len(t, got.trades, len(want.trades))
+	for i := range want.trades {
+		w, g := want.trades[i], got.trades[i]
+		// the same instant can carry a different location: sqlite hands back
+		// times in its own zone, a source in UTC
+		require.True(t, w.Time.Time().Equal(g.Time.Time()), "trade %d time: %s != %s", i, w.Time, g.Time)
+		w.Time, g.Time = types.Time(w.Time.Time().UTC()), types.Time(g.Time.Time().UTC())
+		assert.Equal(t, w, g, "trade %d", i)
+	}
+	assert.Equal(t, want.balances, got.balances)
+}
+
+// TestRunExchangeSources_SameResultAsLegacyLoop runs the same backtest over
+// the same sqlite database twice: once with the loop the backtest command used
+// to run, and once through InitializeExchangeSources and RunExchangeSources.
+// The trades and final balances must match one for one.
+func TestRunExchangeSources_SameResultAsLegacyLoop(t *testing.T) {
+	f := newBacktestFixture(t)
+	legacy := f.run(t, f.store, f.legacyFeed(t))
+	merged := f.run(t, f.store, f.mergedFeed(t))
+	assertSameBacktest(t, legacy, merged)
 }

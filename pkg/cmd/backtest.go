@@ -27,6 +27,7 @@ import (
 	"github.com/c9s/bbgo/pkg/dynamic"
 	"github.com/c9s/bbgo/pkg/exchange"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
+	"github.com/c9s/bbgo/pkg/marketdata/registry"
 	"github.com/c9s/bbgo/pkg/service"
 	"github.com/c9s/bbgo/pkg/strategy/common"
 	"github.com/c9s/bbgo/pkg/types"
@@ -34,10 +35,11 @@ import (
 )
 
 func init() {
-	// Deprecated: the csv backtest path is superseded by pkg/marketdata; see
-	// `bbgo marketdata --help`. Kept working for one release.
+	// Deprecated: backtest.dataSources in the config selects the market data
+	// sources. --csv reads them too, or translates the deprecated
+	// backtest.csvConfig into the equivalent Binance archive source.
 	BacktestCmd.Flags().Bool("csv", false,
-		"use csv data source for exchange (deprecated, see `bbgo marketdata`)")
+		"deprecated: read backtest.dataSources (or the legacy backtest.csvConfig) instead of the database")
 	BacktestCmd.Flags().Bool("sync", false, "sync backtest data")
 	BacktestCmd.Flags().Bool("sync-only", false, "sync backtest data only, do not run backtest")
 	BacktestCmd.Flags().String("sync-from", "", "sync backtest data from the given time, which will override the time range in the backtest config")
@@ -167,16 +169,29 @@ var BacktestCmd = &cobra.Command{
 
 		environ := bbgo.NewEnvironment()
 
+		dataSourceConfigs, err := backtestDataSourceConfigs(userConfig.Backtest, modeCsv)
+		if err != nil {
+			return err
+		}
+
 		var backtestService service.BackTestable
-		if modeCsv {
-			if userConfig.Backtest.CsvSource == nil {
-				return fmt.Errorf("user config backtest section needs csvsource config")
+		// sourceService is set when the klines come from backtest.dataSources
+		// instead of the database
+		var sourceService *backtest.SourceBackTestable
+		if len(dataSourceConfigs) > 0 {
+			cacheDir, err := marketDataCacheDir(userConfig.Backtest.CacheDir)
+			if err != nil {
+				return err
 			}
-			backtestService = service.NewBacktestServiceCSV(
-				outputDirectory,
-				userConfig.Backtest.CsvSource.Market,
-				userConfig.Backtest.CsvSource.Granularity,
-			)
+
+			sources, err := registry.NewAll(ctx, dataSourceConfigs, registry.Options{CacheDir: cacheDir})
+			if err != nil {
+				return err
+			}
+			defer registry.CloseAll(sources)
+
+			sourceService = backtest.NewSourceBackTestable(ctx, sources)
+			backtestService = sourceService
 
 			// mark the run as a backtest before the bootstrap, so that it does not
 			// create the exchange sessions of the config: the backtest adds its own
@@ -184,6 +199,7 @@ var BacktestCmd = &cobra.Command{
 			environ.BacktestService = backtestService
 			bbgo.SetBackTesting(backtestService)
 
+			// no database is needed to read the data sources
 			if err := bbgo.BootstrapEnvironmentLightweight(ctx, environ, userConfig); err != nil {
 				return err
 			}
@@ -193,7 +209,8 @@ var BacktestCmd = &cobra.Command{
 			}
 
 			if environ.DatabaseService == nil {
-				return errors.New("database service is not enabled, please check your environment variables DB_DRIVER and DB_DSN")
+				return errors.New("database service is not enabled, please check your environment variables DB_DRIVER and DB_DSN, " +
+					"or declare backtest.dataSources to read market data without a database")
 			}
 			backtestService = service.NewBacktestService(environ.DatabaseService.DB)
 		}
@@ -274,6 +291,10 @@ var BacktestCmd = &cobra.Command{
 			}
 		}
 
+		if userConfig.Backtest.RecordTrades && environ.TradeService == nil {
+			return errors.New("backtest.recordTrades needs a database, which backtest.dataSources does not use")
+		}
+
 		if userConfig.Backtest.RecordTrades {
 			log.Warn("!!! Trade recording is enabled for back-testing !!!")
 			log.Warn("!!! To run back-testing, you should use an isolated database for storing back-testing trades !!!")
@@ -305,6 +326,14 @@ var BacktestCmd = &cobra.Command{
 			backtestExchange, err := backtest.NewExchange(sourceExchange.Name(), sourceExchange, backtestService, userConfig.Backtest)
 			if err != nil {
 				return errors.Wrap(err, "failed to create backtest exchange")
+			}
+
+			if sourceService != nil {
+				src, err := sourceService.SourceFor(sourceExchange.Name())
+				if err != nil {
+					return err
+				}
+				backtestExchange.SetMarketDataSource(src)
 			}
 			session := environ.AddExchange(name.String(), backtestExchange)
 			exchangeFromConfig := userConfig.Sessions[name.String()]

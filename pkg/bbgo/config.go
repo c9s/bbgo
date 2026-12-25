@@ -160,20 +160,24 @@ type Backtest struct {
 
 	// CsvSource configures the legacy --csv backtest path.
 	//
-	// Deprecated: superseded by DataSources. Kept for one release; no example
-	// config in this repo uses it. See `bbgo marketdata --help`.
+	// Deprecated: superseded by DataSources. --csv without DataSources
+	// translates it into a binanceCsv source over the klines of the same
+	// market. See `bbgo marketdata --help`.
 	CsvSource *csvsource.CsvConfig `json:"csvConfig,omitempty" yaml:"csvConfig,omitempty"`
 
 	// DataSources declares the market data sources to replay, merged in
 	// timestamp order.
 	//
-	// It is not yet read by the backtest engine, which still consumes klines
-	// from service.BackTestable; `bbgo marketdata dump --config` exercises it in
-	// the meantime. See pkg/marketdata/registry for the available types.
+	// When it is set, bbgo backtest reads its klines from these sources
+	// instead of the database, and needs no database: each session reads the
+	// sources whose capability covers its exchange. `bbgo marketdata dump
+	// --config` shows what they serve. See pkg/marketdata/registry for the
+	// available types.
 	DataSources []marketdata.SourceConfig `json:"dataSources,omitempty" yaml:"dataSources,omitempty"`
 
 	// CacheDir is where archive sources cache their downloads, so each source
-	// does not have to repeat it. Defaults to ~/.bbgo/marketdata.
+	// does not have to repeat it. A leading ~ is the home directory. Defaults
+	// to ~/.bbgo/marketdata.
 	CacheDir string `json:"cacheDir,omitempty" yaml:"cacheDir,omitempty"`
 }
 
