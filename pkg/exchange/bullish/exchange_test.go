@@ -19,7 +19,14 @@ import (
 	"github.com/c9s/bbgo/pkg/types"
 )
 
-const testAccount = "111000000000002"
+const (
+	testAccount = "111000000000002"
+	testSymbol  = "BTCUSDC"
+
+	tifGTC           = "GTC"
+	quantity001      = "0.01000000"
+	fieldCommandType = "commandType"
+)
 
 func readTestData(t *testing.T, name string) string {
 	t.Helper()
@@ -121,7 +128,7 @@ func TestQueryMarkets(t *testing.T) {
 
 	// the perpetual, the dated future and the option are left out
 	assert.Len(t, markets, 2)
-	btc, ok := markets["BTCUSDC"]
+	btc, ok := markets[testSymbol]
 	require.True(t, ok)
 	assert.Equal(t, types.ExchangeBullish, btc.Exchange)
 	assert.Equal(t, "BTC", btc.BaseCurrency)
@@ -140,16 +147,16 @@ func TestQueryTicker(t *testing.T) {
 		return jsonResponse(readTestData(t, "tick.json")), nil
 	})
 
-	ticker, err := ex.QueryTicker(context.Background(), "BTCUSDC")
+	ticker, err := ex.QueryTicker(context.Background(), testSymbol)
 	require.NoError(t, err)
 	assert.Equal(t, fixedpoint.MustNewFromString("47760.2"), ticker.Buy)
 	assert.Equal(t, fixedpoint.MustNewFromString("47760.3"), ticker.Sell)
 	assert.Equal(t, fixedpoint.MustNewFromString("50297.019"), ticker.Last)
 	assert.Equal(t, fixedpoint.MustNewFromString("15108.35277067"), ticker.Volume)
 
-	tickers, err := ex.QueryTickers(context.Background(), "BTCUSDC")
+	tickers, err := ex.QueryTickers(context.Background(), testSymbol)
 	require.NoError(t, err)
-	assert.Contains(t, tickers, "BTCUSDC")
+	assert.Contains(t, tickers, testSymbol)
 }
 
 func TestQueryDepth(t *testing.T) {
@@ -158,7 +165,7 @@ func TestQueryDepth(t *testing.T) {
 		return jsonResponse(readTestData(t, "orderbook.json")), nil
 	})
 
-	book, seq, err := ex.QueryDepth(context.Background(), "BTCUSDC")
+	book, seq, err := ex.QueryDepth(context.Background(), testSymbol)
 	require.NoError(t, err)
 	assert.Equal(t, int64(4234158945), seq)
 	require.Len(t, book.Bids, 5)
@@ -179,7 +186,7 @@ func TestKLineRange(t *testing.T) {
 	assert.Equal(t, start, s)
 	assert.Equal(t, start.Add(2*time.Hour), e, "limit klines from the start")
 
-	s, e = klineRange(types.Interval1h, &start, nil, 1000, now)
+	_, e = klineRange(types.Interval1h, &start, nil, 1000, now)
 	assert.Equal(t, now, e, "never past now")
 
 	s, e = klineRange(types.Interval1h, nil, &end, 3, now)
@@ -246,7 +253,7 @@ func TestQueryKLines_PagesNewestFirst(t *testing.T) {
 	})
 
 	end := start.Add(9 * time.Hour)
-	klines, err := ex.QueryKLines(context.Background(), "BTCUSDC", types.Interval1h, types.KLineQueryOptions{
+	klines, err := ex.QueryKLines(context.Background(), testSymbol, types.Interval1h, types.KLineQueryOptions{
 		StartTime: &start, EndTime: &end,
 	})
 	require.NoError(t, err)
@@ -258,14 +265,14 @@ func TestQueryKLines_PagesNewestFirst(t *testing.T) {
 		assert.Equal(t, types.ExchangeBullish, k.Exchange)
 	}
 
-	klines, err = ex.QueryKLines(context.Background(), "BTCUSDC", types.Interval1h, types.KLineQueryOptions{
+	klines, err = ex.QueryKLines(context.Background(), testSymbol, types.Interval1h, types.KLineQueryOptions{
 		StartTime: &start, EndTime: &end, Limit: 3,
 	})
 	require.NoError(t, err)
 	require.Len(t, klines, 3)
 	assert.Equal(t, start.Add(7*time.Hour), klines[0].StartTime.Time().UTC(), "the latest klines of the range")
 
-	_, err = ex.QueryKLines(context.Background(), "BTCUSDC", types.Interval4h, types.KLineQueryOptions{})
+	_, err = ex.QueryKLines(context.Background(), testSymbol, types.Interval4h, types.KLineQueryOptions{})
 	assert.ErrorContains(t, err, "unsupported interval 4h")
 }
 
@@ -290,8 +297,9 @@ func TestClientOrderID(t *testing.T) {
 	assert.Equal(t, "1798192107867001", b, "unique within the same microsecond")
 }
 
+//nolint:goconst // the expected request bodies spell out the wire field names
 func TestSubmitOrder(t *testing.T) {
-	market := types.Market{Symbol: "BTCUSDC", PricePrecision: 1, VolumePrecision: 8, TickSize: fixedpoint.MustNewFromString("0.1"), StepSize: fixedpoint.MustNewFromString("0.00000001")}
+	market := types.Market{Symbol: testSymbol, PricePrecision: 1, VolumePrecision: 8, TickSize: fixedpoint.MustNewFromString("0.1"), StepSize: fixedpoint.MustNewFromString("0.00000001")}
 
 	for _, tc := range []struct {
 		name  string
@@ -301,37 +309,37 @@ func TestSubmitOrder(t *testing.T) {
 	}{
 		{
 			name:  "limit",
-			order: types.SubmitOrder{Symbol: "BTCUSDC", Side: types.SideTypeBuy, Type: types.OrderTypeLimit, Quantity: fixedpoint.MustNewFromString("0.0123456789"), Price: fixedpoint.MustNewFromString("50000.06"), Market: market, ClientOrderID: "42"},
-			want:  map[string]any{"type": "LIMIT", "side": "BUY", "quantity": "0.01234567", "price": "50000.0", "timeInForce": "GTC", "clientOrderId": "42"},
+			order: types.SubmitOrder{Symbol: testSymbol, Side: types.SideTypeBuy, Type: types.OrderTypeLimit, Quantity: fixedpoint.MustNewFromString("0.0123456789"), Price: fixedpoint.MustNewFromString("50000.06"), Market: market, ClientOrderID: "42"},
+			want:  map[string]any{"type": "LIMIT", "side": "BUY", "quantity": "0.01234567", "price": "50000.0", "timeInForce": tifGTC, "clientOrderId": "42"},
 		},
 		{
 			name:  "limit maker is post only",
-			order: types.SubmitOrder{Symbol: "BTCUSDC", Side: types.SideTypeSell, Type: types.OrderTypeLimitMaker, Quantity: fixedpoint.MustNewFromString("0.01"), Price: fixedpoint.MustNewFromString("52000"), Market: market, ClientOrderID: "43"},
-			want:  map[string]any{"type": "POST_ONLY", "side": "SELL", "quantity": "0.01000000", "price": "52000.0", "timeInForce": "GTC", "clientOrderId": "43"},
+			order: types.SubmitOrder{Symbol: testSymbol, Side: types.SideTypeSell, Type: types.OrderTypeLimitMaker, Quantity: fixedpoint.MustNewFromString("0.01"), Price: fixedpoint.MustNewFromString("52000"), Market: market, ClientOrderID: "43"},
+			want:  map[string]any{"type": "POST_ONLY", "side": "SELL", "quantity": quantity001, "price": "52000.0", "timeInForce": tifGTC, "clientOrderId": "43"},
 		},
 		{
 			name:  "market IOC",
-			order: types.SubmitOrder{Symbol: "BTCUSDC", Side: types.SideTypeBuy, Type: types.OrderTypeMarket, Quantity: fixedpoint.MustNewFromString("0.01"), TimeInForce: types.TimeInForceIOC, Market: market, ClientOrderID: "44"},
-			want:  map[string]any{"type": "MARKET", "side": "BUY", "quantity": "0.01000000", "timeInForce": "IOC", "clientOrderId": "44"},
+			order: types.SubmitOrder{Symbol: testSymbol, Side: types.SideTypeBuy, Type: types.OrderTypeMarket, Quantity: fixedpoint.MustNewFromString("0.01"), TimeInForce: types.TimeInForceIOC, Market: market, ClientOrderID: "44"},
+			want:  map[string]any{"type": "MARKET", "side": "BUY", "quantity": quantity001, "timeInForce": "IOC", "clientOrderId": "44"},
 		},
 		{
 			name:  "stop limit",
-			order: types.SubmitOrder{Symbol: "BTCUSDC", Side: types.SideTypeSell, Type: types.OrderTypeStopLimit, Quantity: fixedpoint.MustNewFromString("0.01"), Price: fixedpoint.MustNewFromString("48000"), StopPrice: fixedpoint.MustNewFromString("48100"), Market: market, ClientOrderID: "45"},
-			want:  map[string]any{"type": "STOP_LIMIT", "side": "SELL", "quantity": "0.01000000", "price": "48000.0", "stopPrice": "48100.0", "timeInForce": "GTC", "clientOrderId": "45"},
+			order: types.SubmitOrder{Symbol: testSymbol, Side: types.SideTypeSell, Type: types.OrderTypeStopLimit, Quantity: fixedpoint.MustNewFromString("0.01"), Price: fixedpoint.MustNewFromString("48000"), StopPrice: fixedpoint.MustNewFromString("48100"), Market: market, ClientOrderID: "45"},
+			want:  map[string]any{"type": "STOP_LIMIT", "side": "SELL", "quantity": quantity001, "price": "48000.0", "stopPrice": "48100.0", "timeInForce": tifGTC, "clientOrderId": "45"},
 		},
 		{
 			name:  "stop market is not supported",
-			order: types.SubmitOrder{Symbol: "BTCUSDC", Side: types.SideTypeSell, Type: types.OrderTypeStopMarket, Quantity: fixedpoint.MustNewFromString("0.01"), ClientOrderID: "46"},
+			order: types.SubmitOrder{Symbol: testSymbol, Side: types.SideTypeSell, Type: types.OrderTypeStopMarket, Quantity: fixedpoint.MustNewFromString("0.01"), ClientOrderID: "46"},
 			err:   "unsupported order type",
 		},
 		{
 			name:  "a limit order needs a price",
-			order: types.SubmitOrder{Symbol: "BTCUSDC", Side: types.SideTypeBuy, Type: types.OrderTypeLimit, Quantity: fixedpoint.MustNewFromString("0.01"), ClientOrderID: "47"},
+			order: types.SubmitOrder{Symbol: testSymbol, Side: types.SideTypeBuy, Type: types.OrderTypeLimit, Quantity: fixedpoint.MustNewFromString("0.01"), ClientOrderID: "47"},
 			err:   "needs a price",
 		},
 		{
 			name:  "a non numeric client order id",
-			order: types.SubmitOrder{Symbol: "BTCUSDC", Side: types.SideTypeBuy, Type: types.OrderTypeMarket, Quantity: fixedpoint.MustNewFromString("0.01"), ClientOrderID: "grid-1"},
+			order: types.SubmitOrder{Symbol: testSymbol, Side: types.SideTypeBuy, Type: types.OrderTypeMarket, Quantity: fixedpoint.MustNewFromString("0.01"), ClientOrderID: "grid-1"},
 			err:   "must be a positive 64-bit integer",
 		},
 	} {
@@ -341,7 +349,7 @@ func TestSubmitOrder(t *testing.T) {
 			transport.POST("/trading-api/v2/orders", func(req *http.Request) (*http.Response, error) {
 				var fields map[string]any
 				require.NoError(t, json.NewDecoder(req.Body).Decode(&fields))
-				want := map[string]any{"commandType": "V3CreateOrder", "tradingAccountId": testAccount, "symbol": "BTCUSDC"}
+				want := map[string]any{fieldCommandType: "V3CreateOrder", "tradingAccountId": testAccount, "symbol": testSymbol}
 				for k, v := range tc.want {
 					want[k] = v
 				}
@@ -381,7 +389,7 @@ func TestSubmitOrder_GeneratesTheClientOrderID(t *testing.T) {
 	})
 
 	order, err := ex.SubmitOrder(context.Background(), types.SubmitOrder{
-		Symbol: "BTCUSDC", Side: types.SideTypeBuy, Type: types.OrderTypeMarket, Quantity: fixedpoint.MustNewFromString("0.01"),
+		Symbol: testSymbol, Side: types.SideTypeBuy, Type: types.OrderTypeMarket, Quantity: fixedpoint.MustNewFromString("0.01"),
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "1798192107867000", order.ClientOrderID)
@@ -393,7 +401,7 @@ func TestQueryOpenOrders_Pages(t *testing.T) {
 	transport.GET("/trading-api/v2/orders", func(req *http.Request) (*http.Response, error) {
 		q := req.URL.Query()
 		assert.Equal(t, "OPEN", q.Get("status"))
-		assert.Equal(t, "BTCUSDC", q.Get("symbol"))
+		assert.Equal(t, testSymbol, q.Get("symbol"))
 		assert.Equal(t, testAccount, q.Get("tradingAccountId"))
 		assert.Equal(t, "true", q.Get("_metaData"))
 
@@ -405,7 +413,7 @@ func TestQueryOpenOrders_Pages(t *testing.T) {
 		return jsonResponse(`{"data":[],"links":{"next":null,"previous":null}}`), nil
 	})
 
-	orders, err := ex.QueryOpenOrders(context.Background(), "BTCUSDC")
+	orders, err := ex.QueryOpenOrders(context.Background(), testSymbol)
 	require.NoError(t, err)
 	require.Len(t, orders, 2)
 
@@ -424,6 +432,7 @@ func TestQueryOpenOrders_Pages(t *testing.T) {
 	assert.False(t, orders[1].IsWorking)
 }
 
+//nolint:goconst // the expected request bodies spell out the wire field names
 func TestCancelOrders(t *testing.T) {
 	ex, transport := newMockExchange(t, testAccount)
 
@@ -440,17 +449,17 @@ func TestCancelOrders(t *testing.T) {
 	})
 
 	err := ex.CancelOrders(context.Background(),
-		types.Order{SubmitOrder: types.SubmitOrder{Symbol: "BTCUSDC"}, UUID: "1"},
+		types.Order{SubmitOrder: types.SubmitOrder{Symbol: testSymbol}, UUID: "1"},
 		types.Order{SubmitOrder: types.SubmitOrder{Symbol: "ETHUSDC", ClientOrderID: "99"}},
-		types.Order{SubmitOrder: types.SubmitOrder{Symbol: "BTCUSDC"}, OrderID: 3},
-		types.Order{SubmitOrder: types.SubmitOrder{Symbol: "BTCUSDC"}},
+		types.Order{SubmitOrder: types.SubmitOrder{Symbol: testSymbol}, OrderID: 3},
+		types.Order{SubmitOrder: types.SubmitOrder{Symbol: testSymbol}},
 	)
 	assert.ErrorContains(t, err, "cancel order 3: bullish api error: status 400, ORDER_NOT_FOUND")
 	assert.ErrorContains(t, err, "neither an order id nor a client order id")
 
 	require.Len(t, cancelled, 3)
-	assert.Equal(t, map[string]any{"commandType": "V3CancelOrder", "tradingAccountId": testAccount, "symbol": "BTCUSDC", "orderId": "1"}, cancelled[0])
-	assert.Equal(t, map[string]any{"commandType": "V3CancelOrder", "tradingAccountId": testAccount, "symbol": "ETHUSDC", "clientOrderId": "99"}, cancelled[1])
+	assert.Equal(t, map[string]any{fieldCommandType: "V3CancelOrder", "tradingAccountId": testAccount, "symbol": testSymbol, "orderId": "1"}, cancelled[0])
+	assert.Equal(t, map[string]any{fieldCommandType: "V3CancelOrder", "tradingAccountId": testAccount, "symbol": "ETHUSDC", "clientOrderId": "99"}, cancelled[1])
 }
 
 func TestQueryOrder(t *testing.T) {
@@ -470,15 +479,15 @@ func TestQueryOrder(t *testing.T) {
 		return jsonResponse(string(body)), nil
 	})
 
-	o, err := ex.QueryOrder(context.Background(), types.OrderQuery{Symbol: "BTCUSDC", OrderID: "797735387747975680"})
+	o, err := ex.QueryOrder(context.Background(), types.OrderQuery{Symbol: testSymbol, OrderID: "797735387747975680"})
 	require.NoError(t, err)
 	assert.Equal(t, uint64(797735387747975680), o.OrderID)
 
-	o, err = ex.QueryOrder(context.Background(), types.OrderQuery{Symbol: "BTCUSDC", ClientOrderID: "1798190000000001"})
+	o, err = ex.QueryOrder(context.Background(), types.OrderQuery{Symbol: testSymbol, ClientOrderID: "1798190000000001"})
 	require.NoError(t, err)
 	assert.Equal(t, "1798190000000001", o.ClientOrderID)
 
-	_, err = ex.QueryOrder(context.Background(), types.OrderQuery{Symbol: "BTCUSDC"})
+	_, err = ex.QueryOrder(context.Background(), types.OrderQuery{Symbol: testSymbol})
 	assert.Error(t, err)
 }
 
@@ -494,7 +503,7 @@ func TestQueryOrderTrades_FallsBackToTheHistory(t *testing.T) {
 		return jsonResponse(readTestData(t, "trades_page.json")), nil
 	})
 
-	trades, err := ex.QueryOrderTrades(context.Background(), types.OrderQuery{Symbol: "BTCUSDC", OrderUUID: "797735387747975680"})
+	trades, err := ex.QueryOrderTrades(context.Background(), types.OrderQuery{Symbol: testSymbol, OrderUUID: "797735387747975680"})
 	require.NoError(t, err)
 	require.Len(t, trades, 1)
 
@@ -510,7 +519,7 @@ func TestQueryOrderTrades_FallsBackToTheHistory(t *testing.T) {
 
 func TestToGlobalTrade_BaseFee(t *testing.T) {
 	tr := toGlobalTrade(bullishapi.Trade{
-		TradeID: "1", OrderID: "2", Symbol: "BTCUSDC", Side: bullishapi.SideBuy, IsTaker: true,
+		TradeID: "1", OrderID: "2", Symbol: testSymbol, Side: bullishapi.SideBuy, IsTaker: true,
 		BaseFee: fixedpoint.MustNewFromString("0.00001"), QuoteFee: fixedpoint.Zero,
 	}, types.Market{BaseCurrency: "BTC", QuoteCurrency: "USDC"})
 	assert.Equal(t, "BTC", tr.FeeCurrency)
@@ -551,7 +560,7 @@ func TestQueryClosedOrders_SkipsEmptyWindows(t *testing.T) {
 
 	since := time.Now().Add(-10 * 24 * time.Hour)
 
-	orders, err := ex.QueryClosedOrders(context.Background(), "BTCUSDC", since, time.Time{}, 0)
+	orders, err := ex.QueryClosedOrders(context.Background(), testSymbol, since, time.Time{}, 0)
 	require.NoError(t, err)
 
 	require.Len(t, windows, 3, "the empty first window moves on to the next, which has two pages")
@@ -569,14 +578,14 @@ func TestQueryTrades(t *testing.T) {
 
 	transport.GET("/trading-api/v1/history/trades", func(req *http.Request) (*http.Response, error) {
 		q := req.URL.Query()
-		assert.Equal(t, "BTCUSDC", q.Get("symbol"))
+		assert.Equal(t, testSymbol, q.Get("symbol"))
 		assert.NotEmpty(t, q.Get("createdAtDatetime[gte]"))
 		assert.NotEmpty(t, q.Get("createdAtDatetime[lte]"))
 		return jsonResponse(readTestData(t, "trades_page.json")), nil
 	})
 
 	since := time.Now().Add(-time.Hour)
-	trades, err := ex.QueryTrades(context.Background(), "BTCUSDC", &types.TradeQueryOptions{StartTime: &since, Limit: 10})
+	trades, err := ex.QueryTrades(context.Background(), testSymbol, &types.TradeQueryOptions{StartTime: &since, Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, trades, 1)
 	assert.Equal(t, "USDC", trades[0].FeeCurrency)
