@@ -59,6 +59,10 @@ type Unsubscriber interface {
 
 type EndpointCreator func(ctx context.Context) (string, error)
 
+// HeaderCreator returns the HTTP headers of the WebSocket handshake, for exchanges that
+// authenticate the connection with a header or a cookie.
+type HeaderCreator func(ctx context.Context) (http.Header, error)
+
 type Parser func(message []byte) (interface{}, error)
 
 type Dispatcher func(e interface{})
@@ -77,6 +81,7 @@ type StandardStream struct {
 	pingInterval time.Duration
 
 	endpointCreator EndpointCreator
+	headerCreator   HeaderCreator
 
 	// Conn is the websocket connection
 	Conn *websocket.Conn
@@ -225,6 +230,13 @@ func (s *StandardStream) GetPublicOnly() bool {
 // Dial returns an error.
 func (s *StandardStream) SetEndpointCreator(creator EndpointCreator) {
 	s.endpointCreator = creator
+}
+
+// SetHeaderCreator sets a function that returns the HTTP headers Dial sends with the
+// handshake. Like the endpoint creator, it runs on every dial, so a credential it returns is
+// fresh on every reconnect.
+func (s *StandardStream) SetHeaderCreator(creator HeaderCreator) {
+	s.headerCreator = creator
 }
 
 // SetDispatcher sets the dispatcher function that receives parsed events from Read.
@@ -545,7 +557,15 @@ func (s *StandardStream) Dial(ctx context.Context, args ...string) (*websocket.C
 		return nil, errors.New("can not dial, neither url nor endpoint creator is not defined, you should pass an url to Dial() or call SetEndpointCreator()")
 	}
 
-	conn, _, err := defaultDialer.DialContext(ctx, url, nil)
+	var header http.Header
+	if s.headerCreator != nil {
+		header, err = s.headerCreator(ctx)
+		if err != nil {
+			return nil, errors.Wrap(err, "can not dial, can not create the handshake headers")
+		}
+	}
+
+	conn, _, err := defaultDialer.DialContext(ctx, url, header)
 	if err != nil {
 		return nil, err
 	}
