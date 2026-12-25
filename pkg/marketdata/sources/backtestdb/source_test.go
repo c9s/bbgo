@@ -72,6 +72,11 @@ func (s *stubService) QueryKLinesCh(
 	return klineC, errC
 }
 
+const (
+	btcusdt = "BTCUSDT"
+	ethusdt = "ETHUSDT"
+)
+
 var (
 	t0    = time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	since = t0
@@ -117,19 +122,19 @@ func drain(t *testing.T, c marketdata.Cursor) []marketdata.Event {
 func TestSource_Open_QueriesLikeTheEngine(t *testing.T) {
 	srv := &stubService{
 		klines: []types.KLine{
-			kline("BTCUSDT", types.Interval1m, t0),
-			kline("BTCUSDT", types.Interval1h, t0),
+			kline(btcusdt, types.Interval1m, t0),
+			kline(btcusdt, types.Interval1h, t0),
 		},
 	}
 	src := New("", srv, &namedExchange{name: types.ExchangeBinance})
 	assert.Equal(t, "backtestdb:binance", src.Name())
 
 	cur, err := src.Open(context.Background(), request(
-		klineSub("BTCUSDT", types.Interval1m),
-		klineSub("ETHUSDT", types.Interval1h),
-		klineSub("BTCUSDT", types.Interval1h),
+		klineSub(btcusdt, types.Interval1m),
+		klineSub(ethusdt, types.Interval1h),
+		klineSub(btcusdt, types.Interval1h),
 		// not a kline: ignored
-		types.Subscription{Symbol: "BTCUSDT", Channel: types.BookChannel},
+		types.Subscription{Symbol: btcusdt, Channel: types.BookChannel},
 	))
 	require.NoError(t, err)
 	defer cur.Close()
@@ -141,7 +146,7 @@ func TestSource_Open_QueriesLikeTheEngine(t *testing.T) {
 	// bounds passed through unchanged
 	assert.Equal(t, since, srv.since)
 	assert.Equal(t, until, srv.until)
-	assert.Equal(t, []string{"BTCUSDT", "ETHUSDT"}, srv.symbols)
+	assert.Equal(t, []string{btcusdt, ethusdt}, srv.symbols)
 	assert.Equal(t, []types.Interval{types.Interval1m, types.Interval1h}, srv.intervals)
 
 	require.Len(t, events, 2)
@@ -149,7 +154,7 @@ func TestSource_Open_QueriesLikeTheEngine(t *testing.T) {
 		k := srv.klines[i]
 		assert.Equal(t, marketdata.EventTypeKLine, ev.Type)
 		assert.Equal(t, types.ExchangeBinance, ev.Exchange)
-		assert.Equal(t, "BTCUSDT", ev.Symbol)
+		assert.Equal(t, btcusdt, ev.Symbol)
 		assert.Equal(t, k.EndTime.Time().UnixNano(), ev.Key.TimeNs, "a kline happens at its close")
 		assert.Equal(t, marketdata.KLineRank(k.Interval), ev.Key.Rank)
 		assert.Equal(t, k, *ev.KLine)
@@ -160,20 +165,20 @@ func TestSource_Open_Rejects(t *testing.T) {
 	src := New("db", &stubService{}, &namedExchange{name: types.ExchangeBinance})
 
 	t.Run("no kline subscription", func(t *testing.T) {
-		_, err := src.Open(context.Background(), request(types.Subscription{Symbol: "BTCUSDT", Channel: types.BookChannel}))
+		_, err := src.Open(context.Background(), request(types.Subscription{Symbol: btcusdt, Channel: types.BookChannel}))
 		var unsupported *marketdata.UnsupportedError
 		assert.ErrorAs(t, err, &unsupported)
 	})
 
 	t.Run("kline without interval", func(t *testing.T) {
-		_, err := src.Open(context.Background(), request(klineSub("BTCUSDT", "")))
+		_, err := src.Open(context.Background(), request(klineSub(btcusdt, "")))
 		var unsupported *marketdata.UnsupportedError
 		assert.ErrorAs(t, err, &unsupported)
 	})
 
 	t.Run("invalid range", func(t *testing.T) {
 		_, err := src.Open(context.Background(), marketdata.Request{
-			Since: until, Until: since, Subscriptions: []types.Subscription{klineSub("BTCUSDT", types.Interval1m)},
+			Since: until, Until: since, Subscriptions: []types.Subscription{klineSub(btcusdt, types.Interval1m)},
 		})
 		assert.Error(t, err)
 	})
@@ -181,10 +186,10 @@ func TestSource_Open_Rejects(t *testing.T) {
 
 func TestCursor_ReportsQueryError(t *testing.T) {
 	boom := errors.New("database is locked")
-	srv := &stubService{klines: []types.KLine{kline("BTCUSDT", types.Interval1m, t0)}, err: boom}
+	srv := &stubService{klines: []types.KLine{kline(btcusdt, types.Interval1m, t0)}, err: boom}
 	src := New("db", srv, &namedExchange{name: types.ExchangeBinance})
 
-	cur, err := src.Open(context.Background(), request(klineSub("BTCUSDT", types.Interval1m)))
+	cur, err := src.Open(context.Background(), request(klineSub(btcusdt, types.Interval1m)))
 	require.NoError(t, err)
 	defer cur.Close()
 
@@ -196,10 +201,10 @@ func TestCursor_ReportsQueryError(t *testing.T) {
 
 func TestCursor_NilErrorChannel(t *testing.T) {
 	// the legacy CSV service returns a nil error channel; reading it would block
-	srv := &stubService{klines: []types.KLine{kline("BTCUSDT", types.Interval1m, t0)}, nilErr: true}
+	srv := &stubService{klines: []types.KLine{kline(btcusdt, types.Interval1m, t0)}, nilErr: true}
 	src := New("db", srv, &namedExchange{name: types.ExchangeBinance})
 
-	cur, err := src.Open(context.Background(), request(klineSub("BTCUSDT", types.Interval1m)))
+	cur, err := src.Open(context.Background(), request(klineSub(btcusdt, types.Interval1m)))
 	require.NoError(t, err)
 
 	finished := make(chan []marketdata.Event)
@@ -217,13 +222,13 @@ func TestCursor_NilErrorChannel(t *testing.T) {
 
 func TestCursor_ContextCancel(t *testing.T) {
 	srv := &stubService{klines: []types.KLine{
-		kline("BTCUSDT", types.Interval1m, t0),
-		kline("BTCUSDT", types.Interval1m, t0.Add(time.Minute)),
+		kline(btcusdt, types.Interval1m, t0),
+		kline(btcusdt, types.Interval1m, t0.Add(time.Minute)),
 	}}
 	src := New("db", srv, &namedExchange{name: types.ExchangeBinance})
 
 	ctx, cancel := context.WithCancel(context.Background())
-	cur, err := src.Open(ctx, request(klineSub("BTCUSDT", types.Interval1m)))
+	cur, err := src.Open(ctx, request(klineSub(btcusdt, types.Interval1m)))
 	require.NoError(t, err)
 
 	require.True(t, cur.Next())
@@ -242,12 +247,12 @@ func TestCursor_ContextCancel(t *testing.T) {
 func TestCursor_CloseEarlyReleasesProducer(t *testing.T) {
 	var klines []types.KLine
 	for i := 0; i < 100; i++ {
-		klines = append(klines, kline("BTCUSDT", types.Interval1m, t0.Add(time.Duration(i)*time.Minute)))
+		klines = append(klines, kline(btcusdt, types.Interval1m, t0.Add(time.Duration(i)*time.Minute)))
 	}
 	srv := &stubService{klines: klines}
 	src := New("db", srv, &namedExchange{name: types.ExchangeBinance})
 
-	cur, err := src.Open(context.Background(), request(klineSub("BTCUSDT", types.Interval1m)))
+	cur, err := src.Open(context.Background(), request(klineSub(btcusdt, types.Interval1m)))
 	require.NoError(t, err)
 	require.True(t, cur.Next())
 	require.NoError(t, cur.Close())
@@ -276,15 +281,15 @@ func TestSource_SQLiteOrderMatchesOrderKey(t *testing.T) {
 	var klines []types.KLine
 	for _, interval := range []types.Interval{types.Interval1h, types.Interval1m, types.Interval5m} {
 		for start := t0; start.Before(until); start = start.Add(interval.Duration()) {
-			klines = append(klines, kline("BTCUSDT", interval, start), kline("ETHUSDT", interval, start))
+			klines = append(klines, kline(btcusdt, interval, start), kline(ethusdt, interval, start))
 		}
 	}
 	require.NoError(t, srv.BatchInsert(klines, ex))
 
 	subs := []types.Subscription{
-		klineSub("BTCUSDT", types.Interval1m),
-		klineSub("BTCUSDT", types.Interval5m),
-		klineSub("ETHUSDT", types.Interval1h),
+		klineSub(btcusdt, types.Interval1m),
+		klineSub(btcusdt, types.Interval5m),
+		klineSub(ethusdt, types.Interval1h),
 	}
 
 	cur, err := New("db", srv, ex).Open(context.Background(), request(subs...))
@@ -298,7 +303,7 @@ func TestSource_SQLiteOrderMatchesOrderKey(t *testing.T) {
 
 	// and it is exactly what QueryKLinesCh hands the engine
 	klineC, errC := srv.QueryKLinesCh(since, until, ex,
-		[]string{"BTCUSDT", "ETHUSDT"},
+		[]string{btcusdt, ethusdt},
 		[]types.Interval{types.Interval1m, types.Interval5m, types.Interval1h})
 	var direct []types.KLine
 	for k := range klineC {
