@@ -977,7 +977,7 @@ func (s *Stream) listenKeyKeepAlive(ctx context.Context, listenKey string) {
 						continue
 
 					default:
-						log.WithError(err).Errorf("listen key keep-alive unexpected error: %v key: %s", err, util.MaskKey(listenKey))
+						log.WithError(err).Warnf("listen key keep-alive unexpected error: %v key: %s", err, util.MaskKey(listenKey))
 						s.Reconnect()
 						return
 
