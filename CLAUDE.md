@@ -171,6 +171,11 @@ Exchange-specific notes, to read before extending that adapter:
   partial execution reports the stream merges. Its section 11 covers `krakenfutures`: the
   signing path, `sendStatus` rejections inside a "success", the ascending bids, the PF_ symbol
   mapping, and the two rate limit pools.
+- **Bullish** — `doc/development/exchange-bullish.md`. Private calls need a JWT from an HMAC
+  login (24 h, bound to the login IP) plus a `tradingAccountId`; order commands are signed
+  again, with a different HMAC composition than the login. Orders are only acknowledged on
+  submit, client order ids are numeric, the candle bounds are exclusive and newest first, the
+  L2 WebSocket sends full snapshots, and there is no candle channel.
 
 Generated files (`*_requestgen.go`, `*_callbacks.go`) are committed — re-run
 `go generate ./pkg/exchange/<name>/...` and commit the result when you change their inputs.
