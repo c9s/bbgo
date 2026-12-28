@@ -48,6 +48,7 @@ every tick into memory and sorted it.
 | `replay` | `sources/replay` | whatever was recorded, including L2 | records a live stream and plays it back |
 | `amberdata` | `sources/amberdata` | trades, L2 snapshots and events, OHLCV, tickers, funding rates, liquidations, open interest, long/short ratio | needs a paid key; `cloudsync` reads the Parquet bulk files |
 | `grpc` | `sources/grpcsource` | whatever the server serves | client only; no server implementation yet |
+| — | `sources/backtestdb` | klines | the `service.BackTestable` store `bbgo backtest --sync` fills; built in code per exchange, not from config |
 
 ### There is no L2 in the public Binance archives
 
