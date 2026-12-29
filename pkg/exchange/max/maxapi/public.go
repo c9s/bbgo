@@ -2,19 +2,22 @@ package maxapi
 
 import (
 	"strings"
-	"time"
 
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
 )
 
 type KLine struct {
-	Symbol                 string
-	Interval               string
-	StartTime, EndTime     time.Time
-	Open, High, Low, Close fixedpoint.Value
-	Volume                 fixedpoint.Value
-	Closed                 bool
+	Symbol    string                     `json:"M"`
+	Interval  string                     `json:"R"`
+	StartTime types.MillisecondTimestamp `json:"ST"`
+	EndTime   types.MillisecondTimestamp `json:"ET"`
+	Open      fixedpoint.Value           `json:"O"`
+	High      fixedpoint.Value           `json:"H"`
+	Low       fixedpoint.Value           `json:"L"`
+	Close     fixedpoint.Value           `json:"C"`
+	Volume    fixedpoint.Value           `json:"v"`
+	Closed    bool                       `json:"x"`
 }
 
 func (k KLine) KLine() types.KLine {

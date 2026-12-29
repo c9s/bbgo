@@ -1,17 +1,14 @@
 package maxapi
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
 	"github.com/pkg/errors"
-	"github.com/valyala/fastjson"
 
-	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
 )
-
-var ErrIncorrectBookEntryElementLength = errors.New("incorrect book entry element length")
 
 const (
 	Buy  = 1
@@ -23,42 +20,56 @@ const (
 	BookEventUpdate   string = "update"
 )
 
-var parserPool fastjson.ParserPool
+// messageHeader holds the fields that decide the type of a message.
+//
+// MAX uses keys that differ by case only, and encoding/json falls back to a
+// case-insensitive match when no field has the exact name. So every struct in
+// this package must declare both keys when a message has both: without Errors,
+// the "E" list of an error message would be decoded into Event.
+type messageHeader struct {
+	Channel string          `json:"c"`
+	Event   string          `json:"e"`
+	Errors  json.RawMessage `json:"E"`
+}
 
-// ParseMessage accepts the raw messages from max public websocket channels and parses them into market data
-// Return types: *BookEvent, *PublicTradeEvent, *SubscriptionEvent, *ErrorEvent
+// ParseMessage parses a raw message from the MAX websocket, public or private,
+// into one of the event types of this package, returned as a pointer.
 func ParseMessage(payload []byte) (interface{}, error) {
-	parser := parserPool.Get()
-
-	val, err := parser.ParseBytes(payload)
-	if err != nil {
+	var header messageHeader
+	if err := json.Unmarshal(payload, &header); err != nil {
 		return nil, errors.Wrap(err, "failed to parse payload: "+string(payload))
 	}
 
-	if channel := string(val.GetStringBytes("c")); len(channel) > 0 {
-		switch channel {
-		case "kline":
-			return parseKLineEvent(val)
-		case "book":
-			return parseBookEvent(val)
-		case "trade":
-			return parsePublicTradeEvent(val)
-		case "user":
-			return ParseUserEvent(val)
-		}
+	switch header.Channel {
+	case "kline":
+		return unmarshalEvent[KLineEvent](payload)
+	case "book":
+		return unmarshalEvent[BookEvent](payload)
+	case "trade":
+		return parsePublicTradeEvent(payload)
+	case "user":
+		return parseUserEvent(header.Event, payload)
 	}
 
-	eventType := string(val.GetStringBytes("e"))
-	switch eventType {
+	switch header.Event {
 	case "authenticated":
-		return parseAuthEvent(val)
+		return unmarshalEvent[AuthEvent](payload)
 	case "error":
-		return parseErrorEvent(val)
+		return unmarshalEvent[ErrorEvent](payload)
 	case "subscribed", "unsubscribed":
-		return parseSubscriptionEvent(val)
+		return unmarshalEvent[SubscriptionEvent](payload)
 	}
 
 	return nil, errors.Wrapf(ErrMessageTypeNotSupported, "payload %s", payload)
+}
+
+func unmarshalEvent[T any](payload []byte) (*T, error) {
+	var e T
+	if err := json.Unmarshal(payload, &e); err != nil {
+		return nil, errors.Wrapf(err, "failed to unmarshal %T", e)
+	}
+
+	return &e, nil
 }
 
 type TradeEntry struct {
@@ -70,24 +81,6 @@ type TradeEntry struct {
 
 func (e TradeEntry) Time() time.Time {
 	return time.Unix(0, e.Timestamp*int64(time.Millisecond))
-}
-
-// parseTradeEntry parse the trade content payload
-func parseTradeEntry(val *fastjson.Value) TradeEntry {
-	return TradeEntry{
-		Trend:     strings.ToLower(string(val.GetStringBytes("tr"))),
-		Timestamp: val.GetInt64("T"),
-		Price:     string(val.GetStringBytes("p")),
-		Volume:    string(val.GetStringBytes("v")),
-	}
-}
-
-type KLineEvent struct {
-	Event     string `json:"e"`
-	Market    string `json:"M"`
-	Channel   string `json:"c"`
-	KLine     KLine  `json:"k"`
-	Timestamp int64  `json:"T"`
 }
 
 /*
@@ -111,36 +104,12 @@ type KLineEvent struct {
 	  }
 	}
 */
-type KLinePayload struct {
-	StartTime   int64  `json:"ST"`
-	EndTime     int64  `json:"ET"`
-	Market      string `json:"M"`
-	Resolution  string `json:"R"`
-	Open        string `json:"O"`
-	High        string `json:"H"`
-	Low         string `json:"L"`
-	Close       string `json:"C"`
-	Volume      string `json:"v"`
-	LastTradeID int    `json:"ti"`
-	Closed      bool   `json:"x"`
-}
-
-func (k KLinePayload) KLine() types.KLine {
-	return types.KLine{
-		StartTime:      types.Time(time.Unix(0, k.StartTime*int64(time.Millisecond))),
-		EndTime:        types.Time(time.Unix(0, k.EndTime*int64(time.Millisecond))),
-		Symbol:         k.Market,
-		Interval:       types.Interval(k.Resolution),
-		Open:           fixedpoint.MustNewFromString(k.Open),
-		Close:          fixedpoint.MustNewFromString(k.Close),
-		High:           fixedpoint.MustNewFromString(k.High),
-		Low:            fixedpoint.MustNewFromString(k.Low),
-		Volume:         fixedpoint.MustNewFromString(k.Volume),
-		QuoteVolume:    fixedpoint.Zero, // TODO: add this from kingfisher
-		LastTradeID:    uint64(k.LastTradeID),
-		NumberOfTrades: 0, // TODO: add this from kingfisher
-		Closed:         k.Closed,
-	}
+type KLineEvent struct {
+	Event     string `json:"e"`
+	Market    string `json:"M"`
+	Channel   string `json:"c"`
+	KLine     KLine  `json:"k"`
+	Timestamp int64  `json:"T"`
 }
 
 type PublicTradeEvent struct {
@@ -155,31 +124,29 @@ func (e *PublicTradeEvent) Time() time.Time {
 	return time.Unix(0, e.Timestamp*int64(time.Millisecond))
 }
 
-func parsePublicTradeEvent(val *fastjson.Value) (*PublicTradeEvent, error) {
-	event := PublicTradeEvent{
-		Event:     string(val.GetStringBytes("e")),
-		Market:    string(val.GetStringBytes("M")),
-		Channel:   string(val.GetStringBytes("c")),
-		Timestamp: val.GetInt64("T"),
+func parsePublicTradeEvent(payload []byte) (*PublicTradeEvent, error) {
+	event, err := unmarshalEvent[PublicTradeEvent](payload)
+	if err != nil {
+		return nil, err
 	}
 
-	for _, tradeValue := range val.GetArray("t") {
-		event.Trades = append(event.Trades, parseTradeEntry(tradeValue))
+	for i := range event.Trades {
+		event.Trades[i].Trend = strings.ToLower(event.Trades[i].Trend)
 	}
 
-	return &event, nil
+	return event, nil
 }
 
 type BookEvent struct {
-	Event         string `json:"e"`
-	Market        string `json:"M"`
-	Channel       string `json:"c"`
-	Timestamp     int64  `json:"t"` // Millisecond timestamp
-	Bids          types.PriceVolumeSlice
-	Asks          types.PriceVolumeSlice
-	FirstUpdateID int64 `json:"fi"`
-	LastUpdateID  int64 `json:"li"`
-	Version       int64 `json:"v"`
+	Event         string                 `json:"e"`
+	Market        string                 `json:"M"`
+	Channel       string                 `json:"c"`
+	Timestamp     int64                  `json:"T"` // Millisecond timestamp
+	Bids          types.PriceVolumeSlice `json:"b"`
+	Asks          types.PriceVolumeSlice `json:"a"`
+	FirstUpdateID int64                  `json:"fi"`
+	LastUpdateID  int64                  `json:"li"`
+	Version       int64                  `json:"v"`
 }
 
 func (e *BookEvent) Time() time.Time {
@@ -195,106 +162,15 @@ func (e *BookEvent) OrderBook() (snapshot types.SliceOrderBook, err error) {
 	return snapshot, nil
 }
 
-func parseKLineEvent(val *fastjson.Value) (*KLineEvent, error) {
-	event := KLineEvent{
-		Event:     string(val.GetStringBytes("e")),
-		Market:    string(val.GetStringBytes("M")),
-		Channel:   string(val.GetStringBytes("c")),
-		Timestamp: val.GetInt64("T"),
-	}
-
-	k := val.Get("k")
-
-	event.KLine = KLine{
-		Symbol:    string(k.GetStringBytes("M")),
-		Interval:  string(k.GetStringBytes("R")),
-		StartTime: time.Unix(0, k.GetInt64("ST")*int64(time.Millisecond)),
-		EndTime:   time.Unix(0, k.GetInt64("ET")*int64(time.Millisecond)),
-		Open:      fixedpoint.MustNewFromBytes(k.GetStringBytes("O")),
-		High:      fixedpoint.MustNewFromBytes(k.GetStringBytes("H")),
-		Low:       fixedpoint.MustNewFromBytes(k.GetStringBytes("L")),
-		Close:     fixedpoint.MustNewFromBytes(k.GetStringBytes("C")),
-		Volume:    fixedpoint.MustNewFromBytes(k.GetStringBytes("v")),
-		Closed:    k.GetBool("x"),
-	}
-
-	return &event, nil
-}
-
-func parseBookEvent(val *fastjson.Value) (event *BookEvent, err error) {
-	event = &BookEvent{
-		Event:         string(val.GetStringBytes("e")),
-		Market:        string(val.GetStringBytes("M")),
-		Channel:       string(val.GetStringBytes("c")),
-		Timestamp:     val.GetInt64("T"),
-		FirstUpdateID: val.GetInt64("fi"),
-		LastUpdateID:  val.GetInt64("li"),
-		Version:       val.GetInt64("v"),
-	}
-
-	// t := time.Unix(0, event.Timestamp*int64(time.Millisecond))
-	event.Asks, err = parseBookEntries2(val.GetArray("a"))
-	if err != nil {
-		return event, err
-	}
-
-	event.Bids, err = parseBookEntries2(val.GetArray("b"))
-	return event, err
-}
-
-// parseBookEntries2 parses JSON struct like `[["233330", "0.33"], ....]`
-func parseBookEntries2(vals []*fastjson.Value) (entries types.PriceVolumeSlice, err error) {
-	entries = make(types.PriceVolumeSlice, 0, 50)
-
-	var arr []*fastjson.Value
-	for _, entry := range vals {
-		arr, err = entry.Array()
-		if err != nil {
-			return entries, err
-		}
-
-		if len(arr) < 2 {
-			return entries, ErrIncorrectBookEntryElementLength
-		}
-
-		var pv types.PriceVolume
-		pv.Price, err = fixedpoint.NewFromString(string(arr[0].GetStringBytes()))
-		if err != nil {
-			return entries, err
-		}
-
-		pv.Volume, err = fixedpoint.NewFromString(string(arr[1].GetStringBytes()))
-		if err != nil {
-			return entries, err
-		}
-
-		entries = append(entries, pv)
-	}
-
-	return entries, err
-}
-
 type ErrorEvent struct {
-	Timestamp int64
-	Errors    []string
-	CommandID string
+	Event     string   `json:"e"`
+	Timestamp int64    `json:"T"`
+	Errors    []string `json:"E"`
+	CommandID string   `json:"i"`
 }
 
 func (e ErrorEvent) Time() time.Time {
 	return time.Unix(0, e.Timestamp*int64(time.Millisecond))
-}
-
-func parseErrorEvent(val *fastjson.Value) (*ErrorEvent, error) {
-	event := ErrorEvent{
-		Timestamp: val.GetInt64("T"),
-		CommandID: string(val.GetStringBytes("i")),
-	}
-
-	for _, entry := range val.GetArray("E") {
-		event.Errors = append(event.Errors, string(entry.GetStringBytes()))
-	}
-
-	return &event, nil
 }
 
 type SubscriptionEvent struct {
@@ -306,23 +182,4 @@ type SubscriptionEvent struct {
 
 func (e SubscriptionEvent) Time() time.Time {
 	return time.Unix(0, e.Timestamp*int64(time.Millisecond))
-}
-
-func parseSubscriptionEvent(val *fastjson.Value) (*SubscriptionEvent, error) {
-	event := SubscriptionEvent{
-		Event:     string(val.GetStringBytes("e")),
-		Timestamp: val.GetInt64("T"),
-		CommandID: string(val.GetStringBytes("i")),
-	}
-
-	for _, entry := range val.GetArray("s") {
-		market := string(entry.GetStringBytes("market"))
-		channel := string(entry.GetStringBytes("channel"))
-		event.Subscriptions = append(event.Subscriptions, Subscription{
-			Market:  market,
-			Channel: channel,
-		})
-	}
-
-	return &event, nil
 }

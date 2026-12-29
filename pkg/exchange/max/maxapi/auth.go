@@ -13,7 +13,7 @@ type AuthMessage struct {
 }
 
 type AuthEvent struct {
-	Event     string
-	ID        string
-	Timestamp int64
+	Event     string `json:"e"`
+	ID        string `json:"i"`
+	Timestamp int64  `json:"T"`
 }

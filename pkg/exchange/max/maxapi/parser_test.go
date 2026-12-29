@@ -249,6 +249,11 @@ func TestParseMessage_Error(t *testing.T) {
 	}
 }
 
+func TestParseMessage_Auth(t *testing.T) {
+	e := parseAs[*AuthEvent](t, `{"e":"authenticated","i":"cmd-1","T":1798544048358}`)
+	assert.Equal(t, &AuthEvent{Event: "authenticated", ID: "cmd-1", Timestamp: 1798544048358}, e)
+}
+
 func TestParseMessage_Subscription(t *testing.T) {
 	for _, event := range []string{"subscribed", "unsubscribed"} {
 		e := parseAs[*SubscriptionEvent](t, `{"e":"`+event+`","s":[{"channel":"book","market":"btcusdt","depth":5},{"channel":"trade","market":"btcusdt"}],"i":"cmd-1","T":1798544035747}`)
@@ -258,6 +263,7 @@ func TestParseMessage_Subscription(t *testing.T) {
 		if assert.Len(t, e.Subscriptions, 2) {
 			assert.Equal(t, "book", e.Subscriptions[0].Channel)
 			assert.Equal(t, "btcusdt", e.Subscriptions[0].Market)
+			assert.Equal(t, 5, e.Subscriptions[0].Depth)
 			assert.Equal(t, "trade", e.Subscriptions[1].Channel)
 		}
 	}

@@ -7,7 +7,6 @@ import (
 
 	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
-	"github.com/valyala/fastjson"
 
 	v3 "github.com/c9s/bbgo/pkg/exchange/max/maxapi/v3"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
@@ -50,48 +49,35 @@ type OrderUpdateEvent struct {
 	Orders []OrderUpdate `json:"o"`
 }
 
-func parseOrderUpdateEvent(v *fastjson.Value) *OrderUpdateEvent {
-	var e OrderUpdateEvent
-	e.Event = string(v.GetStringBytes("e"))
-	e.Timestamp = v.GetInt64("T")
-
-	for _, ov := range v.GetArray("o") {
-		var o = ov.String()
-		var u OrderUpdate
-		if err := json.Unmarshal([]byte(o), &u); err != nil {
-			log.WithError(err).Error("parse error")
-			continue
-		}
-
-		e.Orders = append(e.Orders, u)
-	}
-
-	return &e
-}
-
 type OrderSnapshotEvent struct {
 	BaseEvent
 
 	Orders []OrderUpdate `json:"o"`
 }
 
-func parserOrderSnapshotEvent(v *fastjson.Value) *OrderSnapshotEvent {
-	var e OrderSnapshotEvent
-	e.Event = string(v.GetStringBytes("e"))
-	e.Timestamp = v.GetInt64("T")
+// unmarshalOrders decodes the orders one by one, so that a malformed order does
+// not drop the other orders of the same message.
+func unmarshalOrders(payload []byte) (BaseEvent, []OrderUpdate, error) {
+	var e struct {
+		BaseEvent
+		Orders []json.RawMessage `json:"o"`
+	}
+	if err := json.Unmarshal(payload, &e); err != nil {
+		return e.BaseEvent, nil, errors.Wrap(err, "failed to unmarshal order event")
+	}
 
-	for _, ov := range v.GetArray("o") {
-		var o = ov.String()
-		var u OrderUpdate
-		if err := json.Unmarshal([]byte(o), &u); err != nil {
-			log.WithError(err).Error("parse error")
+	var orders []OrderUpdate
+	for _, raw := range e.Orders {
+		var o OrderUpdate
+		if err := json.Unmarshal(raw, &o); err != nil {
+			log.WithError(err).Errorf("failed to unmarshal order: %s", raw)
 			continue
 		}
 
-		e.Orders = append(e.Orders, u)
+		orders = append(orders, o)
 	}
 
-	return &e
+	return e.BaseEvent, orders, nil
 }
 
 type TradeUpdate struct {
@@ -124,20 +110,6 @@ type TradeSnapshotEvent struct {
 	Trades []TradeUpdate `json:"t"`
 }
 
-func parseTradeUpdateEvent(v *fastjson.Value) (*TradeUpdateEvent, error) {
-	jsonBytes := v.String()
-	var e TradeUpdateEvent
-	err := json.Unmarshal([]byte(jsonBytes), &e)
-	return &e, err
-}
-
-func parseTradeSnapshotEvent(v *fastjson.Value) (*TradeSnapshotEvent, error) {
-	jsonBytes := v.String()
-	var e TradeSnapshotEvent
-	err := json.Unmarshal([]byte(jsonBytes), &e)
-	return &e, err
-}
-
 type BalanceMessage struct {
 	Currency  string           `json:"cu"`
 	Available fixedpoint.Value `json:"av"`
@@ -164,12 +136,6 @@ type AccountSnapshotEvent struct {
 	Balances []BalanceMessage `json:"B"`
 }
 
-func parseAuthEvent(v *fastjson.Value) (*AuthEvent, error) {
-	var e AuthEvent
-	var err = json.Unmarshal([]byte(v.String()), &e)
-	return &e, err
-}
-
 type ADRatio struct {
 	ADRatio     fixedpoint.Value `json:"ad"`
 	AssetInUSDT fixedpoint.Value `json:"as"`
@@ -189,13 +155,6 @@ type ADRatioEvent struct {
 	ADRatio ADRatio `json:"ad"`
 }
 
-func parseADRatioEvent(v *fastjson.Value) (*ADRatioEvent, error) {
-	o := v.String()
-	e := ADRatioEvent{}
-	err := json.Unmarshal([]byte(o), &e)
-	return &e, err
-}
-
 type Debt struct {
 	Currency      string                     `json:"cu"`
 	DebtPrincipal fixedpoint.Value           `json:"dbp"`
@@ -211,45 +170,43 @@ type DebtEvent struct {
 	Debts []Debt `json:"db"`
 }
 
-func parseDebts(v *fastjson.Value) (*DebtEvent, error) {
-	o := v.String()
-	e := DebtEvent{}
-	err := json.Unmarshal([]byte(o), &e)
-	return &e, err
-}
-
-func ParseUserEvent(v *fastjson.Value) (interface{}, error) {
-	eventType := string(v.GetStringBytes("e"))
+// parseUserEvent parses a message of the "user" channel.
+func parseUserEvent(eventType string, payload []byte) (interface{}, error) {
 	switch eventType {
 	case "order_snapshot", "mwallet_order_snapshot":
-		return parserOrderSnapshotEvent(v), nil
+		base, orders, err := unmarshalOrders(payload)
+		if err != nil {
+			return nil, err
+		}
+		return &OrderSnapshotEvent{BaseEvent: base, Orders: orders}, nil
 
 	case "order_update", "mwallet_order_update":
-		return parseOrderUpdateEvent(v), nil
+		base, orders, err := unmarshalOrders(payload)
+		if err != nil {
+			return nil, err
+		}
+		return &OrderUpdateEvent{BaseEvent: base, Orders: orders}, nil
 
 	case "trade_snapshot", "mwallet_trade_snapshot":
-		return parseTradeSnapshotEvent(v)
+		return unmarshalEvent[TradeSnapshotEvent](payload)
 
 	// trade_fast_update and mwallet_trade_fast_update are deprecated
 	case "trade_update", "fast_trade_update", "trade_fast_update",
 		"mwallet_trade_update", "mwallet_trade_fast_update", "mwallet_fast_trade_update":
-		return parseTradeUpdateEvent(v)
+		return unmarshalEvent[TradeUpdateEvent](payload)
 
 	case "ad_ratio_snapshot", "ad_ratio_update":
-		return parseADRatioEvent(v)
+		return unmarshalEvent[ADRatioEvent](payload)
 
 	case "borrowing_snapshot", "borrowing_update":
-		return parseDebts(v)
+		return unmarshalEvent[DebtEvent](payload)
 
 	case "account_snapshot", "account_update", "mwallet_account_snapshot", "mwallet_account_update":
-		var e AccountUpdateEvent
-		o := v.String()
-		err := json.Unmarshal([]byte(o), &e)
-		return &e, err
+		return unmarshalEvent[AccountUpdateEvent](payload)
 
 	case "error":
-		logger.Errorf("error %s", v.MarshalTo(nil))
+		logger.Errorf("error %s", payload)
 	}
 
-	return nil, errors.Wrapf(ErrMessageTypeNotSupported, "private message %s", v.MarshalTo(nil))
+	return nil, errors.Wrapf(ErrMessageTypeNotSupported, "private message %s", payload)
 }
