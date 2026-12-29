@@ -45,6 +45,9 @@ const (
 	minWSPollInterval   = 30 * time.Second
 	minStallTimeout     = 30 * time.Second
 	defaultMaxReorgDeep = 64
+	defaultReadAhead    = 64
+
+	maxConcurrentReads = 8
 
 	maxRetryBackoff = 30 * time.Second
 )
@@ -105,6 +108,13 @@ type Config struct {
 	// ancestor on a reorg. It defaults to twice the chain's default
 	// confirmations, at least 64.
 	MaxReorgDepth int
+
+	// ReadAhead is the most blocks read as one batch when the stream is
+	// behind: the blocks concurrently and their logs with a single range
+	// query. Blocks are still delivered one by one in chain order. Reading
+	// them one after another cannot keep up with a chain whose block time is
+	// shorter than a log query. It defaults to 64; 1 reads sequentially.
+	ReadAhead int
 }
 
 func (c Config) withDefaults(chain *evm.Chain) Config {
@@ -129,6 +139,10 @@ func (c Config) withDefaults(chain *evm.Chain) Config {
 
 	if c.MaxReorgDepth <= 0 {
 		c.MaxReorgDepth = max(2*chain.DefaultConfirmations, defaultMaxReorgDeep)
+	}
+
+	if c.ReadAhead <= 0 {
+		c.ReadAhead = defaultReadAhead
 	}
 
 	if c.Confirmations < 0 {
@@ -437,34 +451,181 @@ func (s *Stream) catchUp(ctx context.Context) error {
 			return nil
 		}
 
-		block, err := s.reader.BlockByNumber(ctx, new(big.Int).SetUint64(next), s.config.FullTransactions)
-		if errors.Is(err, ethereum.NotFound) {
-			// the endpoint answering is behind the head another one reported
-			return nil
-		} else if err != nil {
-			return fmt.Errorf("failed to read block %d: %w", next, err)
+		done, err := s.deliverBatch(ctx, s.readBatch(ctx, next, target))
+		if done || err != nil {
+			return err
 		}
-
-		if hasCursor && block.ParentHash() != cursor.Hash {
-			if err := s.rollback(ctx); err != nil {
-				return err
-			}
-
-			continue
-		}
-
-		out := &Block{Block: block}
-		if s.config.Logs != nil {
-			logs, err := s.readLogs(ctx, block)
-			if err != nil {
-				return fmt.Errorf("failed to read the logs of block %d: %w", next, err)
-			}
-
-			out.Logs = logs
-		}
-
-		s.deliver(out)
 	}
+}
+
+// readResult is one block read ahead of its delivery.
+//
+// Both are set when only the logs failed: if the block turns out not to extend
+// the chain, its logs do not matter.
+type readResult struct {
+	block *Block
+	err   error
+}
+
+// readBatch reads up to Config.ReadAhead blocks and their logs, starting at
+// next. Whether a block extends the chain is only checked when it is delivered.
+func (s *Stream) readBatch(ctx context.Context, next, target uint64) []readResult {
+	results := make([]readResult, min(target-next+1, uint64(s.config.ReadAhead))) //nolint:gosec // withDefaults makes it positive
+	last := next + uint64(len(results)) - 1
+
+	// a single block has its logs queried by hash, see readLogs
+	useRange := s.config.Logs != nil && len(results) > 1
+
+	var rangeLogs map[uint64][]ethtypes.Log
+	var rangeErr error
+
+	var wg sync.WaitGroup
+	if useRange {
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+			rangeLogs, rangeErr = s.readRangeLogs(ctx, next, last)
+		}()
+	}
+
+	forEach(len(results), func(i int) {
+		number := next + uint64(i) //nolint:gosec // an index
+		block, err := s.reader.BlockByNumber(ctx, new(big.Int).SetUint64(number), s.config.FullTransactions)
+		if err != nil {
+			results[i].err = fmt.Errorf("failed to read block %d: %w", number, err)
+			return
+		}
+
+		results[i].block = &Block{Block: block}
+	})
+	wg.Wait()
+
+	if s.config.Logs == nil {
+		return results
+	}
+
+	if useRange && rangeErr == nil {
+		for i := range results {
+			if block := results[i].block; block != nil {
+				block.Logs, results[i].err = matchLogs(rangeLogs[block.Number()], block.Block)
+			}
+		}
+
+		return results
+	}
+
+	if rangeErr != nil && ctx.Err() == nil {
+		// some providers allow only a few blocks per query
+		log.WithError(rangeErr).Debugf("evm stream %s: failed to read the logs of blocks %d to %d at once, "+
+			"reading them block by block", s.chain.Name, next, last)
+	}
+
+	forEach(len(results), func(i int) {
+		block := results[i].block
+		if block == nil {
+			return
+		}
+
+		logs, err := s.readLogs(ctx, block.Block)
+		if err != nil {
+			results[i].err = fmt.Errorf("failed to read the logs of block %d: %w", block.Number(), err)
+			return
+		}
+
+		block.Logs = logs
+	})
+
+	return results
+}
+
+// forEach calls fn for 0 to n-1, at most maxConcurrentReads at a time.
+func forEach(n int, fn func(i int)) {
+	var wg sync.WaitGroup
+
+	slots := make(chan struct{}, maxConcurrentReads)
+	for i := range n {
+		slots <- struct{}{}
+		wg.Add(1)
+
+		go func() {
+			defer func() {
+				<-slots
+				wg.Done()
+			}()
+
+			fn(i)
+		}()
+	}
+
+	wg.Wait()
+}
+
+// readRangeLogs reads the matching logs of a range of blocks by block number. A
+// backend that has not indexed the whole range fails the query, as in readLogs.
+func (s *Stream) readRangeLogs(ctx context.Context, from, to uint64) (map[uint64][]ethtypes.Log, error) {
+	logs, err := s.reader.FilterLogs(ctx, ethereum.FilterQuery{
+		FromBlock: new(big.Int).SetUint64(from),
+		ToBlock:   new(big.Int).SetUint64(to),
+		Addresses: s.config.Logs.Addresses,
+		Topics:    s.config.Logs.Topics,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	out := make(map[uint64][]ethtypes.Log)
+	for _, l := range logs {
+		out[l.BlockNumber] = append(out[l.BlockNumber], l)
+	}
+
+	return out, nil
+}
+
+// matchLogs checks that logs read by block number belong to this very block and
+// not to another fork at the same height.
+func matchLogs(byNumber []ethtypes.Log, block *evm.Block) ([]ethtypes.Log, error) {
+	total := len(byNumber)
+
+	logs := logsOfBlock(byNumber, block.Hash)
+	if len(logs) == 0 && total > 0 {
+		return nil, fmt.Errorf("the endpoint returned the logs of another block %d", block.Number())
+	}
+
+	return logs, nil
+}
+
+// deliverBatch delivers the blocks in order. It stops at the first one that
+// failed or does not extend the chain, dropping the ones after it: they are read
+// again. done means the endpoint has no further block yet.
+func (s *Stream) deliverBatch(ctx context.Context, results []readResult) (done bool, err error) {
+	for _, result := range results {
+		// a callback may have cancelled the stream
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+
+		if result.block == nil {
+			if errors.Is(result.err, ethereum.NotFound) {
+				// the endpoint answering is behind the head another one reported
+				return true, nil
+			}
+
+			return false, result.err
+		}
+
+		if cursor, ok := s.Cursor(); ok && result.block.ParentHash() != cursor.Hash {
+			return false, s.rollback(ctx)
+		}
+
+		if result.err != nil {
+			return false, result.err
+		}
+
+		s.deliver(result.block)
+	}
+
+	return false, nil
 }
 
 // readLogs reads the matching logs of exactly one block.
@@ -503,12 +664,7 @@ func (s *Stream) readLogs(ctx context.Context, block *evm.Block) ([]ethtypes.Log
 		return nil, err
 	}
 
-	logs = logsOfBlock(byNumber, block.Hash)
-	if len(logs) == 0 && len(byNumber) > 0 {
-		return nil, fmt.Errorf("the endpoint returned the logs of another block %d", block.Number())
-	}
-
-	return logs, nil
+	return matchLogs(byNumber, block)
 }
 
 // logsOfBlock keeps the logs of the given block, dropping anything a provider

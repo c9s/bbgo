@@ -258,6 +258,11 @@ path covers what `eth_subscribe("logs")` handles badly:
   so whatever was produced while the socket was down is backfilled. A
   subscription that goes quiet without an error is reconnected after
   `StallTimeout`, and `PollInterval` polls `eth_blockNumber` as a safety net.
+- **Read ahead, delivered in order.** A log query takes seconds on a public
+  endpoint, far longer than BSC's 0.45s block time. When it is behind, the
+  stream reads up to `ReadAhead` blocks (64 by default) as a batch, with one log
+  query for the whole range, or one per block when the provider refuses the
+  range. Callbacks still see the blocks one by one.
 - **No WebSocket needed.** Without `wsEndpoint` the poll drives the stream at
   the block time. The session reads the endpoint from `wsEndpoint`,
   `<SESSION>_WS_ENDPOINT` or `<CHAIN>_WS_ENDPOINT`.
