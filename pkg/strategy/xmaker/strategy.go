@@ -924,10 +924,10 @@ func (s *Strategy) allowMarginHedge(
 
 	// debtQuota is the quota with minimal margin level
 	var debtQuota = fixedpoint.Zero
-	if workerHandle := sessionworker.Get(session, "debt-quota"); workerHandle != nil {
+	if workerHandle := sessionworker.Get(session, debtQuotaWorkerID); workerHandle != nil {
 		if val := workerHandle.Value(); val != nil {
 			if rst, ok := val.(*DebtQuotaResult); ok {
-				debtQuota = rst.AmountInQuote
+				debtQuota = rst.Quota(minMarginLevel, maxHedgeAccountLeverage)
 			} else {
 				s.logger.Warnf("unable to assert debt quota result from session: %+v", val)
 			}
@@ -3051,12 +3051,8 @@ func (s *Strategy) CrossRun(
 	s.Position.UpdateMetrics(nil)
 	bbgo.Notify("xmaker: %s position is restored", s.Symbol, s.Position)
 
-	debtQuotaWorker := &DebtQuotaWorker{
-		logger:         s.logger,
-		minMarginLevel: s.MinMarginLevel,
-		maxLeverage:    s.MaxHedgeAccountLeverage,
-	}
-	sessionworker.Start(ctx, s.hedgeSession, "debt-quota", debtQuotaWorker)
+	// the worker is shared by all strategy instances using the same session
+	sessionworker.Start(ctx, s.hedgeSession, debtQuotaWorkerID, &DebtQuotaWorker{logger: s.logger})
 
 	// restore position into the position exposure
 	s.logger.Infof("restoring position into the exposure: %s", s.Position.GetBase().String())
