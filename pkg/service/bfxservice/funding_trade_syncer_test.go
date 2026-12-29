@@ -51,6 +51,12 @@ type mockExchange struct {
 
 	// failAt is the request number to fail at, zero means never
 	failAt int
+
+	// rateLimited is the number of the "too many requests" responses before the first page
+	rateLimited int
+
+	// retryAfter is the Retry-After header of these responses
+	retryAfter string
 }
 
 func (m *mockExchange) syncer(t *testing.T) *FundingTradeSyncer {
@@ -59,6 +65,11 @@ func (m *mockExchange) syncer(t *testing.T) *FundingTradeSyncer {
 		m.requests++
 		if m.requests == m.failAt {
 			return nil, errors.New("connection reset")
+		}
+
+		if m.requests <= m.rateLimited {
+			resp := httptesting.BuildResponseJson(http.StatusTooManyRequests, []any{"error", 11010, "ratelimit: error"})
+			return httptesting.SetHeader(resp, "Retry-After", m.retryAfter), nil
 		}
 
 		query := req.URL.Query()
@@ -93,11 +104,15 @@ func (m *mockExchange) syncer(t *testing.T) *FundingTradeSyncer {
 		return httptesting.BuildResponseJson(http.StatusOK, rows), nil
 	})
 
+	limiter := bfxapi.GetPublicTradeHistoryBySymbolRequestLimiter
+	limit := limiter.Limit()
+	limiter.SetLimit(rate.Inf)
+	t.Cleanup(func() { limiter.SetLimit(limit) })
+
 	client := bfxapi.NewClient()
 	client.HttpClient = &http.Client{Transport: transport}
 
 	syncer := NewFundingTradeSyncer(client, "fUST", logrus.New())
-	syncer.limiter = rate.NewLimiter(rate.Inf, 1)
 	syncer.pageLimit = 3
 	return syncer
 }
@@ -149,4 +164,31 @@ func TestFundingTradeSyncer(t *testing.T) {
 		assert.ErrorIs(t, err, errStore)
 		assert.Equal(t, 1, m.requests)
 	})
+
+	t.Run("rate limited request is retried", func(t *testing.T) {
+		got = nil
+		m := &mockExchange{trades: testTrades, rateLimited: 2, retryAfter: "0"}
+		require.NoError(t, m.syncer(t).Forward(ctx, t0, collect))
+		assert.Equal(t, []int64{1, 2, 3, 4, 5, 6, 7}, idsOf(got))
+	})
+
+	t.Run("gives up when it stays rate limited", func(t *testing.T) {
+		m := &mockExchange{trades: testTrades, rateLimited: 100, retryAfter: "0"}
+		assert.ErrorContains(t, m.syncer(t).Forward(ctx, t0, collect), "429")
+		assert.Equal(t, maxRateLimitRetries+1, m.requests)
+	})
+
+	t.Run("waits for the Retry-After time until canceled", func(t *testing.T) {
+		m := &mockExchange{trades: testTrades, rateLimited: 100, retryAfter: "192"}
+		ctx, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+		defer cancel()
+		assert.ErrorIs(t, m.syncer(t).Forward(ctx, t0, collect), context.DeadlineExceeded)
+		assert.Equal(t, 1, m.requests)
+	})
+}
+
+func TestRetryAfter(t *testing.T) {
+	assert.Equal(t, 192*time.Second, retryAfter(http.Header{"Retry-After": {"192"}}))
+	assert.Equal(t, defaultRetryAfter, retryAfter(http.Header{}))
+	assert.Equal(t, defaultRetryAfter, retryAfter(http.Header{"Retry-After": {"soon"}}))
 }

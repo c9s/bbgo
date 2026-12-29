@@ -2,11 +2,14 @@ package bfxservice
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
+	"strconv"
 	"time"
 
+	"github.com/c9s/requestgen"
 	"github.com/sirupsen/logrus"
-	"golang.org/x/time/rate"
 
 	"github.com/c9s/bbgo/pkg/exchange/bitfinex/bfxapi"
 	"github.com/c9s/bbgo/pkg/types"
@@ -20,17 +23,21 @@ const (
 	sortDescending = -1
 )
 
-// the public trades endpoint allows about 15 requests per minute per IP,
-// so the limiter is shared by all the syncers in the process.
-var defaultTradeSyncLimiter = rate.NewLimiter(rate.Every(4*time.Second), 1)
+const (
+	// maxRateLimitRetries is the max number of retries of a page after the "too many requests" responses
+	maxRateLimitRetries = 5
+
+	// defaultRetryAfter is the documented block time of a rate limited IP,
+	// used when the response has no Retry-After header.
+	defaultRetryAfter = time.Minute
+)
 
 // FundingTradeSyncer pages through the public funding trades of a funding symbol, e.g. fUST.
 // The endpoint is public, so the client needs no credentials.
 type FundingTradeSyncer struct {
-	client  *bfxapi.Client
-	symbol  string
-	limiter *rate.Limiter
-	logger  logrus.FieldLogger
+	client *bfxapi.Client
+	symbol string
+	logger logrus.FieldLogger
 
 	pageLimit int
 }
@@ -39,7 +46,6 @@ func NewFundingTradeSyncer(client *bfxapi.Client, symbol string, logger logrus.F
 	return &FundingTradeSyncer{
 		client:    client,
 		symbol:    symbol,
-		limiter:   defaultTradeSyncLimiter,
 		logger:    logger,
 		pageLimit: maxTradePageLimit,
 	}
@@ -65,10 +71,6 @@ func (s *FundingTradeSyncer) walk(
 ) error {
 	seen := make(map[int64]struct{})
 	for pages := 1; ; pages++ {
-		if err := s.limiter.Wait(ctx); err != nil {
-			return err
-		}
-
 		req := s.client.NewGetPublicTradeHistoryBySymbolRequest().
 			Symbol(s.symbol).
 			Start(since).
@@ -78,7 +80,7 @@ func (s *FundingTradeSyncer) walk(
 			req.End(until)
 		}
 
-		resp, err := req.Do(ctx)
+		resp, err := s.do(ctx, req)
 		if err != nil {
 			return fmt.Errorf("unable to query public funding trades of %s: %w", s.symbol, err)
 		}
@@ -123,6 +125,42 @@ func (s *FundingTradeSyncer) walk(
 			s.logger.Infof("syncing %s funding trades, %d pages fetched, cursor: %s", s.symbol, pages, last)
 		}
 	}
+}
+
+// do sends the request, and waits for the time the exchange asks for when the IP is rate limited.
+// The limiter of the request only knows the requests of this process, while the exchange counts
+// all the requests from the IP, and retrying before the block ends only gets blocked again.
+func (s *FundingTradeSyncer) do(
+	ctx context.Context, req *bfxapi.GetPublicTradeHistoryBySymbolRequest,
+) (*bfxapi.PublicTradeHistoryResponse, error) {
+	for retries := 0; ; retries++ {
+		resp, err := req.Do(ctx)
+
+		var errResp *requestgen.ErrResponse
+		if err == nil || retries >= maxRateLimitRetries ||
+			!errors.As(err, &errResp) || errResp.StatusCode != http.StatusTooManyRequests {
+			return resp, err
+		}
+
+		wait := retryAfter(errResp.Header)
+		s.logger.Warnf("rate limited while syncing %s funding trades, retrying in %s", s.symbol, wait)
+
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+}
+
+// retryAfter parses the Retry-After header in seconds
+func retryAfter(header http.Header) time.Duration {
+	seconds, err := strconv.Atoi(header.Get("Retry-After"))
+	if err != nil || seconds < 0 {
+		return defaultRetryAfter
+	}
+
+	return time.Duration(seconds) * time.Second
 }
 
 func toFundingTrade(pt bfxapi.PublicFundingTrade) FundingTrade {
