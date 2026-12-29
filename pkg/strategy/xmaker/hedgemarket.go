@@ -767,7 +767,7 @@ func (m *HedgeMarket) canHedge(
 
 	// for margin account, we need to check if the margin level is sufficient
 	if m.session.Margin {
-		canHedge, quota := m.allowMarginHedge(m.session, side, price)
+		canHedge, quota := m.allowMarginHedge(ctx, m.session, side, price)
 		if !canHedge {
 			return false, fixedpoint.Zero, nil
 		}
@@ -832,6 +832,7 @@ func (m *HedgeMarket) marginLimits() (minMarginLevel, maxLeverage fixedpoint.Val
 }
 
 func (m *HedgeMarket) allowMarginHedge(
+	ctx context.Context,
 	session *bbgo.ExchangeSession,
 	side types.SideType,
 	price fixedpoint.Value,
@@ -849,8 +850,8 @@ func (m *HedgeMarket) allowMarginHedge(
 	// we need to repay the debt first
 	if account.MarginLevel.Sign() > 0 && account.MarginLevel.Compare(minMarginLevel) < 0 {
 		// check if we can repay the debt via available balance (the reverse side)
-		if tryToRepayDebts(context.Background(), session) {
-			return m.allowMarginHedge(session, side, price)
+		if tryToRepayDebts(ctx, session) {
+			return m.allowMarginHedge(ctx, session, side, price)
 		}
 
 		swapQty, canSwap := canSwapDebtOnSide(m.market, account.Balances(), side, price)
