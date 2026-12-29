@@ -1,6 +1,8 @@
 #!/bin/bash
 source scripts/maxapi.sh
 
+# the v3 timestamps are in milliseconds
+jq_time='def localtime_ms: . / 1000 | floor | strflocaltime("%Y-%m-%dT%H:%M:%S %Z");'
 
 command=$1
 shift
@@ -32,7 +34,7 @@ case "$command" in
         fi
 
         deposits params \
-          | jq -r '.[] | [ .uuid, .txid, ((.amount | tonumber) * 10000 | floor / 10000), .currency, .state, (.created_at | strflocaltime("%Y-%m-%dT%H:%M:%S %Z")), .note ] | @tsv' \
+          | jq -r "$jq_time"'.[] | [ .uuid, .txid, ((.amount | tonumber) * 10000 | floor / 10000), .currency, .state, (.created_at | localtime_ms), .state_reason ] | @tsv' \
           | column -ts $'\t'
         ;;
 
@@ -44,7 +46,7 @@ case "$command" in
         fi
 
         withdrawals params \
-          | jq -r '.[] | [ .uuid, .txid, ((.amount | tonumber) * 10000 | floor / 10000), .currency, ((.fee | tonumber) * 10000 | floor / 10000), .fee_currency, .state, (.created_at | strflocaltime("%Y-%m-%dT%H:%M:%S %Z")), .note ] | @tsv' \
+          | jq -r "$jq_time"'.[] | [ .uuid, .txid, ((.amount | tonumber) * 10000 | floor / 10000), .currency, ((.fee | tonumber) * 10000 | floor / 10000), .fee_currency, .state, (.created_at | localtime_ms), .label ] | @tsv' \
           | column -ts $'\t'
         ;;
 
@@ -69,7 +71,7 @@ case "$command" in
         ;;
 
     me)
-        me | jq -r '.accounts[] | select(.balance | tonumber > 0.0) | "\(.currency)\t\(.balance) \t(\(.locked) locked)"'
+        accounts | jq -r '.[] | select(.balance | tonumber > 0.0) | "\(.currency)\t\(.balance) \t(\(.locked) locked)"'
         ;;
 
     # open orders
@@ -82,7 +84,7 @@ case "$command" in
         market=$1
         declare -A orders_params=()
         orders_params[market]=$market
-        myOrders orders_params | \
+        openOrders orders_params | \
             jq -r '.[] | "\(.id) \(.market) \(.side) \(.ord_type) \(if .ord_type | test("stop") then "stop@" + .stop_price else "" end) price = \(if .ord_type | test("market") then "any" else .price end) \t volume = \(.volume) \(.state)"'
         ;;
 
@@ -117,8 +119,8 @@ case "$command" in
             rewards_params[currency]=$currency
         fi
 
-        # rewards rewards_params | jq -r '.[] | "\(.type)\t\((.amount | tonumber) * 1000 | floor / 1000)\t\(.currency) \(.state) \(.created_at | strflocaltime("%Y-%m-%dT%H:%M:%S %Z"))"'
-        rewards rewards_params | jq -r '.[] | [ .uuid, .type, ((.amount | tonumber) * 10000 | floor / 10000), .currency, .state, (.created_at | strflocaltime("%Y-%m-%dT%H:%M:%S %Z")), .note ] | @tsv' \
+        # rewards rewards_params | jq -r '.[] | "\(.type)\t\((.amount | tonumber) * 1000 | floor / 1000)\t\(.currency) \(.created_at | localtime_ms)"'
+        rewards rewards_params | jq -r "$jq_time"'.[] | [ .uuid, .type, ((.amount | tonumber) * 10000 | floor / 10000), .currency, (.created_at | localtime_ms), .note ] | @tsv' \
             | column -ts $'\t'
         ;;
 
@@ -132,6 +134,6 @@ case "$command" in
         declare -A trades_params=()
         trades_params[market]=$market
         myTrades trades_params | \
-            jq -r '.[] | "\(.id) \(.market) \(.side) \(.price) \t \(.volume) amount = \((.price | tonumber) * (.volume | tonumber) * 100 | floor / 100) \t fee = \( .fee // 0 | tonumber * 100000 | floor / 100000 ) \(.fee_currency)\t\( .created_at | strflocaltime("%Y-%m-%dT%H:%M:%S %Z") )"'
+            jq -r "$jq_time"'.[] | "\(.id) \(.market) \(.side) \(.price) \t \(.volume) amount = \((.price | tonumber) * (.volume | tonumber) * 100 | floor / 100) \t fee = \( .fee // 0 | tonumber * 100000 | floor / 100000 ) \(.fee_currency)\t\( .created_at | localtime_ms )"'
         ;;
 esac
