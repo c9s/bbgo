@@ -847,15 +847,17 @@ func (m *HedgeMarket) allowMarginHedge(
 	minMarginLevel, _ := m.marginLimits()
 
 	// if the margin level is lower than the minimal margin level,
-	// we need to repay the debt first
-	if account.MarginLevel.Sign() > 0 && account.MarginLevel.Compare(minMarginLevel) < 0 {
-		// check if we can repay the debt via available balance (the reverse side)
-		if tryToRepayDebts(ctx, session) {
-			return m.allowMarginHedge(ctx, session, side, price)
+	// we need to repay the debt first via the available balance (the reverse side)
+	if account.MarginLevel.Sign() > 0 && account.MarginLevel.Compare(minMarginLevel) < 0 && tryToRepayDebts(ctx, session) {
+		// the account is updated after the repayment, so check the margin level again
+		account = session.GetAccount()
+		if account.MarginLevel.IsZero() {
+			return false, zero
 		}
+	}
 
-		swapQty, canSwap := canSwapDebtOnSide(m.market, account.Balances(), side, price)
-		if canSwap {
+	if account.MarginLevel.Sign() > 0 && account.MarginLevel.Compare(minMarginLevel) < 0 {
+		if swapQty, canSwap := canSwapDebtOnSide(m.market, account.Balances(), side, price); canSwap {
 			return true, swapQty
 		}
 

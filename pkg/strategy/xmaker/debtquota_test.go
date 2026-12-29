@@ -11,6 +11,7 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
+	"golang.org/x/time/rate"
 
 	"github.com/c9s/bbgo/pkg/bbgo"
 	"github.com/c9s/bbgo/pkg/bbgo/sessionworker"
@@ -163,6 +164,58 @@ func TestHedgeMarket_canHedge_belowMinMarginLevel(t *testing.T) {
 	can, _, err := hm.canHedge(context.Background(), Number(-0.1))
 	assert.NoError(t, err)
 	assert.False(t, can)
+}
+
+// repayExchange counts the repayments. It fails after a few of them, so that a
+// regression to repeated repayments fails the test instead of looping forever.
+type repayExchange struct {
+	*mocks.MockExchange
+	types.MarginBorrowRepayService
+
+	repayments int
+}
+
+func (e *repayExchange) RepayMarginAsset(context.Context, string, fixedpoint.Value) error {
+	e.repayments++
+	if e.repayments > 5 {
+		return errors.New("too many repayments")
+	}
+	return nil
+}
+
+func TestHedgeMarket_canHedge_repayOnce(t *testing.T) {
+	cases := []struct {
+		name             string
+		marginLevelAfter float64
+		canHedge         bool
+	}{
+		{"still below the minimum after the repayment", 1.2, false},
+		{"recovered after the repayment", 4.0, true},
+		{"unknown margin level after the repayment", 0, false},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			// the number of repayments must not depend on the rate limiter
+			originalLimiter := repayRateLimiter
+			repayRateLimiter = rate.NewLimiter(rate.Inf, 1)
+			t.Cleanup(func() { repayRateLimiter = originalLimiter })
+
+			session, mockEx := newMarginTestSession(t, testMarginSession, 1.2, quoteDebtBalance())
+			mockEx.EXPECT().QueryAccount(gomock.Any()).
+				Return(newMarginTestAccount(c.marginLevelAfter, quoteDebtBalance()), nil).AnyTimes()
+			ex := &repayExchange{MockExchange: mockEx}
+			session.Exchange = ex
+			startTestDebtQuotaWorker(t, session)
+
+			hm := newMarginTestHedgeMarket(session, HedgeMarketConfig{MinMarginLevel: Number(1.3)}, strategyWithMaxLeverage(3.0))
+
+			can, _, err := hm.canHedge(context.Background(), Number(-0.1))
+			assert.NoError(t, err)
+			assert.Equal(t, c.canHedge, can)
+			assert.Equal(t, 1, ex.repayments)
+		})
+	}
 }
 
 func TestDebtQuotaResult_Quota(t *testing.T) {
