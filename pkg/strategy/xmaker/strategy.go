@@ -373,8 +373,6 @@ type Strategy struct {
 	positionStartedAt      *time.Time
 	positionStartedAtMutex sync.Mutex
 
-	debtQuotaCache *fixedpoint.ExpirableValue
-
 	// metricsCache
 	cancelOrderDurationMetrics         prometheus.Observer
 	aggregatedSignalMetrics            prometheus.Gauge
@@ -513,8 +511,6 @@ func (s *Strategy) Initialize() error {
 
 	s.bidPriceHeartBeat = types.NewPriceHeartBeat(priceUpdateTimeout)
 	s.askPriceHeartBeat = types.NewPriceHeartBeat(priceUpdateTimeout)
-
-	s.debtQuotaCache = fixedpoint.NewExpirable(fixedpoint.Zero, time.Time{})
 
 	s.logger = logrus.WithFields(
 		logrus.Fields{

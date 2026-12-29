@@ -235,8 +235,6 @@ type HedgeMarket struct {
 	tradingCtx    context.Context
 	cancelTrading context.CancelFunc
 
-	debtQuotaCache *fixedpoint.ExpirableValue
-
 	redispatchCallback func(position fixedpoint.Value)
 }
 
