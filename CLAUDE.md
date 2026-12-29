@@ -262,7 +262,8 @@ three are in: Balancer v2 is what the shared interface still waits for.
   `sqrtPriceX96` must be scaled by `10^(decimals0-decimals1)` or a WBTC/USDC
   pool reads 1e-12 off. PancakeSwap's `Swap` event has its own topic, and its
   router is the `SmartRouter`. What a liquidity position traded is in no event:
-  `FillOf` derives it from the price before and after a swap.
+  `FillOf` derives it from the price before and after a swap, and
+  `pkg/strategy/pancakelp` is the strategy built on it.
 
 - **Curve** — `doc/development/defi-curve.md`. Read it before touching
   `pkg/defi/curve`. Only the AddressProvider is hardcoded, at one address on

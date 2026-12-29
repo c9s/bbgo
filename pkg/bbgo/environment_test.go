@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -126,6 +127,25 @@ func TestEnvironment_AddingASessionUnderATakenNamePanics(t *testing.T) {
 	// another name is fine
 	environ.AddExchangeSession("binance_margin", publicSession())
 	assert.Len(t, environ.Sessions(), 2)
+}
+
+// A config with only chain sessions does not pick up the exchange accounts
+// whose keys happen to be in the environment.
+func TestEnvironment_ConfigureExchangeSessions_ChainSessionsOnly(t *testing.T) {
+	t.Setenv("BINANCE_API_KEY", "key")
+	t.Setenv("BINANCE_API_SECRET", "secret")
+	viper.Set("binance-api-key", "key")
+	t.Cleanup(func() { viper.Set("binance-api-key", nil) })
+
+	detected := NewEnvironment()
+	require.NoError(t, detected.ConfigureExchangeSessions(&Config{}))
+	assert.Len(t, detected.Sessions(), 1)
+
+	chainOnly := NewEnvironment()
+	require.NoError(t, chainOnly.ConfigureExchangeSessions(&Config{
+		ChainSessions: map[string]*ChainSession{"testnet": {Chain: "bsc-testnet"}},
+	}))
+	assert.Empty(t, chainOnly.Sessions())
 }
 
 // A backtest adds a simulated session under the name of the live session it

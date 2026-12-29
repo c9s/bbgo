@@ -94,6 +94,9 @@ a session without a key is read-only, which is what the CLI, reconciliation and
 backtesting need. When both a key and an `address` are configured, a mismatch is
 a fatal configuration error — it means the wrong wallet would have been used.
 
+A config with `chainSessions` and no `sessions` creates no exchange session, even
+when the environment holds exchange API keys.
+
 Strategies reach the sessions through the injected `*bbgo.Environment`;
 `ChainSessionMap` is a map type, and `dynamic.ParseStructAndInject` only injects
 pointer, struct and interface fields.
@@ -323,7 +326,7 @@ the chain registry applies, and they use the standard anvil account #0.
 - Private (MEV-protected) submission: the hook exists, the transport does not.
 - Permit2 and signature-based approvals.
 - Pending (mempool) transactions. The block stream only sees sealed blocks.
-- Anything built on the block stream: large-transfer detection, notifications,
-  cursor persistence.
+- Large-transfer detection. For a strategy that builds on the block stream,
+  with notifications and a persisted cursor, see `pkg/strategy/pancakelp`.
 - Notifications and Prometheus metrics for the transaction lifecycle; today it
   only logs.

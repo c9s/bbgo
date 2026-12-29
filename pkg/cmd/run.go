@@ -275,6 +275,8 @@ func runConfig(basectx context.Context, cmd *cobra.Command, userConfig *bbgo.Con
 		<-feedClosed
 	}
 
+	environ.CloseChainSessions()
+
 	return nil
 }
 

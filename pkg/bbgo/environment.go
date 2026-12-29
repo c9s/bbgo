@@ -365,7 +365,8 @@ func (environ *Environment) ConfigureProfiling(config *ProfilingConfig) (err err
 }
 
 // ConfigureExchangeSessions creates the exchange sessions of the config, or
-// the ones found in the environment variables when the config defines none.
+// the ones found in the environment variables when the config defines neither
+// exchange sessions nor chain sessions.
 //
 // In a backtest it creates none. A backtest does not run on the live
 // sessions: it adds a simulated session under the name of each live session it
@@ -376,7 +377,13 @@ func (environ *Environment) ConfigureExchangeSessions(userConfig *Config) error 
 		return nil
 	}
 
-	// if sessions are not defined, we detect the sessions automatically
+	// if sessions are not defined, we detect the sessions automatically.
+	// A config with only chain sessions means it: it must not connect to
+	// whatever exchange account happens to have its keys in the environment.
+	if len(userConfig.Sessions) == 0 && len(userConfig.ChainSessions) > 0 {
+		return nil
+	}
+
 	if len(userConfig.Sessions) == 0 {
 		return environ.AddExchangesByViperKeys()
 	}
