@@ -44,7 +44,7 @@ func TestParseMessage_RecordedPublic(t *testing.T) {
 
 		switch e := e.(type) {
 		case *BookEvent:
-			counts["book_"+e.Event]++
+			counts[e.Channel+"/"+e.Event]++
 			assert.Equal(t, "book", e.Channel)
 			assert.NotEmpty(t, e.Market)
 			assert.NotZero(t, e.Timestamp)
@@ -58,7 +58,7 @@ func TestParseMessage_RecordedPublic(t *testing.T) {
 			}
 
 		case *PublicTradeEvent:
-			counts["trade_"+e.Event]++
+			counts[e.Channel+"/"+e.Event]++
 			assert.Equal(t, "trade", e.Channel)
 			assert.NotEmpty(t, e.Market)
 			assert.NotZero(t, e.Timestamp)
@@ -71,14 +71,14 @@ func TestParseMessage_RecordedPublic(t *testing.T) {
 			}
 
 		case *KLineEvent:
-			counts["kline_"+e.Event]++
+			counts[e.Channel+"/"+e.Event]++
 			k := e.KLine.KLine()
 			assert.Equal(t, "1m", k.Interval.String())
 			assert.Equal(t, int64(59_999), k.EndTime.Time().Sub(k.StartTime.Time()).Milliseconds())
 			assert.True(t, k.Low.Sign() > 0)
 			assert.True(t, k.High.Compare(k.Low) >= 0)
 			if k.Closed {
-				counts["kline_closed"]++
+				counts["kline/closed"]++
 			}
 
 		case *SubscriptionEvent:
@@ -96,9 +96,9 @@ func TestParseMessage_RecordedPublic(t *testing.T) {
 	}
 
 	assert.Equal(t, map[string]int{
-		"book_snapshot": 3, "book_update": 664,
-		"trade_snapshot": 3, "trade_update": 8,
-		"kline_snapshot": 3, "kline_update": 11, "kline_closed": 3,
+		"book/snapshot": 3, "book/update": 664,
+		"trade/snapshot": 3, "trade/update": 8,
+		"kline/snapshot": 3, "kline/update": 11, "kline/closed": 3,
 		"subscribed": 1, "unsubscribed": 1, "error": 1,
 	}, counts)
 }

@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"fmt"
 	"os"
+	"regexp"
 	"sync"
 	"testing"
 	"time"
@@ -24,14 +26,70 @@ import (
 //	# public channels, no credentials needed
 //	TEST_MAX_WS_RECORD=1 go test ./pkg/exchange/max -v -count 1 -run TestRecordStream_Public
 //
-//	# spot user data channels, places small orders: run it on the staging site only
-//	TEST_MAX=1 TEST_MAX_WS_RECORD=1 dotenv -f .env.local.max-staging -- \
-//	  go test ./pkg/exchange/max -v -count 1 -run TestRecordStream_Private
+//	# spot user data channels, places small orders: use a test account only.
+//	# MAX_API_KEY, MAX_API_SECRET, MAX_API_BASE_URL and MAX_API_WS_URL must be set
+//	TEST_MAX=1 TEST_MAX_WS_RECORD=1 go test ./pkg/exchange/max -v -count 1 -run TestRecordStream_Private
 //
-// The private recording holds every order, trade and balance of the account.
-// The committed fixture has its snapshots cut to three entries, do the same
-// before committing a new one.
-const wsFixtureDir = "maxapi/testdata/ws/"
+// Recordings are committed, so a private one is passed through messageSanitizer
+// before it is saved. The snapshots of the committed fixture are also cut to
+// three entries, do the same before committing a new one.
+const (
+	wsFixtureDir       = "maxapi/testdata/ws/"
+	wsPrivateFixture   = "private_spot.jsonl"
+	wsRecordBaseMarket = "BTCUSDT"
+)
+
+// accountFieldPattern matches the fields that identify the recorded account:
+// ids (i, oi), group ids (gi), client order ids (ci), the sub-account (sa) and
+// the balances (av, l, stk).
+var accountFieldPattern = regexp.MustCompile(`"(i|oi|gi|ci|sa|av|l|stk)":("[^"]*"|\d+)`)
+
+// messageSanitizer replaces the account specific values with made-up ones. The
+// same id always gets the same replacement, so orders and trades still match.
+type messageSanitizer struct {
+	ids map[string]int
+}
+
+func (s *messageSanitizer) sanitize(msg []byte) []byte {
+	return accountFieldPattern.ReplaceAllFunc(msg, func(field []byte) []byte {
+		m := accountFieldPattern.FindSubmatch(field)
+		key, value := string(m[1]), string(m[2])
+		switch key {
+		case "sa":
+			value = `"main"`
+		case "av":
+			value = `"1000.12345678"`
+		case "l":
+			value = `"20.5"`
+		case "stk":
+			value = `"300.0"`
+		default:
+			id, ok := s.ids[value]
+			if !ok {
+				if s.ids == nil {
+					s.ids = make(map[string]int)
+				}
+				id = 1001 + len(s.ids)
+				s.ids[value] = id
+			}
+			if value[0] == '"' {
+				value = fmt.Sprintf(`"id-%d"`, id)
+			} else {
+				value = fmt.Sprintf("%d", id)
+			}
+		}
+		return fmt.Appendf(nil, `"%s":%s`, key, value)
+	})
+}
+
+// TestPrivateFixtureIsSanitized fails when a raw recording is about to be committed.
+func TestPrivateFixtureIsSanitized(t *testing.T) {
+	data, err := os.ReadFile(wsFixtureDir + wsPrivateFixture)
+	require.NoError(t, err)
+
+	var s messageSanitizer
+	require.Equal(t, string(s.sanitize(data)), string(data))
+}
 
 type messageRecorder struct {
 	mu       sync.Mutex
@@ -72,7 +130,7 @@ func TestRecordStream_Public(t *testing.T) {
 
 	stream := NewStream(New("", "", ""))
 	stream.SetPublicOnly()
-	for _, symbol := range []string{"BTCUSDT", "ETHUSDT", "USDTTWD"} {
+	for _, symbol := range []string{wsRecordBaseMarket, "ETHUSDT", "USDTTWD"} {
 		stream.Subscribe(types.BookChannel, symbol, types.SubscribeOptions{Depth: types.DepthLevel5})
 		stream.Subscribe(types.MarketTradeChannel, symbol, types.SubscribeOptions{})
 		stream.Subscribe(types.KLineChannel, symbol, types.SubscribeOptions{Interval: types.Interval1m})
@@ -109,7 +167,7 @@ func TestRecordStream_Private(t *testing.T) {
 		t.Skip("MAX api key is not configured")
 	}
 	if os.Getenv("MAX_API_BASE_URL") == "" || os.Getenv("MAX_API_WS_URL") == "" {
-		t.Skip("MAX_API_BASE_URL and MAX_API_WS_URL must point to the staging site, this test places orders")
+		t.Skip("MAX_API_BASE_URL and MAX_API_WS_URL must be set explicitly, this test places orders")
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -118,7 +176,7 @@ func TestRecordStream_Private(t *testing.T) {
 	ex := New(key, secret, "")
 	markets, err := ex.QueryMarkets(ctx)
 	require.NoError(t, err)
-	market, ok := markets["BTCUSDT"]
+	market, ok := markets[wsRecordBaseMarket]
 	require.True(t, ok)
 	ticker, err := ex.QueryTicker(ctx, market.Symbol)
 	require.NoError(t, err)
@@ -159,5 +217,10 @@ func TestRecordStream_Private(t *testing.T) {
 	time.Sleep(5 * time.Second)
 
 	require.NoError(t, stream.Close())
-	rec.save(t, "private_spot.jsonl")
+
+	var sanitizer messageSanitizer
+	for i, m := range rec.messages {
+		rec.messages[i] = sanitizer.sanitize(m)
+	}
+	rec.save(t, wsPrivateFixture)
 }
