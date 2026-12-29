@@ -214,6 +214,7 @@ bbgo chain send --session bsc --to 0x... --amount 0.01
 bbgo chain send --session bsc --to 0x... --amount 25 --token USDT --confirm
 bbgo chain approve --session eth --token USDT --spender 0x... --amount 1000
 bbgo chain approve --session eth --token USDT --spender 0x... --unlimited --confirm
+bbgo chain wrap --session bsc --amount 0.1         # BNB to WBNB, and unwrap for the way back
 ```
 
 A dry run is a real check: it runs the same `eth_call` and `eth_estimateGas` the

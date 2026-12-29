@@ -188,12 +188,25 @@ func call(
 	method string,
 	args ...any,
 ) ([]any, error) {
+	return callAt(ctx, caller, contractABI, address, nil, method, args...)
+}
+
+// callAt is call at a given block, nil being the latest one.
+func callAt(
+	ctx context.Context,
+	caller bind.ContractCaller,
+	contractABI abi.ABI,
+	address common.Address,
+	blockNumber *big.Int,
+	method string,
+	args ...any,
+) ([]any, error) {
 	data, err := contractABI.Pack(method, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode %s: %w", method, err)
 	}
 
-	output, err := caller.CallContract(ctx, ethereum.CallMsg{To: &address, Data: data}, nil)
+	output, err := caller.CallContract(ctx, ethereum.CallMsg{To: &address, Data: data}, blockNumber)
 	if err != nil {
 		return nil, fmt.Errorf("%s on %s failed: %w", method, address.Hex(), err)
 	}

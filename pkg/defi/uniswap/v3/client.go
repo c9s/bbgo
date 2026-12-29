@@ -203,6 +203,21 @@ func (c *Client) PoolAddress(
 	return asAddress(values, 0)
 }
 
+// PoolOf returns the pool of a pair at one fee tier, or ErrNoPool.
+func (c *Client) PoolOf(ctx context.Context, tokenA, tokenB common.Address, fee uint32) (*Pool, error) {
+	address, err := c.PoolAddress(ctx, tokenA, tokenB, fee)
+	if err != nil {
+		return nil, err
+	}
+
+	if address == (common.Address{}) {
+		return nil, fmt.Errorf("%w: %s / %s at fee %d on %s",
+			ErrNoPool, tokenA.Hex(), tokenB.Hex(), fee, c.deployment.Name)
+	}
+
+	return c.Pool(ctx, address)
+}
+
 var poolStateMethods = []string{"slot0", "liquidity", "token0", "token1", "fee", "tickSpacing"}
 
 // Pool reads the full state of one pool in a single batched call.

@@ -234,7 +234,7 @@ dropped socket is backfilled and reorgs are reported. Read the "Block stream"
 section of the guide before building a watcher on it.
 
 Exercise it with `bbgo chain info | balance | allowance | stream`, and the write commands
-`bbgo chain send | approve`, which simulate unless `--confirm` is passed — no
+`bbgo chain send | approve | wrap | unwrap`, which simulate unless `--confirm` is passed — no
 database and no exchange API key needed.
 
 ## DeFi Protocol Adapters
@@ -260,7 +260,9 @@ three are in: Balancer v2 is what the shared interface still waits for.
   package's ABI although it is `nonpayable` on chain, so it can be quoted with
   `eth_call`. The fee ladders differ: Uniswap has 0.3%, PancakeSwap has 0.25%.
   `sqrtPriceX96` must be scaled by `10^(decimals0-decimals1)` or a WBTC/USDC
-  pool reads 1e-12 off.
+  pool reads 1e-12 off. PancakeSwap's `Swap` event has its own topic, and its
+  router is the `SmartRouter`. What a liquidity position traded is in no event:
+  `FillOf` derives it from the price before and after a swap.
 
 - **Curve** — `doc/development/defi-curve.md`. Read it before touching
   `pkg/defi/curve`. Only the AddressProvider is hardcoded, at one address on
@@ -273,9 +275,9 @@ three are in: Balancer v2 is what the shared interface still waits for.
   price it cannot honour — and the approval goes to the pool, because Curve has
   no router.
 
-Exercise them with `bbgo aave market | account`, `bbgo uniswap pools | quote`
+Exercise them with `bbgo aave market | account`, `bbgo uniswap pools | quote | positions`
 and `bbgo curve pools | pool | quote`, plus the write commands
-`bbgo aave supply | withdraw | borrow | repay`, `bbgo uniswap swap` and
+`bbgo aave supply | withdraw | borrow | repay`, `bbgo uniswap swap | mint | withdraw` and
 `bbgo curve swap`, which all need `--confirm`.
 
 ## Bitcoin Layer

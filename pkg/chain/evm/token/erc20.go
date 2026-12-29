@@ -49,6 +49,23 @@ func mustParseABI(s string) abi.ABI {
 	return parsed
 }
 
+// wrappedNativeABI is what WETH, WBNB and WPOL add to an ERC20.
+var wrappedNativeABI = mustParseABI(`[
+  {"inputs":[],"name":"deposit","outputs":[],"stateMutability":"payable","type":"function"},
+  {"inputs":[{"name":"wad","type":"uint256"}],"name":"withdraw","outputs":[],"stateMutability":"nonpayable","type":"function"}
+]`)
+
+// WrapCallData encodes the deposit of a wrapped native token. The amount to
+// wrap is the value of the transaction.
+func WrapCallData() ([]byte, error) {
+	return wrappedNativeABI.Pack("deposit")
+}
+
+// UnwrapCallData encodes the withdrawal of amount of a wrapped native token.
+func UnwrapCallData(amount *big.Int) ([]byte, error) {
+	return wrappedNativeABI.Pack("withdraw", amount)
+}
+
 // ERC20ABI returns the minimal ERC20 ABI used by this package.
 func ERC20ABI() abi.ABI {
 	return erc20ABI
