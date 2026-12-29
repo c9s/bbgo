@@ -235,7 +235,9 @@ type HedgeMarket struct {
 	tradingCtx    context.Context
 	cancelTrading context.CancelFunc
 
-	debtQuotaCache *fixedpoint.ExpirableValue
+	// maxAccountLeverage is the strategy-level maxHedgeAccountLeverage. It limits
+	// the debt in addition to the per-market MaxLeverage.
+	maxAccountLeverage fixedpoint.Value
 
 	redispatchCallback func(position fixedpoint.Value)
 }
@@ -330,6 +332,8 @@ func NewHedgeMarket(
 		connectivity: connectivity,
 
 		positionExposure: bbgo.NewPositionExposure(symbol),
+
+		maxAccountLeverage: strategy.MaxHedgeAccountLeverage,
 
 		// default to taker fee mode for backward compatibility
 		priceFeeMode: FeeModeTaker,
@@ -763,18 +767,7 @@ func (m *HedgeMarket) canHedge(
 
 	// for margin account, we need to check if the margin level is sufficient
 	if m.session.Margin {
-		// a simple check to ensure the account is not in danger of liquidation
-		minMarginLevel := m.MinMarginLevel
-		if minMarginLevel.IsZero() {
-			minMarginLevel = defaultMinMarginLevel
-		}
-
-		maxLeverage := m.MaxLeverage
-		if maxLeverage.IsZero() {
-			maxLeverage = defaultMaxLeverage
-		}
-
-		canHedge, quota := m.allowMarginHedge(m.session, minMarginLevel, maxLeverage, side, price)
+		canHedge, quota := m.allowMarginHedge(ctx, m.session, side, price)
 		if !canHedge {
 			return false, fixedpoint.Zero, nil
 		}
@@ -823,42 +816,63 @@ func (m *HedgeMarket) canHedge(
 	return true, quantity, nil
 }
 
+// marginLimits returns the per-market margin limits, with the defaults applied.
+func (m *HedgeMarket) marginLimits() (minMarginLevel, maxLeverage fixedpoint.Value) {
+	minMarginLevel = m.MinMarginLevel
+	if minMarginLevel.IsZero() {
+		minMarginLevel = defaultMinMarginLevel
+	}
+
+	maxLeverage = m.MaxLeverage
+	if maxLeverage.IsZero() {
+		maxLeverage = defaultMaxLeverage
+	}
+
+	return minMarginLevel, maxLeverage
+}
+
 func (m *HedgeMarket) allowMarginHedge(
+	ctx context.Context,
 	session *bbgo.ExchangeSession,
-	minMarginLevel, maxLeverage fixedpoint.Value,
 	side types.SideType,
 	price fixedpoint.Value,
 ) (bool, fixedpoint.Value) {
 	zero := fixedpoint.Zero
 
 	account := session.GetAccount()
-	if account.MarginLevel.IsZero() || minMarginLevel.IsZero() {
+	if account.MarginLevel.IsZero() || price.IsZero() {
 		return false, zero
 	}
+
+	minMarginLevel, _ := m.marginLimits()
 
 	// if the margin level is lower than the minimal margin level,
 	// we need to repay the debt first
 	if account.MarginLevel.Sign() > 0 && account.MarginLevel.Compare(minMarginLevel) < 0 {
 		// check if we can repay the debt via available balance (the reverse side)
-		if tryToRepayDebts(context.Background(), session) {
-			return m.allowMarginHedge(session, minMarginLevel, maxLeverage, side, price)
+		if tryToRepayDebts(ctx, session) {
+			return m.allowMarginHedge(ctx, session, side, price)
 		}
 
 		swapQty, canSwap := canSwapDebtOnSide(m.market, account.Balances(), side, price)
 		if canSwap {
 			return true, swapQty
 		}
+
+		// never add debt below the minimal margin level
+		return false, zero
 	}
 
 	// if the margin level is higher than the minimal margin level,
 	// we can hedge the position, but we need to check the debt quota
-	// debtQuota is the quota with minimal margin level
 	debtQuota := m.getDebtQuota()
 	if debtQuota.Sign() <= 0 {
-		return false, zero
-	}
+		// no more debt is allowed, but we can still trade the available balance
+		// against the existing debt, which needs no new borrowing.
+		if swapQty, canSwap := canSwapDebtOnSide(m.market, account.Balances(), side, price); canSwap {
+			return true, swapQty
+		}
 
-	if price.IsZero() {
 		return false, zero
 	}
 
@@ -872,15 +886,12 @@ func (m *HedgeMarket) allowMarginHedge(
 	}
 }
 
-// margin level = totalValue / totalDebtValue * MMR (maintenance margin ratio)
-// on binance:
-// - MMR with 10x leverage = 5%
-// - MMR with 5x leverage = 9%
-// - MMR with 3x leverage = 10%
+// getDebtQuota returns how much more debt (in USD) this hedge market can take, limited by
+// its own MinMarginLevel and MaxLeverage, and the strategy-level max account leverage.
 func (m *HedgeMarket) getDebtQuota() fixedpoint.Value {
 	var debtQuota = fixedpoint.Zero
 
-	wh := sessionworker.Get(m.session, "debt-quota")
+	wh := sessionworker.Get(m.session, debtQuotaWorkerID)
 	if wh == nil {
 		m.logger.Warnf("debt quota worker handle is nil, return zero debt quota")
 		return debtQuota
@@ -893,8 +904,10 @@ func (m *HedgeMarket) getDebtQuota() fixedpoint.Value {
 	}
 
 	if rst, ok := val.(*DebtQuotaResult); ok {
-		m.logger.Infof("debtQuota: %+v", rst)
-		debtQuota = rst.AmountInQuote
+		minMarginLevel, maxLeverage := m.marginLimits()
+		debtQuota = rst.Quota(minMarginLevel, maxLeverage, m.maxAccountLeverage)
+		m.logger.Infof("debtQuota: %s, minMarginLevel: %s, maxLeverage: %s, maxAccountLeverage: %s, account: %+v",
+			debtQuota.String(), minMarginLevel.String(), maxLeverage.String(), m.maxAccountLeverage.String(), rst)
 	} else {
 		m.logger.Warnf("debt quota worker value is not type DebtQuotaResult, return zero debt quota")
 		return debtQuota

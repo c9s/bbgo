@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -325,7 +326,9 @@ type Strategy struct {
 
 	askPriceHeartBeat, bidPriceHeartBeat *types.PriceHeartBeat
 
-	accountValueCalculator *bbgo.AccountValueCalculator
+	// hedgeAccountSessions is the main hedge session and the other margin sessions used by
+	// the hedge markets. It is set once in CrossRun, after the hedge markets are initialized.
+	hedgeAccountSessions []*bbgo.ExchangeSession
 
 	lastPrice fixedpoint.MutexValue
 
@@ -372,8 +375,6 @@ type Strategy struct {
 
 	positionStartedAt      *time.Time
 	positionStartedAtMutex sync.Mutex
-
-	debtQuotaCache *fixedpoint.ExpirableValue
 
 	// metricsCache
 	cancelOrderDurationMetrics         prometheus.Observer
@@ -513,8 +514,6 @@ func (s *Strategy) Initialize() error {
 
 	s.bidPriceHeartBeat = types.NewPriceHeartBeat(priceUpdateTimeout)
 	s.askPriceHeartBeat = types.NewPriceHeartBeat(priceUpdateTimeout)
-
-	s.debtQuotaCache = fixedpoint.NewExpirable(fixedpoint.Zero, time.Time{})
 
 	s.logger = logrus.WithFields(
 		logrus.Fields{
@@ -928,10 +927,10 @@ func (s *Strategy) allowMarginHedge(
 
 	// debtQuota is the quota with minimal margin level
 	var debtQuota = fixedpoint.Zero
-	if workerHandle := sessionworker.Get(session, "debt-quota"); workerHandle != nil {
+	if workerHandle := sessionworker.Get(session, debtQuotaWorkerID); workerHandle != nil {
 		if val := workerHandle.Value(); val != nil {
 			if rst, ok := val.(*DebtQuotaResult); ok {
-				debtQuota = rst.AmountInQuote
+				debtQuota = rst.Quota(minMarginLevel, maxHedgeAccountLeverage)
 			} else {
 				s.logger.Warnf("unable to assert debt quota result from session: %+v", val)
 			}
@@ -2762,19 +2761,54 @@ func (s *Strategy) accountUpdater(ctx context.Context) {
 			return
 
 		case <-ticker.C:
-			if _, err := s.hedgeSession.UpdateAccount(ctx); err != nil {
-				s.logger.WithError(err).Errorf("unable to update account")
-			}
-
-			if err := s.accountValueCalculator.UpdatePrices(ctx); err != nil {
-				s.logger.WithError(err).Errorf("unable to update account value with prices")
-				return
-			}
-
-			netValue := s.accountValueCalculator.NetValue()
-			s.logger.Infof("hedge session net value ~= %f USD", netValue.Float64())
+			s.updateHedgeAccounts(ctx)
 		}
 	}
+}
+
+// updateHedgeAccounts refreshes the account and the prices of every hedge session.
+// An error on one session does not stop the others from being updated.
+func (s *Strategy) updateHedgeAccounts(ctx context.Context) {
+	for _, session := range s.hedgeAccountSessions {
+		if _, err := session.UpdateAccount(ctx); err != nil {
+			s.logger.WithError(err).Errorf("unable to update account of session %s", session.Name)
+		}
+
+		calculator := session.GetAccountValueCalculator()
+		if err := calculator.UpdatePrices(ctx); err != nil {
+			s.logger.WithError(err).Errorf("unable to update account value with prices of session %s", session.Name)
+			continue
+		}
+
+		s.logger.Infof("hedge session %s net value ~= %f USD", session.Name, calculator.NetValue().Float64())
+	}
+}
+
+// collectHedgeAccountSessions returns the main hedge session and every other margin session
+// used by the split hedge or synthetic hedge markets, without duplicates.
+// The hedge markets must be initialized before calling this.
+func (s *Strategy) collectHedgeAccountSessions() []*bbgo.ExchangeSession {
+	sessions := []*bbgo.ExchangeSession{s.hedgeSession}
+
+	var hedgeMarkets []*HedgeMarket
+	if s.SplitHedge != nil && s.SplitHedge.Enabled {
+		for _, m := range s.SplitHedge.hedgeMarketInstances {
+			hedgeMarkets = append(hedgeMarkets, m)
+		}
+	} else if s.SyntheticHedge != nil && s.SyntheticHedge.Enabled {
+		hedgeMarkets = s.SyntheticHedge.sourceMarkets()
+		if s.SyntheticHedge.fiatMarket != nil {
+			hedgeMarkets = append(hedgeMarkets, s.SyntheticHedge.fiatMarket)
+		}
+	}
+
+	for _, m := range hedgeMarkets {
+		if m.session.Margin && !slices.Contains(sessions, m.session) {
+			sessions = append(sessions, m.session)
+		}
+	}
+
+	return sessions
 }
 
 func (s *Strategy) houseCleanWorker(ctx context.Context) {
@@ -3054,13 +3088,6 @@ func (s *Strategy) CrossRun(
 
 	s.Position.UpdateMetrics(nil)
 	bbgo.Notify("xmaker: %s position is restored", s.Symbol, s.Position)
-
-	debtQuotaWorker := &DebtQuotaWorker{
-		logger:         s.logger,
-		minMarginLevel: s.MinMarginLevel,
-		maxLeverage:    s.MaxHedgeAccountLeverage,
-	}
-	sessionworker.Start(ctx, s.hedgeSession, "debt-quota", debtQuotaWorker)
 
 	// restore position into the position exposure
 	s.logger.Infof("restoring position into the exposure: %s", s.Position.GetBase().String())
@@ -3411,9 +3438,16 @@ func (s *Strategy) CrossRun(
 		time.Sleep(delayDuration)
 	}
 
-	s.accountValueCalculator = s.hedgeSession.GetAccountValueCalculator()
-	if err := s.accountValueCalculator.UpdatePrices(ctx); err != nil {
-		return err
+	s.hedgeAccountSessions = s.collectHedgeAccountSessions()
+	for _, session := range s.hedgeAccountSessions {
+		if err := session.GetAccountValueCalculator().UpdatePrices(ctx); err != nil {
+			return fmt.Errorf("unable to update prices of session %s: %w", session.Name, err)
+		}
+
+		if session.Margin {
+			// the worker is shared by all strategy instances using the same session
+			sessionworker.Start(ctx, session, debtQuotaWorkerID, &DebtQuotaWorker{logger: s.logger})
+		}
 	}
 
 	s.sourceUserDataConnectivity = s.hedgeSession.UserDataConnectivity
