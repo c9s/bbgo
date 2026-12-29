@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/c9s/bbgo/pkg/exchange/bitfinex/bfxapi"
+	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
 )
 
@@ -23,25 +25,41 @@ const insertBatchSize = 150
 // FundingTrade is a public funding trade of Bitfinex, i.e. the market data and not the trades of an account.
 type FundingTrade struct {
 	ID   int64
-	Time time.Time
+	Time types.Time
 
 	// Amount is signed as Bitfinex returns it: positive for bought, negative for sold
-	Amount float64
+	Amount fixedpoint.Value
 
 	// Rate is the daily rate
-	Rate float64
+	Rate fixedpoint.Value
 
 	// Period is the loan period in days
 	Period int
 }
 
-// fundingTradeRow scans the time with types.Time since sqlite3 returns DATETIME(3) columns as strings
+// fundingTradeRow reads the decimals as float64, which is what sqlite3 returns. They are not scanned into
+// fixedpoint.Value directly, because it truncates: 0.00000003 would be read as 0.00000002.
 type fundingTradeRow struct {
 	ID     int64      `db:"trade_id"`
 	Time   types.Time `db:"time"`
 	Amount float64    `db:"amount"`
 	Rate   float64    `db:"rate"`
 	Period int        `db:"period"`
+}
+
+func (r fundingTradeRow) toFundingTrade() (t FundingTrade, err error) {
+	t = FundingTrade{ID: r.ID, Time: types.Time(r.Time.Time().UTC()), Period: r.Period}
+	if t.Amount, err = roundToFixedpoint(r.Amount); err != nil {
+		return t, err
+	}
+
+	t.Rate, err = roundToFixedpoint(r.Rate)
+	return t, err
+}
+
+// roundToFixedpoint rounds f to the 8 decimals Bitfinex uses for the funding rates and amounts
+func roundToFixedpoint(f float64) (fixedpoint.Value, error) {
+	return fixedpoint.NewFromString(strconv.FormatFloat(f, 'f', 8, 64))
 }
 
 // FundingTradeService syncs and queries the public funding trades of Bitfinex.
@@ -152,7 +170,7 @@ func (s *FundingTradeService) Insert(ctx context.Context, symbol string, trades 
 		args := make([]any, 0, len(batch)*6)
 		for _, t := range batch {
 			placeholders = append(placeholders, "(?, ?, ?, ?, ?, ?)")
-			args = append(args, symbol, t.ID, t.Amount, t.Rate, t.Period, t.Time.UTC())
+			args = append(args, symbol, t.ID, t.Amount, t.Rate, t.Period, t.Time.Time().UTC())
 		}
 
 		query := verb + " INTO bitfinex_public_funding_trades (symbol, trade_id, amount, rate, period, `time`) VALUES " +
@@ -201,7 +219,12 @@ func (s *FundingTradeService) Query(ctx context.Context, symbol string, since, u
 			return nil, err
 		}
 
-		trades = append(trades, FundingTrade{ID: r.ID, Time: r.Time.Time().UTC(), Amount: r.Amount, Rate: r.Rate, Period: r.Period})
+		t, err := r.toFundingTrade()
+		if err != nil {
+			return nil, err
+		}
+
+		trades = append(trades, t)
 	}
 
 	return trades, rows.Err()

@@ -28,8 +28,29 @@ func init() {
 	bbgo.RegisterStrategy(ID, &Strategy{})
 }
 
-// FundingTrade is a public funding trade
-type FundingTrade = bfxservice.FundingTrade
+// FundingTrade is a public funding trade in the form the analysis works on: the statistics
+// (the weighted percentiles and the volume shares) are computed in float64.
+type FundingTrade struct {
+	ID   int64
+	Time time.Time
+
+	// Amount is the absolute volume
+	Amount float64
+
+	// Rate is the daily rate
+	Rate   float64
+	Period int
+}
+
+func toFundingTrade(t bfxservice.FundingTrade) FundingTrade {
+	return FundingTrade{
+		ID:     t.ID,
+		Time:   t.Time.Time(),
+		Amount: t.Amount.Abs().Float64(),
+		Rate:   t.Rate.Float64(),
+		Period: t.Period,
+	}
+}
 
 // Strategy lends the funding wallet capital on Bitfinex in two tiers:
 //   - the high rate tier parks a part of the capital in the high rate zone found from the public funding trade history,
@@ -341,7 +362,7 @@ func (s *Strategy) syncTrades(ctx context.Context) error {
 			from = s.trades[n-1].Time
 		}
 
-		return s.syncer.Forward(ctx, from, func(trades []FundingTrade) error {
+		return s.syncer.Forward(ctx, from, func(trades []bfxservice.FundingTrade) error {
 			s.appendTrades(trades)
 			return nil
 		})
@@ -373,8 +394,7 @@ func (s *Strategy) syncTrades(ctx context.Context) error {
 }
 
 // appendTrades appends the trades sorted by time, and skips the ones already in the history.
-// The analysis works on the volume, so the signed amounts are converted to the absolute ones.
-func (s *Strategy) appendTrades(trades []FundingTrade) {
+func (s *Strategy) appendTrades(trades []bfxservice.FundingTrade) {
 	var last time.Time
 	known := make(map[int64]struct{})
 	if n := len(s.trades); n > 0 {
@@ -385,12 +405,11 @@ func (s *Strategy) appendTrades(trades []FundingTrade) {
 	}
 
 	for _, t := range trades {
-		if _, ok := known[t.ID]; ok || t.Time.Before(last) {
+		if _, ok := known[t.ID]; ok || t.Time.Time().Before(last) {
 			continue
 		}
 
-		t.Amount = math.Abs(t.Amount)
-		s.trades = append(s.trades, t)
+		s.trades = append(s.trades, toFundingTrade(t))
 	}
 }
 

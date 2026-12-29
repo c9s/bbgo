@@ -9,6 +9,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/c9s/bbgo/pkg/exchange/bitfinex/bfxapi"
+	"github.com/c9s/bbgo/pkg/types"
 )
 
 // maxTradePageLimit is the max number of trades returned by the public trades endpoint per request
@@ -127,9 +128,9 @@ func (s *FundingTradeSyncer) walk(
 func toFundingTrade(pt bfxapi.PublicFundingTrade) FundingTrade {
 	return FundingTrade{
 		ID:     pt.ID,
-		Time:   pt.CreatedAt.Time(),
-		Amount: pt.Amount.Float64(),
-		Rate:   pt.Rate.Float64(),
+		Time:   types.Time(pt.CreatedAt),
+		Amount: pt.Amount,
+		Rate:   pt.Rate,
 		Period: pt.Period,
 	}
 }

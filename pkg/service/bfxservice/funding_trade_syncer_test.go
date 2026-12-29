@@ -15,20 +15,32 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/c9s/bbgo/pkg/exchange/bitfinex/bfxapi"
+	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/testing/httptesting"
+	"github.com/c9s/bbgo/pkg/types"
 )
+
+// number rounds to 8 decimals, unlike fixedpoint.NewFromFloat which truncates
+func number(f float64) fixedpoint.Value {
+	v, err := roundToFixedpoint(f)
+	if err != nil {
+		panic(err)
+	}
+
+	return v
+}
 
 var t0 = time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 
 // testTrades has the trades 3, 4, 5 at the same millisecond across the boundary of the 3-trade pages
 var testTrades = []FundingTrade{
-	{ID: 1, Time: t0, Amount: 100, Rate: 0.0001, Period: 2},
-	{ID: 2, Time: t0.Add(time.Second), Amount: -100, Rate: 0.0001, Period: 2},
-	{ID: 3, Time: t0.Add(2 * time.Second), Amount: 100, Rate: 0.0001, Period: 2},
-	{ID: 4, Time: t0.Add(2 * time.Second), Amount: 100, Rate: 0.0001, Period: 2},
-	{ID: 5, Time: t0.Add(2 * time.Second), Amount: 100, Rate: 0.0001, Period: 2},
-	{ID: 6, Time: t0.Add(3 * time.Second), Amount: 100, Rate: 0.0002, Period: 30},
-	{ID: 7, Time: t0.Add(4 * time.Second), Amount: 100, Rate: 0.0003, Period: 120},
+	{ID: 1, Time: types.Time(t0), Amount: number(100), Rate: number(0.0001), Period: 2},
+	{ID: 2, Time: types.Time(t0.Add(time.Second)), Amount: number(-100), Rate: number(0.0001), Period: 2},
+	{ID: 3, Time: types.Time(t0.Add(2 * time.Second)), Amount: number(100), Rate: number(0.0001), Period: 2},
+	{ID: 4, Time: types.Time(t0.Add(2 * time.Second)), Amount: number(100), Rate: number(0.0001), Period: 2},
+	{ID: 5, Time: types.Time(t0.Add(2 * time.Second)), Amount: number(100), Rate: number(0.0001), Period: 2},
+	{ID: 6, Time: types.Time(t0.Add(3 * time.Second)), Amount: number(100), Rate: number(0.0002), Period: 30},
+	{ID: 7, Time: types.Time(t0.Add(4 * time.Second)), Amount: number(100), Rate: number(0.0003), Period: 120},
 }
 
 // mockExchange serves the public funding trades like Bitfinex does: start and end are inclusive,
@@ -63,19 +75,19 @@ func (m *mockExchange) syncer(t *testing.T) *FundingTradeSyncer {
 
 		rows := [][]any{}
 		for _, tr := range trades {
-			if tr.Time.UnixMilli() < start || len(rows) == limit {
+			if tr.Time.Time().UnixMilli() < start || len(rows) == limit {
 				continue
 			}
 
 			if end := query.Get("end"); end != "" {
 				endMs, err := strconv.ParseInt(end, 10, 64)
 				require.NoError(t, err)
-				if tr.Time.UnixMilli() > endMs {
+				if tr.Time.Time().UnixMilli() > endMs {
 					continue
 				}
 			}
 
-			rows = append(rows, []any{tr.ID, tr.Time.UnixMilli(), tr.Amount, tr.Rate, tr.Period})
+			rows = append(rows, []any{tr.ID, tr.Time.Time().UnixMilli(), tr.Amount.Float64(), tr.Rate.Float64(), tr.Period})
 		}
 
 		return httptesting.BuildResponseJson(http.StatusOK, rows), nil
@@ -112,7 +124,7 @@ func TestFundingTradeSyncer(t *testing.T) {
 		m := &mockExchange{trades: testTrades}
 		require.NoError(t, m.syncer(t).Forward(ctx, t0, collect))
 		assert.Equal(t, []int64{1, 2, 3, 4, 5, 6, 7}, idsOf(got))
-		assert.Equal(t, -100.0, got[1].Amount, "the sign is kept")
+		assert.Equal(t, number(-100), got[1].Amount, "the sign is kept")
 	})
 
 	t.Run("forward from since", func(t *testing.T) {

@@ -11,7 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/c9s/bbgo/pkg/exchange/bitfinex/bfxapi"
+	"github.com/c9s/bbgo/pkg/fixedpoint"
 	sqlite3Migrations "github.com/c9s/bbgo/pkg/migrations/sqlite3"
+	"github.com/c9s/bbgo/pkg/types"
 )
 
 func newTestService(ctx context.Context, t *testing.T) *FundingTradeService {
@@ -37,6 +39,20 @@ func storedIDs(ctx context.Context, t *testing.T, s *FundingTradeService) []int6
 	trades, err := s.Query(ctx, "fUST", time.Time{}, time.Time{})
 	require.NoError(t, err)
 	return idsOf(trades)
+}
+
+// assertTrades compares by value: the scanned times could have another location, and the
+// decimals of the dnum build another representation.
+func assertTrades(t *testing.T, expected, actual []FundingTrade) {
+	require.Len(t, actual, len(expected))
+	for i, e := range expected {
+		a := actual[i]
+		assert.Equal(t, e.ID, a.ID)
+		assert.True(t, e.Time.Time().Equal(a.Time.Time()), "time of %d: %s != %s", e.ID, e.Time, a.Time)
+		assert.Equal(t, e.Amount.String(), a.Amount.String())
+		assert.Equal(t, e.Rate.String(), a.Rate.String())
+		assert.Equal(t, e.Period, a.Period)
+	}
 }
 
 func TestFundingTradeService_InsertAndQuery(t *testing.T) {
@@ -68,7 +84,7 @@ func TestFundingTradeService_InsertAndQuery(t *testing.T) {
 
 	all, err := s.Query(ctx, "fUST", t0, time.Time{})
 	require.NoError(t, err)
-	assert.Equal(t, testTrades, all)
+	assertTrades(t, testTrades, all)
 
 	// until is exclusive
 	some, err := s.Query(ctx, "fUST", t0.Add(time.Second), t0.Add(3*time.Second))
@@ -78,7 +94,7 @@ func TestFundingTradeService_InsertAndQuery(t *testing.T) {
 	// more than one batch
 	var many []FundingTrade
 	for i := range insertBatchSize*2 + 1 {
-		many = append(many, FundingTrade{ID: int64(100 + i), Time: t0.Add(time.Duration(i) * time.Millisecond), Amount: 1, Rate: 0.0001, Period: 2})
+		many = append(many, FundingTrade{ID: int64(100 + i), Time: types.Time(t0.Add(time.Duration(i) * time.Millisecond)), Amount: number(1), Rate: number(0.0001), Period: 2})
 	}
 
 	n, err = s.Insert(ctx, "fETH", many)
@@ -87,7 +103,19 @@ func TestFundingTradeService_InsertAndQuery(t *testing.T) {
 
 	stored, err := s.Query(ctx, "fETH", t0, time.Time{})
 	require.NoError(t, err)
-	assert.Equal(t, many, stored, "sub-second times are stored and sorted correctly")
+	assertTrades(t, many, stored)
+
+	// the decimals are read back exactly, not truncated
+	large := []FundingTrade{
+		{ID: 1, Time: types.Time(t0), Amount: fixedpoint.MustNewFromString("-63662262.62662728"), Rate: fixedpoint.MustNewFromString("0.00749918"), Period: 120},
+		{ID: 2, Time: types.Time(t0), Amount: fixedpoint.One, Rate: fixedpoint.MustNewFromString("0.00000003"), Period: 2},
+	}
+	_, err = s.Insert(ctx, "fUSD", large)
+	require.NoError(t, err)
+
+	stored, err = s.Query(ctx, "fUSD", t0, time.Time{})
+	require.NoError(t, err)
+	assertTrades(t, large, stored)
 }
 
 func TestFundingTradeService_Sync(t *testing.T) {
