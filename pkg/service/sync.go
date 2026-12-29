@@ -12,6 +12,8 @@ import (
 	log "github.com/sirupsen/logrus"
 
 	"github.com/c9s/bbgo/pkg/cache"
+	"github.com/c9s/bbgo/pkg/exchange/bitfinex/bfxapi"
+	"github.com/c9s/bbgo/pkg/service/bfxservice"
 	"github.com/c9s/bbgo/pkg/types"
 	"github.com/c9s/bbgo/pkg/util"
 )
@@ -30,6 +32,8 @@ type SyncService struct {
 
 	// MarginInterestValuationService, when set, values the synced margin interests in USDT
 	MarginInterestValuationService *MarginInterestValuationService
+
+	BitfinexFundingTradeService *bfxservice.FundingTradeService
 }
 
 // SyncSessionSymbols syncs the trades from the given exchange session
@@ -138,6 +142,34 @@ func (s *SyncService) syncMarginFeeAssetInterests(
 
 	log.Infof("[MarginService] syncing %s margin interests paid in %s...", exchange.Name(), fee)
 	return s.MarginService.SyncInterests(ctx, exchange, sessionName, fee, startTime)
+}
+
+// SyncBitfinexFundingTrades syncs the public funding trades of the funding symbols (e.g. fUST),
+// and does nothing if exchange is not Bitfinex. The trades are market data: they don't depend
+// on the account, so the wallets of the session are not checked.
+func (s *SyncService) SyncBitfinexFundingTrades(
+	ctx context.Context, exchange types.Exchange, startTime time.Time, symbols ...string,
+) error {
+	if exchange.Name() != types.ExchangeBitfinex || len(symbols) == 0 {
+		return nil
+	}
+
+	provider, ok := exchange.(interface{ GetApiClient() *bfxapi.Client })
+	if !ok {
+		return fmt.Errorf("exchange %T does not provide the bitfinex api client", exchange)
+	}
+
+	for _, symbol := range symbols {
+		log.Infof("syncing %s %s public funding trades since %s...", exchange.Name(), symbol, startTime)
+		n, err := s.BitfinexFundingTradeService.Sync(ctx, provider.GetApiClient(), symbol, startTime)
+		if err != nil {
+			return err
+		}
+
+		log.Infof("synced %d %s %s public funding trades", n, exchange.Name(), symbol)
+	}
+
+	return nil
 }
 
 func (s *SyncService) SyncRewardHistory(ctx context.Context, exchange types.Exchange, startTime time.Time) error {

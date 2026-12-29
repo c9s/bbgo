@@ -30,6 +30,7 @@ import (
 	"github.com/c9s/bbgo/pkg/notifier/telegramnotifier"
 	"github.com/c9s/bbgo/pkg/rpcexport"
 	"github.com/c9s/bbgo/pkg/service"
+	"github.com/c9s/bbgo/pkg/service/bfxservice"
 	googleservice "github.com/c9s/bbgo/pkg/service/google"
 	"github.com/c9s/bbgo/pkg/slack/slacklog"
 	"github.com/c9s/bbgo/pkg/types"
@@ -304,6 +305,8 @@ func (environ *Environment) ConfigureDatabaseDriver(
 		WithdrawService: &service.WithdrawService{DB: db},
 		DepositService:  &service.DepositService{DB: db},
 		FuturesService:  service.NewFuturesService(db),
+
+		BitfinexFundingTradeService: &bfxservice.FundingTradeService{DB: db},
 
 		MarginInterestValuationService: environ.MarginInterestValuationService,
 	}
@@ -749,6 +752,12 @@ func (environ *Environment) syncWithUserConfig(ctx context.Context, userConfig *
 				userConfig.Sync.MarginAssets...); err != nil {
 				return err
 			}
+		}
+
+		if err := environ.SyncService.SyncBitfinexFundingTrades(
+			ctx, session.Exchange, since, userConfig.Sync.FundingTradeSymbols...,
+		); err != nil {
+			return err
 		}
 	}
 

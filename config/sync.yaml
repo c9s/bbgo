@@ -61,6 +61,15 @@ sync:
   marginAssets:
   - USDT
 
+  # fundingTradeSymbols syncs the public funding trades of the listed symbols on the Bitfinex sessions
+  # into bitfinex_public_funding_trades. It's the market data for the back-testing of the funding strategies,
+  # not the funding trades of your account, so no funding wallet or API key permission is needed.
+  # The first sync goes back to "since" at 10000 trades per 4 seconds, and it blocks the start of "bbgo run",
+  # run "bbgo sync" first when "since" is far away.
+  # fundingTradeSymbols:
+  # - fUST
+  # - fUSD
+
   depositHistory: true
   rewardHistory: true
   withdrawHistory: true
