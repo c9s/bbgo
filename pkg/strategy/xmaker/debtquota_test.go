@@ -4,6 +4,7 @@ package xmaker
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -205,4 +206,70 @@ func TestDebtQuotaWorker_calculate(t *testing.T) {
 	rst = w.calculate(session)
 	assert.True(t, rst.DebtValue.IsZero())
 	assert.Equal(t, Number(999.0), rst.MarginLevel)
+}
+
+func TestStrategy_collectHedgeAccountSessions(t *testing.T) {
+	spot, _ := newMarginTestSession(t, "coinbase", 0)
+	spot.Margin = false
+	spot2, _ := newMarginTestSession(t, "kraken", 0)
+	spot2.Margin = false
+	margin, _ := newMarginTestSession(t, "binance", 4.0, quoteDebtBalance())
+
+	market := func(session *bbgo.ExchangeSession) *HedgeMarket {
+		return newMarginTestHedgeMarket(session, HedgeMarketConfig{}, strategyWithMaxLeverage(3.0))
+	}
+
+	t.Run("simple hedge", func(t *testing.T) {
+		s := &Strategy{hedgeSession: margin}
+		assert.Equal(t, []*bbgo.ExchangeSession{margin}, s.collectHedgeAccountSessions())
+	})
+
+	t.Run("margin split hedge market with a spot main session", func(t *testing.T) {
+		s := &Strategy{hedgeSession: spot}
+		s.SplitHedge = &SplitHedge{Enabled: true, hedgeMarketInstances: map[string]*HedgeMarket{
+			"coinbase": market(spot), "kraken": market(spot2), "binance": market(margin),
+		}}
+		assert.Equal(t, []*bbgo.ExchangeSession{spot, margin}, s.collectHedgeAccountSessions())
+
+		// the margin market can hedge once the worker of its session has run
+		for _, session := range s.collectHedgeAccountSessions() {
+			if session.Margin {
+				startTestDebtQuotaWorker(t, session)
+			}
+		}
+		can, qty, err := s.SplitHedge.hedgeMarketInstances["binance"].canHedge(context.Background(), Number(-0.1))
+		assert.NoError(t, err)
+		assert.True(t, can)
+		assert.Equal(t, Number(0.1), qty)
+	})
+
+	t.Run("synthetic hedge markets sharing a session", func(t *testing.T) {
+		s := &Strategy{hedgeSession: spot}
+		s.SyntheticHedge = &SyntheticHedge{Enabled: true, sourceMarket: market(margin), fiatMarket: market(margin)}
+		assert.Equal(t, []*bbgo.ExchangeSession{spot, margin}, s.collectHedgeAccountSessions())
+	})
+}
+
+func TestStrategy_updateHedgeAccounts(t *testing.T) {
+	btc := types.NewBalance("BTC", Number(1))
+	first, firstEx := newMarginTestSession(t, "okex", 4.0, btc)
+	second, secondEx := newMarginTestSession(t, "binance", 4.0, btc)
+
+	firstEx.EXPECT().QueryAccount(gomock.Any()).Return(newMarginTestAccount(3.0, btc), nil)
+	firstEx.EXPECT().QueryTicker(gomock.Any(), "BTCUSDT").Return(nil, errors.New("connection refused"))
+	secondEx.EXPECT().QueryAccount(gomock.Any()).Return(newMarginTestAccount(2.0, btc), nil)
+	secondEx.EXPECT().QueryTicker(gomock.Any(), "BTCUSDT").Return(
+		&types.Ticker{Buy: Number(60_000), Sell: Number(60_000), Last: Number(60_000)}, nil)
+
+	s := &Strategy{hedgeSession: first, logger: logrus.New()}
+	s.SplitHedge = &SplitHedge{Enabled: true, hedgeMarketInstances: map[string]*HedgeMarket{
+		"binance": newMarginTestHedgeMarket(second, HedgeMarketConfig{}, s),
+	}}
+
+	s.hedgeAccountSessions = s.collectHedgeAccountSessions()
+	s.updateHedgeAccounts(context.Background())
+
+	assert.Equal(t, Number(3.0), first.GetAccount().MarginLevel)
+	assert.Equal(t, Number(2.0), second.GetAccount().MarginLevel)
+	assert.Equal(t, Number(60_000), second.GetAccountValueCalculator().NetValue())
 }
