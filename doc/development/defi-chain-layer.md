@@ -44,7 +44,8 @@ is deployed at the same address on all three chains.
 | default confirmations | 3 | 15 | 64 (deep reorg history) |
 | block time | ~12s | ~0.75s | ~2s |
 
-These live in `evm.Chain`; look a chain up with `evm.LookupChain("bsc")`. Aliases
+These live in `evm.Chain`; look a chain up with `evm.LookupChain("bsc")`. `bsc-testnet`
+(97) is configured like BSC, for trying writes without real funds. Aliases
 (`eth`, `bnb`, `matic`) are accepted in configuration.
 
 ## Client

@@ -1,6 +1,7 @@
 package v3_test
 
 import (
+	"bytes"
 	"context"
 	"math/big"
 	"os"
@@ -22,6 +23,18 @@ var defaultPairs = map[evm.ChainID][2]string{
 	evm.ChainIDEthereum: {"WETH", "USDC"},
 	evm.ChainIDBSC:      {"WBNB", "USDT"},
 	evm.ChainIDPolygon:  {"WPOL", "USDC"},
+
+	evm.ChainIDBSCTestnet: {"WBNB", "CAKE"},
+}
+
+// probeSize is the base amount to quote, which has to be small enough to land
+// close to the spot price. The testnet pools hold only a few WBNB.
+func probeSize(chainID evm.ChainID) string {
+	if chainID == evm.ChainIDBSCTestnet {
+		return "0.001"
+	}
+
+	return "1"
 }
 
 // TestIntegration validates the deployment addresses and every ABI in this
@@ -74,6 +87,13 @@ func TestIntegration(t *testing.T) {
 			assert.False(t, dex.CanWrite())
 			t.Logf("%s", dex.Deployment())
 
+			// a router with another exactInputSingle signature has code too, so
+			// the only way to catch one is to look for the selector
+			router, err := client.CodeAt(ctx, deployment.SwapRouter, nil)
+			require.NoError(t, err)
+			assert.True(t, bytes.Contains(router, v3.RouterABI().Methods["exactInputSingle"].ID),
+				"the router %s does not implement this exactInputSingle", deployment.SwapRouter.Hex())
+
 			pools, err := dex.FindPools(ctx, base.Address, quote.Address)
 			require.NoError(t, err)
 			require.NotEmpty(t, pools, "%s/%s has no pool on %s", base.Symbol, quote.Symbol, deployment.Name)
@@ -114,9 +134,7 @@ func TestIntegration(t *testing.T) {
 			t.Logf("spot: 1 %s = %.6f %s", base.Symbol, spotFloat, quote.Symbol)
 			assert.Positive(t, spotFloat)
 
-			// one unit of the base token, which is small enough everywhere here
-			// that the quote should land close to spot
-			amountIn, err := token.ParseAmount("1", base.Decimals)
+			amountIn, err := token.ParseAmount(probeSize(chain.ID), base.Decimals)
 			require.NoError(t, err)
 
 			best, err := dex.BestQuote(ctx, base.Address, quote.Address, amountIn)
@@ -124,8 +142,8 @@ func TestIntegration(t *testing.T) {
 			require.Positive(t, best.AmountOut.Sign())
 
 			realized, _ := best.Price(base.Decimals, quote.Decimals).Float64()
-			t.Logf("quote: 1 %s -> %s %s at fee %.2f%% (ticks crossed %d)",
-				base.Symbol, quote.FormatRaw(best.AmountOut), quote.Symbol,
+			t.Logf("quote: %s %s -> %s %s at fee %.2f%% (ticks crossed %d)",
+				base.FormatRaw(amountIn), base.Symbol, quote.FormatRaw(best.AmountOut), quote.Symbol,
 				v3.FeeTierFraction(best.Fee)*100, best.InitializedTicksCrossed)
 
 			// a small trade must price within a few percent of spot; a decimals

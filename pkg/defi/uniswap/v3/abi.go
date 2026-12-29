@@ -63,6 +63,21 @@ const poolABIJSON = `[
     {"indexed":false,"name":"tick","type":"int24"}],"name":"Swap","type":"event"}
 ]`
 
+// PancakeSwap appended the protocol's cut to the Swap event, which changes its
+// topic. It lives in its own ABI because go-ethereum keys events by name.
+const pancakePoolEventABIJSON = `[
+  {"anonymous":false,"inputs":[
+    {"indexed":true,"name":"sender","type":"address"},
+    {"indexed":true,"name":"recipient","type":"address"},
+    {"indexed":false,"name":"amount0","type":"int256"},
+    {"indexed":false,"name":"amount1","type":"int256"},
+    {"indexed":false,"name":"sqrtPriceX96","type":"uint160"},
+    {"indexed":false,"name":"liquidity","type":"uint128"},
+    {"indexed":false,"name":"tick","type":"int24"},
+    {"indexed":false,"name":"protocolFeesToken0","type":"uint128"},
+    {"indexed":false,"name":"protocolFeesToken1","type":"uint128"}],"name":"Swap","type":"event"}
+]`
+
 const quoterABIJSON = `[
   {"inputs":[{"components":[
     {"name":"tokenIn","type":"address"},
@@ -111,6 +126,8 @@ var (
 	poolABI    = mustParseABI(poolABIJSON)
 	quoterABI  = mustParseABI(quoterABIJSON)
 	routerABI  = mustParseABI(routerABIJSON)
+
+	pancakePoolEventABI = mustParseABI(pancakePoolEventABIJSON)
 )
 
 func mustParseABI(s string) abi.ABI {

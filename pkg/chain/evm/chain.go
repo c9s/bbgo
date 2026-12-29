@@ -28,6 +28,8 @@ const (
 	ChainIDEthereum ChainID = 1
 	ChainIDBSC      ChainID = 56
 	ChainIDPolygon  ChainID = 137
+
+	ChainIDBSCTestnet ChainID = 97
 )
 
 func (id ChainID) Big() *big.Int {
@@ -54,8 +56,10 @@ const (
 	FeeMarketLegacy FeeMarket = "legacy"
 )
 
-// Multicall3Address is deployed at the same address on Ethereum, BSC and Polygon.
+// Multicall3Address is deployed at the same address on every supported chain.
 const Multicall3Address = "0xcA11bde05977b3631167028862bE2a173976CA11"
+
+const bscTestnetName = "bsc-testnet"
 
 // Chain holds the per-chain facts that the client, the fee strategy and the
 // confirmation logic need. These are protocol facts, not user configuration.
@@ -148,6 +152,21 @@ var chains = []*Chain{
 		Multicall3:           common.HexToAddress(Multicall3Address),
 		ExplorerTxURL:        "https://polygonscan.com/tx/%s",
 	},
+	{
+		ID:                   ChainIDBSCTestnet,
+		Name:                 bscTestnetName,
+		NativeSymbol:         "tBNB",
+		NativeDecimals:       18,
+		WrappedNative:        "WBNB",
+		BlockTime:            750 * time.Millisecond,
+		FeeMarket:            FeeMarketLegacy,
+		MinPriorityFee:       gwei(1),
+		DefaultConfirmations: 15,
+		SupportsFinalizedTag: true,
+		MaxLogRange:          1000,
+		Multicall3:           common.HexToAddress(Multicall3Address),
+		ExplorerTxURL:        "https://testnet.bscscan.com/tx/%s",
+	},
 }
 
 // chainAliases maps accepted configuration names to the canonical chain name.
@@ -160,6 +179,9 @@ var chainAliases = map[string]string{
 	"bnbchain": "bsc",
 	"polygon":  "polygon",
 	"matic":    "polygon",
+
+	bscTestnetName: bscTestnetName,
+	"bnb-testnet":  bscTestnetName,
 }
 
 // LookupChain returns the chain by its configuration name or alias.
