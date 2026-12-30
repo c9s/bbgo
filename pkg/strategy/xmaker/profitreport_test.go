@@ -17,11 +17,14 @@ import (
 	"github.com/c9s/bbgo/pkg/types"
 )
 
+// testSymbol is not defined in the dnum build
+const profitReportSymbol = "BTCUSDT"
+
 func newProfitReportStrategy(environ *bbgo.Environment) *Strategy {
 	s := &Strategy{
-		Symbol:      "BTCUSDT",
+		Symbol:      profitReportSymbol,
 		Environment: environ,
-		Position:    types.NewPositionFromMarket(Market("BTCUSDT")),
+		Position:    types.NewPositionFromMarket(Market(profitReportSymbol)),
 		logger:      logrus.New(),
 	}
 	s.Position.Strategy = ID
@@ -71,7 +74,7 @@ func TestStrategy_initPnLHistory(t *testing.T) {
 			trade := types.Trade{
 				ID:            uint64(i + 1),
 				Exchange:      types.ExchangeMax,
-				Symbol:        "BTCUSDT",
+				Symbol:        profitReportSymbol,
 				Side:          side,
 				Price:         Number(100 + 10*i),
 				Quantity:      Number(1),
@@ -82,7 +85,7 @@ func TestStrategy_initPnLHistory(t *testing.T) {
 			profit, netProfit, madeProfit := prev.Position.AddTrade(trade)
 			if madeProfit {
 				p := prev.Position.NewProfit(trade, profit, netProfit)
-				environ.RecordPosition(prev.Position, trade, &p)
+				environ.RecordPosition(prev.Position, trade, &p) //nolint:contextcheck // RecordPosition does not take a context
 			}
 		}
 

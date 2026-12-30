@@ -11,7 +11,7 @@ import (
 )
 
 func TestPnLReport(t *testing.T) {
-	stats := types.NewProfitStats(types.Market{Symbol: "BTCUSDT", BaseCurrency: "BTC", QuoteCurrency: "USDT"})
+	stats := types.NewProfitStats(types.Market{Symbol: testSymbol, BaseCurrency: "BTC", QuoteCurrency: "USDT"})
 	windows := []types.Duration{
 		types.Duration(time.Hour), types.Duration(3 * time.Hour), types.Duration(7 * 24 * time.Hour),
 	}
@@ -40,7 +40,7 @@ func TestPnLReport(t *testing.T) {
 }
 
 func TestPnLReport_incompleteHistory(t *testing.T) {
-	stats := types.NewProfitStats(types.Market{Symbol: "BTCUSDT", QuoteCurrency: "USDT"})
+	stats := types.NewProfitStats(types.Market{Symbol: testSymbol, QuoteCurrency: "USDT"})
 	h := NewPnLHistory(0, ago(2*time.Hour))
 
 	r := NewPnLReport(stats, h, []types.Duration{types.Duration(time.Hour)}, testNow)

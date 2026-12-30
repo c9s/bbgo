@@ -47,7 +47,7 @@ func (s *Strategy) initPnLHistory(ctx context.Context) {
 		Strategy:           ID,
 		StrategyInstanceID: s.InstanceID(),
 		Symbol:             s.Position.Symbol,
-	}, uint64(s.pnlHistory.Limit()))
+	}, report.DefaultPnLHistoryLimit)
 	if errors.Is(err, bbgo.ErrProfitServiceNotAvailable) {
 		s.logger.Infof("no database for the profits, the pnl history starts from now")
 		return

@@ -106,15 +106,14 @@ type ProfitQueryOptions struct {
 }
 
 // profitSelectColumns are the columns that types.Profit can scan. fee_in_usd is
-// left out because it is nullable, and traded_at because it needs profitRow.
-var profitSelectColumns = []string{
-	"strategy", "strategy_instance_id",
-	"symbol", "quote_currency", "base_currency", "average_cost",
-	"profit", "net_profit", "profit_margin", "net_profit_margin",
-	"trade_id", "price", "quantity", "quote_quantity", "side", "is_buyer", "is_maker",
-	"fee", "fee_currency",
-	"exchange", "is_margin", "is_futures", "is_isolated",
-}
+// left out because it is nullable, and traded_at is scanned by profitRow.
+const profitSelectColumns = `strategy, strategy_instance_id,
+	symbol, quote_currency, base_currency, average_cost,
+	profit, net_profit, profit_margin, net_profit_margin,
+	trade_id, price, quantity, quote_quantity, side, is_buyer, is_maker,
+	fee, fee_currency,
+	exchange, is_margin, is_futures, is_isolated,
+	traded_at AS traded_time`
 
 // profitRow reads traded_at with types.Time: sqlite3 returns it as a string,
 // which time.Time can not scan.
@@ -127,21 +126,21 @@ type profitRow struct {
 func (s *ProfitService) QueryLast(
 	ctx context.Context, options ProfitQueryOptions, limit uint64,
 ) ([]types.Profit, error) {
-	sel := sq.Select(profitSelectColumns...).Column("traded_at AS traded_time").From("profits")
+	sel := sq.Select(profitSelectColumns).From("profits")
 	if options.Strategy != "" {
-		sel = sel.Where(sq.Eq{"strategy": options.Strategy})
+		sel = sel.Where("strategy = ?", options.Strategy)
 	}
 	if options.StrategyInstanceID != "" {
-		sel = sel.Where(sq.Eq{"strategy_instance_id": options.StrategyInstanceID})
+		sel = sel.Where("strategy_instance_id = ?", options.StrategyInstanceID)
 	}
 	if options.Symbol != "" {
-		sel = sel.Where(sq.Eq{"symbol": options.Symbol})
+		sel = sel.Where("symbol = ?", options.Symbol)
 	}
 	if !options.StartTime.IsZero() {
-		sel = sel.Where(sq.GtOrEq{"traded_at": options.StartTime})
+		sel = sel.Where("traded_at >= ?", options.StartTime)
 	}
 	if !options.EndTime.IsZero() {
-		sel = sel.Where(sq.LtOrEq{"traded_at": options.EndTime})
+		sel = sel.Where("traded_at <= ?", options.EndTime)
 	}
 
 	sql, args, err := sel.OrderBy("traded_at DESC").Limit(limit).ToSql()
@@ -156,7 +155,7 @@ func (s *ProfitService) QueryLast(
 
 	profits := make([]types.Profit, 0, len(rows))
 	for _, row := range rows {
-		row.Profit.TradedAt = row.TradedTime.Time()
+		row.TradedAt = row.TradedTime.Time()
 		profits = append(profits, row.Profit)
 	}
 	return profits, nil

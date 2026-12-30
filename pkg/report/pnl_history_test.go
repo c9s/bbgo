@@ -11,11 +11,13 @@ import (
 	"github.com/c9s/bbgo/pkg/types"
 )
 
+const testSymbol = "BTCUSDT"
+
 var testNow = time.Date(2026, 1, 2, 12, 30, 0, 0, time.UTC)
 
 func testProfit(at time.Time, profit float64) *types.Profit {
 	return &types.Profit{
-		Symbol:    "BTCUSDT",
+		Symbol:    testSymbol,
 		TradedAt:  at,
 		Profit:    fixedpoint.NewFromFloat(profit),
 		NetProfit: fixedpoint.NewFromFloat(profit - 0.5),
