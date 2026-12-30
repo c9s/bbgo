@@ -11,6 +11,11 @@ import (
 	"github.com/c9s/bbgo/pkg/types"
 )
 
+var (
+	_ types.ExchangeFuturesIncomeService = (*Exchange)(nil)
+	_ types.ExchangeFundingFeeService    = (*Exchange)(nil)
+)
+
 func (e *Exchange) QueryFuturesAccount(ctx context.Context) (*types.Account, error) {
 	accounts, err := e.queryAccountBalance(ctx)
 	if err != nil {
@@ -154,4 +159,104 @@ func (e *Exchange) QueryFuturesAdlRisk(ctx context.Context, symbol string) (map[
 	}
 
 	return adlRisks, nil
+}
+
+// QueryFuturesIncomeHistory queries the income history of the swap positions, the most recent first.
+// Only types.FuturesIncomeFundingFee is supported. An empty symbol queries all symbols.
+//
+// OKX keeps the bills of the last 3 months, an earlier startTime is moved to that limit.
+// All pages are read before returning, because OKX returns the most recent records first and callers
+// like batch.FuturesIncomeBatchQuery move forward from the most recent record they receive.
+func (e *Exchange) QueryFuturesIncomeHistory(
+	ctx context.Context, symbol string, incomeType types.FuturesIncomeType, startTime, endTime *time.Time,
+) ([]types.FuturesIncome, error) {
+	if !e.IsFutures {
+		return nil, fmt.Errorf("not supported query futures income history for non-futures exchange")
+	}
+
+	if incomeType != types.FuturesIncomeFundingFee {
+		return nil, fmt.Errorf("unsupported futures income type: %q", incomeType)
+	}
+
+	req := e.client.NewGetAccountBillsArchiveRequest().
+		InstrumentType(okexapi.InstrumentTypeSwap).
+		BillType(okexapi.BillTypeFundingFee).
+		Limit(defaultQueryLimit)
+
+	if symbol != "" {
+		req.InstrumentID(toLocalSymbol(symbol, okexapi.InstrumentTypeSwap))
+	}
+
+	if startTime != nil {
+		since := *startTime
+		if earliest := time.Now().Add(-maxHistoricalDataQueryPeriod); since.Before(earliest) {
+			log.Warnf("futures income start time %s exceeds the 90 days limit, using %s", since, earliest)
+			since = earliest
+		}
+		startTime = &since
+		req.StartTime(since)
+	}
+
+	if endTime != nil {
+		req.EndTime(*endTime)
+	}
+
+	var incomes []types.FuturesIncome
+	var cursor string
+	for {
+		bills, err := req.Do(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to query account bills: %w", err)
+		}
+
+		for _, bill := range bills {
+			// OKX does not document whether begin and end are inclusive
+			billTime := bill.Timestamp.Time()
+			if (startTime != nil && billTime.Before(*startTime)) || (endTime != nil && billTime.After(*endTime)) {
+				continue
+			}
+
+			income, err := toGlobalFuturesIncome(bill)
+			if err != nil {
+				return nil, err
+			}
+
+			incomes = append(incomes, income)
+		}
+
+		if len(bills) < defaultQueryLimit {
+			return incomes, nil
+		}
+
+		nextCursor := bills[len(bills)-1].BillId
+		if nextCursor == cursor {
+			return nil, fmt.Errorf("account bills pagination does not advance, bill id: %q", cursor)
+		}
+
+		cursor = nextCursor
+		req.After(cursor)
+	}
+}
+
+func (e *Exchange) QueryFundingFeeHistory(
+	ctx context.Context, symbol string, startTime, endTime *time.Time,
+) ([]types.FundingFee, error) {
+	incomes, err := e.QueryFuturesIncomeHistory(ctx, symbol, types.FuturesIncomeFundingFee, startTime, endTime)
+	if err != nil {
+		return nil, err
+	}
+
+	fees := make([]types.FundingFee, 0, len(incomes))
+	for _, income := range incomes {
+		fees = append(fees, types.FundingFee{
+			Exchange: income.Exchange,
+			Symbol:   income.Symbol,
+			Asset:    income.Asset,
+			Amount:   income.Income,
+			Txn:      income.TxnID,
+			Time:     income.Time,
+		})
+	}
+
+	return fees, nil
 }
