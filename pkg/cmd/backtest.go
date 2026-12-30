@@ -491,20 +491,24 @@ var BacktestCmd = &cobra.Command{
 			})
 		}
 
-		runCtx, cancelRun := context.WithCancel(ctx)
 		for _, exK := range exchangeSources {
 			exK.Callbacks = kLineHandlers
 		}
 		// The market data of every session is replayed through one merge, in
 		// event time order across sessions. A feed error fails the run instead
-		// of producing a report from truncated data.
-		feedErrC := make(chan error, 1)
-		go func() {
-			defer cancelRun()
-			feedErrC <- backtest.RunExchangeSources(runCtx, exchangeSources, requiredInterval)
-		}()
-
-		cmdutil.WaitForSignal(runCtx, syscall.SIGINT, syscall.SIGTERM)
+		// of producing a report from truncated data. A signal stops the replay
+		// early, and the report covers what was replayed until then.
+		err = replayUntilSignal(ctx,
+			func(ctx context.Context) error {
+				return backtest.RunExchangeSources(ctx, exchangeSources, requiredInterval)
+			},
+			func(ctx context.Context) {
+				cmdutil.WaitForSignal(ctx, syscall.SIGINT, syscall.SIGTERM)
+			},
+		)
+		if err != nil {
+			return err
+		}
 
 		log.Infof("shutting down trader...")
 
@@ -515,17 +519,6 @@ var BacktestCmd = &cobra.Command{
 
 		// put the logger back to print the pnl
 		log.SetLevel(log.InfoLevel)
-
-		// runCtx is done either because the feed finished, which sent its
-		// result before cancelling it, or because of a signal, which stops the
-		// run early by the user's choice and leaves nothing to read here.
-		select {
-		case err := <-feedErrC:
-			if err != nil {
-				return err
-			}
-		default:
-		}
 
 		// aggregate total balances
 		initTotalBalances := types.BalanceMap{}
@@ -952,4 +945,32 @@ func writeStrategyStats(trader *bbgo.Trader, reportDir string) error {
 	})
 
 	return err
+}
+
+// replayUntilSignal runs replay until it finishes or waitForSignal returns,
+// whichever comes first, and returns only once replay has returned: the
+// shutdown and the report read the state that replay mutates. waitForSignal
+// must return when its context is done, which happens when replay finishes.
+//
+// A signal ends the run early by the user's choice, so the context.Canceled
+// that replay returns then is not an error; any other error of replay is.
+func replayUntilSignal(
+	ctx context.Context, replay func(ctx context.Context) error, waitForSignal func(ctx context.Context),
+) error {
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+
+	errC := make(chan error, 1)
+	go func() {
+		defer cancelRun()
+		errC <- replay(runCtx)
+	}()
+
+	waitForSignal(runCtx)
+	cancelRun()
+
+	if err := <-errC; err != nil && !errors.Is(err, context.Canceled) {
+		return err
+	}
+	return nil
 }
