@@ -65,6 +65,16 @@ crossExchangeStrategies:
     ## profitReport adds the PnL of the recent time windows to the profit stats notification
     # profitReport:
     #   windows: [1h, 3h, 24h, 7d]
+    #   ## equityCurve posts a chart of the equity periodically.
+    #   equityCurve:
+    #     ## mode is one of:
+    #     ##   realized: realized net profit
+    #     ##   equity:   initial fund + realized net profit
+    #     ##   total:    initial fund + realized net profit + unrealized profit
+    #     ## the initial fund is the net quote balance of the first run, kept in the persistence.
+    #     mode: total
+    #     window: 24h
+    #     postInterval: 4h
     circuitBreaker:
       enabled: true
       maximumConsecutiveTotalLoss: 36.0
