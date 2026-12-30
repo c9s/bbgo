@@ -97,8 +97,10 @@ var datasets = map[string]Dataset{
 		Name:          DatasetPremiumIndexKLines,
 		Markets:       []Market{MarketUSDMFutures, MarketCOINMFutures},
 		NeedsInterval: true,
-		Channels:      []types.Channel{types.KLineChannel},
-		NewDecoder:    func(cfg Config) RecordDecoder { return newKLineDecoder(cfg) },
+		// Not KLineChannel: the premium index is a basis near zero, and a
+		// kline subscription that got it would trade on it as a price.
+		Channels:   []types.Channel{types.PremiumIndexKLineChannel},
+		NewDecoder: func(cfg Config) RecordDecoder { return newKLineDecoder(cfg) },
 	},
 	DatasetBookTicker: {
 		Name:     DatasetBookTicker,

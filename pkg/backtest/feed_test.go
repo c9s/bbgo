@@ -355,6 +355,25 @@ func TestRunFeed_SessionWithoutData(t *testing.T) {
 	assert.Equal(t, 1, idle.closed, "a session with nothing to load still has its stream closed")
 }
 
+// TestRunFeed_DropsKLinesNotRequested checks that a kline the session did not
+// subscribe to never reaches the matching engine, which panics on an interval
+// it does not expect. An archive source configured with more intervals than
+// the strategy uses serves them all.
+func TestRunFeed_DropsKLinesNotRequested(t *testing.T) {
+	t0 := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	var log []consumed
+	a := &recordingConsumer{session: "a", log: &log}
+
+	// the source serves five BTCUSDT 1m klines whatever is asked
+	err := runFeed(context.Background(), []feedEntry{
+		{name: "a", source: &failingSource{n: 5}, request: klineRequest(t0, t0.Add(time.Hour), "BTCUSDT", types.Interval1h), hasRequest: true, consumer: a},
+	}, types.Interval1h)
+
+	require.NoError(t, err)
+	assert.Empty(t, log, "1m klines were not asked for")
+}
+
 func TestRunFeed_DuplicateSessionName(t *testing.T) {
 	var log []consumed
 	a := &recordingConsumer{session: "a", log: &log}

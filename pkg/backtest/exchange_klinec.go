@@ -73,6 +73,7 @@ type feedEntry struct {
 // whether the replay succeeded or not.
 func runFeed(ctx context.Context, entries []feedEntry, requiredInterval types.Interval) error {
 	consumers := make(map[string]kLineConsumer, len(entries))
+	requested := make(map[string]subscriptionSet, len(entries))
 	var cursors []marketdata.NamedCursor
 
 	closeAll := func(err error) error {
@@ -90,6 +91,7 @@ func runFeed(ctx context.Context, entries []feedEntry, requiredInterval types.In
 			return closeAll(fmt.Errorf("backtest: duplicate exchange session name %q", entry.name))
 		}
 		consumers[entry.name] = entry.consumer
+		requested[entry.name] = newSubscriptionSet(entry.request)
 
 		if !entry.hasRequest {
 			continue
@@ -118,15 +120,19 @@ func runFeed(ctx context.Context, entries []feedEntry, requiredInterval types.In
 	merged := marketdata.Merge(cursors)
 	cursors = nil
 
-	err := runKLineFeed(ctx, merged, consumers, requiredInterval)
+	err := runKLineFeed(ctx, merged, consumers, requested, requiredInterval)
 	return closeAll(err)
 }
 
 // runKLineFeed hands every kline of cursor to the consumer named by the
 // event's Source, which the merge sets to the input cursor's name.
+//
+// Only the klines the session asked for are handed over. A source may serve
+// more, such as every interval it is configured with, and the matching engine
+// panics on an interval it does not expect.
 func runKLineFeed(
 	ctx context.Context, cursor marketdata.Cursor, consumers map[string]kLineConsumer,
-	requiredInterval types.Interval,
+	requested map[string]subscriptionSet, requiredInterval types.Interval,
 ) (err error) {
 	defer func() {
 		err = multierr.Append(err, cursor.Close())
@@ -146,6 +152,10 @@ func runKLineFeed(
 		consumer, ok := consumers[ev.Source]
 		if !ok {
 			return fmt.Errorf("backtest: kline from unknown source %q", ev.Source)
+		}
+
+		if !requested[ev.Source].hasKLine(*ev.KLine) {
+			continue
 		}
 
 		consumer.ConsumeKLine(*ev.KLine, requiredInterval)

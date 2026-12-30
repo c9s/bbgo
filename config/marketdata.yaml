@@ -17,6 +17,9 @@ sessions:
   binance:
     exchange: binance
     publicOnly: true
+    # the archive source below reads the um (futures) market, and a backtest
+    # session only reads the data of its own market
+    futures: true
 
 backtest:
   startTime: "2026-09-15"

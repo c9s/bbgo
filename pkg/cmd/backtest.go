@@ -27,6 +27,7 @@ import (
 	"github.com/c9s/bbgo/pkg/dynamic"
 	"github.com/c9s/bbgo/pkg/exchange"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
+	"github.com/c9s/bbgo/pkg/marketdata"
 	"github.com/c9s/bbgo/pkg/marketdata/registry"
 	"github.com/c9s/bbgo/pkg/service"
 	"github.com/c9s/bbgo/pkg/strategy/common"
@@ -148,6 +149,11 @@ var BacktestCmd = &cobra.Command{
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 
+		dataSourceConfigs, err := backtestDataSourceConfigs(userConfig.Backtest, modeCsv)
+		if err != nil {
+			return err
+		}
+
 		var now = time.Now().Local()
 		var startTime, endTime time.Time
 
@@ -157,6 +163,10 @@ var BacktestCmd = &cobra.Command{
 		// userConfig.Backtest.StartTime = now.AddDate(0, -6, 0).Format("2006-01-02")
 		if userConfig.Backtest.EndTime != nil {
 			endTime = userConfig.Backtest.EndTime.Time().Local()
+		} else if len(dataSourceConfigs) > 0 {
+			// archives are published per completed UTC day: today's does not
+			// exist yet, so the default end is the last completed day
+			endTime = defaultDataSourceEndTime(now)
 		} else {
 			endTime = now
 		}
@@ -168,11 +178,6 @@ var BacktestCmd = &cobra.Command{
 		log.Infof("starting backtest with startTime %s", startTime.Format(time.RFC3339))
 
 		environ := bbgo.NewEnvironment()
-
-		dataSourceConfigs, err := backtestDataSourceConfigs(userConfig.Backtest, modeCsv)
-		if err != nil {
-			return err
-		}
 
 		var backtestService service.BackTestable
 		// sourceService is set when the klines come from backtest.dataSources
@@ -190,19 +195,13 @@ var BacktestCmd = &cobra.Command{
 			}
 			defer registry.CloseAll(sources)
 
-			sourceService = backtest.NewSourceBackTestable(ctx, sources)
+			// No database is needed to read the data sources, and nothing of
+			// the config's environment is set up, as on the database path. In
+			// particular not its persistence: the strategies would sync their
+			// simulated state over the state the live bot saved under the same
+			// instance ID.
+			sourceService = backtest.NewSourceBackTestable(ctx, sources, endTime)
 			backtestService = sourceService
-
-			// mark the run as a backtest before the bootstrap, so that it does not
-			// create the exchange sessions of the config: the backtest adds its own
-			// simulated sessions under the same names below
-			environ.BacktestService = backtestService
-			bbgo.SetBackTesting(backtestService)
-
-			// no database is needed to read the data sources
-			if err := bbgo.BootstrapEnvironmentLightweight(ctx, environ, userConfig); err != nil {
-				return err
-			}
 		} else {
 			if err := bbgo.BootstrapBacktestEnvironment(ctx, environ); err != nil {
 				return err
@@ -222,10 +221,11 @@ var BacktestCmd = &cobra.Command{
 		} else if len(syncExchangeName) > 0 {
 			userConfig.Backtest.Sessions = []string{syncExchangeName}
 		} else if len(userConfig.Backtest.Sessions) == 0 {
-			log.Infof("backtest.sessions is not defined, using all supported exchanges: %v", types.SupportedExchanges)
-			for exName, _ := range types.SupportedExchanges {
-				userConfig.Backtest.Sessions = append(userConfig.Backtest.Sessions, exName.String())
+			sessions, err := defaultBacktestSessions(sourceService)
+			if err != nil {
+				return err
 			}
+			userConfig.Backtest.Sessions = sessions
 		}
 
 		var sourceExchanges = make(map[types.ExchangeName]types.Exchange)
@@ -329,7 +329,11 @@ var BacktestCmd = &cobra.Command{
 			}
 
 			if sourceService != nil {
-				src, err := sourceService.SourceFor(sourceExchange.Name())
+				market := marketdata.MarketOf(false)
+				if cfg := userConfig.Sessions[name.String()]; cfg != nil {
+					market = marketdata.MarketOf(cfg.Futures)
+				}
+				src, err := sourceService.SourceFor(sourceExchange.Name(), market)
 				if err != nil {
 					return err
 				}

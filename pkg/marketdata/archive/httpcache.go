@@ -138,10 +138,15 @@ func (c *HTTPCache) LocalPath(rawURL string) (string, error) {
 
 // Fetch returns a local path for rawURL, downloading it if it is not cached.
 //
-// A download goes to <path>.part and is renamed only after it completes and
-// verifies, so an interrupted run never leaves a truncated file that a later
-// run would treat as a cache hit. An existing .part is resumed with a Range
-// request.
+// A download goes to a temporary file of its own next to path, and is renamed
+// to path only after it completes and verifies, so an interrupted run never
+// leaves a truncated file that a later run would treat as a cache hit. A retry
+// within the same download resumes the temporary file with a Range request.
+//
+// The temporary file is never shared: several processes on one cache
+// directory, such as parallel optimizer workers, may download the same archive
+// at once, and each writes its own file. The last rename wins, with identical
+// content.
 func (c *HTTPCache) Fetch(ctx context.Context, rawURL string) (string, error) {
 	path, err := c.LocalPath(rawURL)
 	if err != nil {
@@ -161,26 +166,42 @@ func (c *HTTPCache) Fetch(ctx context.Context, rawURL string) (string, error) {
 		return "", err
 	}
 
-	if err := c.download(ctx, rawURL, path); err != nil {
+	tmpPath, err := c.download(ctx, rawURL, path)
+	if err != nil {
 		return "", err
 	}
 
-	if err := c.verify(ctx, rawURL, path); err != nil {
-		// A file that fails its checksum must not stay in the cache, or every
-		// later run reuses the corruption.
-		_ = os.Remove(path)
+	// A file that fails its checksum must never reach the cache, or every
+	// later run reuses the corruption.
+	if err := c.verify(ctx, rawURL, tmpPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return "", err
+	}
+
+	if err := os.Rename(tmpPath, path); err != nil {
+		_ = os.Remove(tmpPath)
 		return "", err
 	}
 
 	return path, nil
 }
 
-func (c *HTTPCache) download(ctx context.Context, rawURL, path string) error {
-	partPath := path + ".part"
+// download writes rawURL into a new temporary file next to path and returns
+// the temporary file's path. The caller verifies it and renames it into place.
+func (c *HTTPCache) download(ctx context.Context, rawURL, path string) (string, error) {
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.part")
+	if err != nil {
+		return "", err
+	}
+	tmpPath := tmp.Name()
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return "", err
+	}
 
 	op := func() error {
 		offset := int64(0)
-		if st, err := os.Stat(partPath); err == nil {
+		if st, err := os.Stat(tmpPath); err == nil {
 			offset = st.Size()
 		}
 
@@ -198,7 +219,7 @@ func (c *HTTPCache) download(ctx context.Context, rawURL, path string) error {
 			flags |= os.O_TRUNC
 		}
 
-		f, err := os.OpenFile(partPath, flags, 0o644)
+		f, err := os.OpenFile(tmpPath, flags, 0o644)
 		if err != nil {
 			return backoff.Permanent(err)
 		}
@@ -212,13 +233,18 @@ func (c *HTTPCache) download(ctx context.Context, rawURL, path string) error {
 			return backoff.Permanent(err)
 		}
 
-		return os.Rename(partPath, path)
+		return nil
 	}
 
 	bo := backoff.WithContext(
 		backoff.WithMaxRetries(backoff.NewExponentialBackOff(), c.maxRetries()), ctx)
 
-	return backoff.Retry(op, bo)
+	if err := backoff.Retry(op, bo); err != nil {
+		_ = os.Remove(tmpPath)
+		return "", err
+	}
+
+	return tmpPath, nil
 }
 
 // get issues a single request, mapping a 404 to a permanent MissingArchiveError

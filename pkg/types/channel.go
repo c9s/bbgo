@@ -16,6 +16,10 @@ const (
 	MarkPriceChannel       = Channel("markPrice")
 	IndexPriceKLineChannel = Channel("indexPriceKline")
 
+	// PremiumIndexKLineChannel carries the premium index of a perpetual
+	// contract as klines. Its values are a basis, not prices.
+	PremiumIndexKLineChannel = Channel("premiumIndexKline")
+
 	LiquidationOrderChannel = Channel("liquidationOrder")
 
 	// ContractInfoChannel is the contract info provided by the exchange

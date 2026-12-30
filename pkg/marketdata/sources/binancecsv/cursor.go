@@ -177,7 +177,7 @@ func (c *seriesCursor) openNextFile() bool {
 
 		path, err := c.source.cache.Fetch(c.ctx, task.ref.URL())
 		if err != nil {
-			if isMissing(err) && c.source.cfg.AllowMissingDays {
+			if isMissing(err) && (c.source.cfg.AllowMissingDays || c.req.AllowMissingData) {
 				c.logger.Warnf("archive not published, skipping: %s", task.ref.FileName())
 				continue
 			}

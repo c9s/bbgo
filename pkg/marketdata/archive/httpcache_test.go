@@ -169,21 +169,56 @@ func TestHTTPCache_ChecksumAbsent(t *testing.T) {
 	})
 }
 
-// TestHTTPCache_ResumesPartialDownload checks that an interrupted run leaves a
-// .part file that is resumed with a Range request rather than restarted, and
-// never a truncated file the next run would treat as complete.
+// failingBody hands out data and then fails, the way a dropped connection
+// ends a response body.
+type failingBody struct{ r io.Reader }
+
+func (b *failingBody) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if err == io.EOF {
+		return n, io.ErrUnexpectedEOF
+	}
+	return n, err
+}
+
+func (b *failingBody) Close() error { return nil }
+
+// TestHTTPCache_ResumesPartialDownload checks that a download cut off midway
+// is resumed with a Range request by the retry rather than restarted, and
+// never leaves a truncated file the next run would treat as complete.
 func TestHTTPCache_ResumesPartialDownload(t *testing.T) {
 	dir := t.TempDir()
 	payload := buildZip(t, "x.csv", strings.Repeat("1,2,3\n", 100))
-
-	c, _ := newCache(t, dir, payload, sha256Hex(payload))
-
-	path, err := c.LocalPath(testURL)
-	require.NoError(t, err)
-	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
-
 	const prefix = 32
-	require.NoError(t, os.WriteFile(path+".part", payload[:prefix], 0o644))
+
+	var ranges []string
+	transport := &httptesting.MockTransport{}
+	path := "/data/futures/um/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2026-02-15.zip"
+	transport.GET(path, func(req *http.Request) (*http.Response, error) {
+		rng := req.Header.Get("Range")
+		ranges = append(ranges, rng)
+		if rng == "" {
+			resp := httptesting.BuildResponse(http.StatusOK, nil)
+			resp.Body = &failingBody{r: bytes.NewReader(payload[:prefix])}
+			return resp, nil
+		}
+
+		var offset int64
+		if _, err := fmt.Sscanf(rng, "bytes=%d-", &offset); err != nil {
+			return nil, err
+		}
+		return httptesting.BuildResponse(http.StatusPartialContent, payload[offset:]), nil
+	})
+	transport.GET(path+".CHECKSUM", func(req *http.Request) (*http.Response, error) {
+		return httptesting.BuildResponseString(http.StatusOK,
+			sha256Hex(payload)+"  BTCUSDT-aggTrades-2026-02-15.zip\n"), nil
+	})
+
+	c := &HTTPCache{
+		Dir:        dir,
+		HTTPClient: &http.Client{Transport: transport},
+		Limiter:    rate.NewLimiter(rate.Inf, 1),
+	}
 
 	got, err := c.Fetch(context.Background(), testURL)
 	require.NoError(t, err)
@@ -191,9 +226,48 @@ func TestHTTPCache_ResumesPartialDownload(t *testing.T) {
 	content, err := os.ReadFile(got)
 	require.NoError(t, err)
 	assert.Equal(t, payload, content, "the resumed file must match the original exactly")
+	assert.Equal(t, []string{"", fmt.Sprintf("bytes=%d-", prefix)}, ranges,
+		"the retry must resume where the first attempt stopped")
 
-	_, statErr := os.Stat(path + ".part")
-	assert.True(t, os.IsNotExist(statErr), "the .part file must be renamed away on success")
+	parts, err := filepath.Glob(filepath.Join(filepath.Dir(got), "*.part"))
+	require.NoError(t, err)
+	assert.Empty(t, parts, "the temporary file must be renamed away on success")
+}
+
+// TestHTTPCache_ConcurrentDownloads checks that several downloads of the same
+// archive at once, as parallel optimizer workers on one cache do, never write
+// into one another's file. A leftover .part from another process is not
+// appended to either.
+func TestHTTPCache_ConcurrentDownloads(t *testing.T) {
+	dir := t.TempDir()
+	payload := buildZip(t, "x.csv", strings.Repeat("1,2,3\n", 1000))
+
+	c, _ := newCache(t, dir, payload, sha256Hex(payload))
+
+	path, err := c.LocalPath(testURL)
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path+".part", []byte("half written by someone else"), 0o600))
+
+	const workers = 8
+	errs := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			_, err := c.Fetch(context.Background(), testURL)
+			errs <- err
+		}()
+	}
+	for i := 0; i < workers; i++ {
+		require.NoError(t, <-errs)
+	}
+
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, payload, content)
+
+	parts, err := filepath.Glob(path + ".*.part")
+	require.NoError(t, err)
+	assert.Empty(t, parts, "every download must remove or rename its own temporary file")
 }
 
 // TestHTTPCache_MissingArchive covers the failure the previous downloader

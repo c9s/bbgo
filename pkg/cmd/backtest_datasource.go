@@ -4,14 +4,47 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	log "github.com/sirupsen/logrus"
 
+	"github.com/c9s/bbgo/pkg/backtest"
 	"github.com/c9s/bbgo/pkg/bbgo"
 	"github.com/c9s/bbgo/pkg/marketdata"
 	"github.com/c9s/bbgo/pkg/marketdata/sources/binancecsv"
+	"github.com/c9s/bbgo/pkg/types"
 )
+
+// defaultDataSourceEndTime is the end of a backtest that reads data sources
+// and sets no endTime: the start of the current UTC day, so the replay ends
+// with the last completed day, the last one archives are published for.
+func defaultDataSourceEndTime(now time.Time) time.Time {
+	return now.UTC().Truncate(24 * time.Hour).Local()
+}
+
+// defaultBacktestSessions returns the sessions of a backtest that names none:
+// every supported exchange, or with data sources, the exchanges they serve.
+// An exchange no source serves is fatal only when the config names it.
+func defaultBacktestSessions(sourceService *backtest.SourceBackTestable) ([]string, error) {
+	var names []string
+	for exName := range types.SupportedExchanges {
+		if sourceService != nil && !sourceService.Serves(exName) {
+			continue
+		}
+		names = append(names, exName.String())
+	}
+	slices.Sort(names)
+
+	if len(names) == 0 {
+		return nil, fmt.Errorf("backtest.sessions is not defined, and no configured data source serves the klines " +
+			"of a supported exchange")
+	}
+
+	log.Infof("backtest.sessions is not defined, using the exchanges %v", names)
+	return names, nil
+}
 
 // marketDataCacheDir resolves the archive cache directory: the configured one
 // with a leading ~ expanded, or ~/.bbgo/marketdata.

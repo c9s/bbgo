@@ -5,9 +5,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/c9s/bbgo/pkg/backtest"
 	"github.com/c9s/bbgo/pkg/bbgo"
 	"github.com/c9s/bbgo/pkg/datasource/csvsource" //nolint:staticcheck // the deprecated csvConfig is what --csv translates
 	"github.com/c9s/bbgo/pkg/marketdata"
@@ -99,4 +101,47 @@ func mustParseMarket(t *testing.T, s string) binancecsv.Market {
 	m, err := binancecsv.ParseMarket(s)
 	require.NoError(t, err)
 	return m
+}
+
+func TestDefaultDataSourceEndTime(t *testing.T) {
+	taipei := time.FixedZone("Asia/Taipei", 8*3600)
+
+	// 07:30 in Taipei is still the previous UTC day: its archive is not out
+	now := time.Date(2026, 12, 30, 7, 30, 0, 0, taipei)
+	require.Equal(t, time.Date(2026, 12, 29, 0, 0, 0, 0, time.UTC), defaultDataSourceEndTime(now).UTC())
+
+	now = time.Date(2026, 12, 30, 9, 30, 0, 0, taipei)
+	require.Equal(t, time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC), defaultDataSourceEndTime(now).UTC())
+}
+
+func TestDefaultBacktestSessions(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("without data sources, every supported exchange", func(t *testing.T) {
+		sessions, err := defaultBacktestSessions(nil)
+		require.NoError(t, err)
+		require.Len(t, sessions, len(types.SupportedExchanges))
+	})
+
+	t.Run("with data sources, the exchanges they serve", func(t *testing.T) {
+		sources, err := registry.NewAll(ctx, []marketdata.SourceConfig{{
+			Type: marketdata.SourceTypeBinanceCSV,
+			Name: "binance",
+			Params: map[string]any{
+				"market":   "spot",
+				"datasets": []string{binancecsv.DatasetKLines},
+			},
+		}}, registry.Options{CacheDir: t.TempDir()})
+		require.NoError(t, err)
+		defer registry.CloseAll(sources)
+
+		sessions, err := defaultBacktestSessions(backtest.NewSourceBackTestable(ctx, sources, time.Time{}))
+		require.NoError(t, err)
+		require.Equal(t, []string{"binance"}, sessions)
+	})
+
+	t.Run("no source serves a supported exchange", func(t *testing.T) {
+		_, err := defaultBacktestSessions(backtest.NewSourceBackTestable(ctx, nil, time.Time{}))
+		require.Error(t, err)
+	})
 }
