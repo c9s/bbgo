@@ -176,7 +176,7 @@ func New(key, secret string, args ...string) *Exchange {
 	if len(ed25519PKeyPEM) > 0 {
 		ed25519PrivateKey, err = util.ParseEd25519PrivateKey(ed25519PKeyPEM)
 		if err != nil {
-			log.WithError(err).Warnf("binance exchange: failed to parse ed25519 private key, using default auth: %s", ed25519PKeyPEM)
+			log.WithError(err).Warn("binance exchange: failed to parse ed25519 private key, using default auth")
 		}
 	}
 
