@@ -263,6 +263,24 @@ func TestSource_MissingDay(t *testing.T) {
 		assert.ErrorAs(t, cur.Err(), &missing)
 	})
 
+	t.Run("tolerated when the request allows it", func(t *testing.T) {
+		src := newSource(t, false)
+
+		req := tradeRequest(t, "2026-09-15", "2026-09-18")
+		req.AllowMissingData = true
+		cur, err := src.Open(context.Background(), req)
+		require.NoError(t, err)
+		defer cur.Close()
+
+		var count int
+		for cur.Next() {
+			count++
+		}
+
+		require.NoError(t, cur.Err())
+		assert.Equal(t, 10, count, "a kline lookback takes the days there are")
+	})
+
 	t.Run("tolerated when opted in", func(t *testing.T) {
 		src := newSource(t, true)
 
@@ -594,4 +612,87 @@ func TestSource_TwoDatasetsStayOrdered(t *testing.T) {
 	require.NoError(t, cur.Err())
 	assert.Equal(t, 10, trades)
 	assert.Equal(t, 6, klines)
+}
+
+// TestSource_ReadsOnlyRequestedIntervals checks that the configured intervals
+// restrict what is read and never add to it: a 1d query of a source
+// configured with 1m, 1h and 1d must not read a single minute archive.
+func TestSource_ReadsOnlyRequestedIntervals(t *testing.T) {
+	src, err := New(Config{
+		Market:    MarketUSDMFutures,
+		Datasets:  []string{DatasetKLines},
+		Intervals: []types.Interval{types.Interval1m, types.Interval1h, types.Interval1d},
+		CacheDir:  t.TempDir(),
+	})
+	require.NoError(t, err)
+
+	request := func(intervals ...types.Interval) marketdata.Request {
+		req := marketdata.Request{Since: date(t, "2026-09-15"), Until: date(t, "2026-09-16")}
+		for _, interval := range intervals {
+			req.Subscriptions = append(req.Subscriptions, types.Subscription{
+				Symbol: "BTCUSDT", Channel: types.KLineChannel, Options: types.SubscribeOptions{Interval: interval},
+			})
+		}
+		return req
+	}
+
+	files := func(req marketdata.Request) []string {
+		refs, err := src.Files(req)
+		require.NoError(t, err)
+		var names []string
+		for _, ref := range refs {
+			names = append(names, ref.FileName())
+		}
+		return names
+	}
+
+	assert.Equal(t, []string{"BTCUSDT-1d-2026-09-15.zip"}, files(request(types.Interval1d)))
+	assert.Equal(t, []string{"BTCUSDT-1m-2026-09-15.zip", "BTCUSDT-1d-2026-09-15.zip"},
+		files(request(types.Interval1m, types.Interval1d)))
+	_, err = src.Files(request(types.Interval5m))
+	assert.Error(t, err, "an interval the config excludes is not served")
+}
+
+// TestSource_PremiumIndexIsNotAPrice checks that the premium index klines are
+// never served for a kline subscription: they are a basis near zero, and a
+// backtest would fill orders on them.
+func TestSource_PremiumIndexIsNotAPrice(t *testing.T) {
+	src, err := New(Config{
+		Market:    MarketUSDMFutures,
+		Datasets:  []string{DatasetKLines, DatasetPremiumIndexKLines},
+		Intervals: []types.Interval{types.Interval1h},
+		CacheDir:  t.TempDir(),
+	})
+	require.NoError(t, err)
+
+	refs, err := src.Files(marketdata.Request{
+		Since: date(t, "2026-09-15"), Until: date(t, "2026-09-16"),
+		Subscriptions: []types.Subscription{{Symbol: "BTCUSDT", Channel: types.KLineChannel,
+			Options: types.SubscribeOptions{Interval: types.Interval1h}}},
+	})
+	require.NoError(t, err)
+	require.Len(t, refs, 1)
+	assert.Equal(t, DatasetKLines, refs[0].Dataset)
+
+	premiumOnly, err := New(Config{
+		Market:    MarketUSDMFutures,
+		Datasets:  []string{DatasetPremiumIndexKLines},
+		Intervals: []types.Interval{types.Interval1h},
+		CacheDir:  t.TempDir(),
+	})
+	require.NoError(t, err)
+	assert.NotContains(t, premiumOnly.Capabilities().Channels, types.KLineChannel)
+	assert.Contains(t, premiumOnly.Capabilities().Channels, types.PremiumIndexKLineChannel)
+}
+
+func TestSource_CapabilitiesReportTheMarket(t *testing.T) {
+	for market, want := range map[Market]marketdata.Market{
+		MarketSpot:         marketdata.MarketSpot,
+		MarketUSDMFutures:  marketdata.MarketFutures,
+		MarketCOINMFutures: marketdata.MarketFutures,
+	} {
+		src, err := New(Config{Market: market, Datasets: []string{DatasetKLines}, CacheDir: t.TempDir()})
+		require.NoError(t, err)
+		assert.Equal(t, want, src.Capabilities().Market, string(market))
+	}
 }

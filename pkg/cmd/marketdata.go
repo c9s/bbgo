@@ -424,12 +424,9 @@ func marketDataConfiguredSources(cmd *cobra.Command) ([]marketdata.Source, marke
 	if flagDir, err := cmd.Flags().GetString("cache-dir"); err == nil && flagDir != "" {
 		cacheDir = flagDir
 	}
-	if cacheDir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return nil, empty, err
-		}
-		cacheDir = filepath.Join(home, ".bbgo", "marketdata")
+	cacheDir, err := marketDataCacheDir(cacheDir)
+	if err != nil {
+		return nil, empty, err
 	}
 
 	sources, err := registry.NewAll(cmd.Context(), cfgs, registry.Options{CacheDir: cacheDir})
@@ -610,12 +607,9 @@ func marketDataSourceFromFlags(cmd *cobra.Command) (*binancecsv.Source, marketda
 		return nil, empty, err
 	}
 
-	if cacheDir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return nil, empty, err
-		}
-		cacheDir = filepath.Join(home, ".bbgo", "marketdata")
+	cacheDir, err = marketDataCacheDir(cacheDir)
+	if err != nil {
+		return nil, empty, err
 	}
 
 	var intervals []types.Interval

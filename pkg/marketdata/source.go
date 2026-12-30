@@ -19,6 +19,13 @@ type Request struct {
 	// types.Subscription so that the backtest engine can later pass
 	// MarketDataStream.GetSubscriptions() through unchanged.
 	Subscriptions []types.Subscription
+
+	// AllowMissingData lets a source skip the data it does not have, such as
+	// an archive its publisher never wrote, and serve the rest, instead of
+	// failing. A kline lookback sets it: history that starts later than asked,
+	// because the symbol was listed later, is a shorter history, as it is in
+	// a database. A replay leaves it unset, so a gap fails the run.
+	AllowMissingData bool
 }
 
 // Validate checks that the request is self-consistent.
@@ -67,6 +74,28 @@ type Capability struct {
 	// naming the real window instead of returning an empty cursor.
 	CoverageStart time.Time
 	CoverageEnd   time.Time
+
+	// Market, when set, is the market of the exchange the data comes from.
+	// Empty means the source does not say. A backtest compares it with the
+	// session's futures setting, so futures are never simulated on spot
+	// prices or the other way around.
+	Market Market
+}
+
+// Market is the market of an exchange a source's data comes from.
+type Market string
+
+const (
+	MarketSpot    Market = "spot"
+	MarketFutures Market = "futures"
+)
+
+// MarketOf returns the market of a session with the given futures setting.
+func MarketOf(futures bool) Market {
+	if futures {
+		return MarketFutures
+	}
+	return MarketSpot
 }
 
 // Supports reports whether the capability covers one subscription.

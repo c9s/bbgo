@@ -165,6 +165,69 @@ The backtest engine reads its klines through this layer.
 - A source error stops the replay and fails `bbgo backtest`: the merge fails
   fast, and the command returns the error instead of writing a report from
   truncated data.
+- When the config declares `backtest.dataSources`, `bbgo backtest` reads them
+  instead of the database and needs none. The sources are built by
+  `pkg/marketdata/registry`, and `backtest.SourceBackTestable` gives each
+  session the sources whose capability covers its exchange and its market
+  (merging them when several do). It also answers the kline queries outside
+  the replay — the matching engine's first price and the strategies' kline
+  history — by reading a window of the source, so across a gap in the data it
+  returns fewer klines than the database, which would reach past the gap.
+- Nothing else of the config's environment is set up on that path, as on the
+  database path. In particular not `persistence`: a strategy syncing its
+  simulated state into the live bot's Redis or JSON store, under the same
+  instance ID, would replace the live state.
+- A session reads only the sources of its own market: `Capability.Market` is
+  `spot` or `futures`, and a `futures: true` session with only spot data (or
+  the other way round) fails instead of simulating futures on spot prices. A
+  source that does not report a market is taken for either.
+- Each kline subscription must come from one source. Two sources serving the
+  same symbol and interval would replay two price series as one, so the merge
+  refuses them; restrict the sources' `symbols` or `intervals`.
+- Only the subscribed klines reach the matching engine. An archive source
+  configured with more `intervals` than the run uses reads only the requested
+  ones (the configured list restricts, it never adds), and the feed drops
+  anything else a source serves.
+- `premiumIndexKlines` are served on their own channel, never as klines: their
+  values are a basis near zero, not prices.
+- The history queries skip archives the publisher does not have (a symbol
+  listed after the start of the lookback has a shorter history, as in a
+  database) and never read past the end of the backtest. The replay itself
+  still fails on a missing day.
+- Without `endTime` the backtest ends with the last completed UTC day, the last
+  one the archives are published for. Without `backtest.sessions` it uses the
+  exchanges the sources serve.
+- `--sync` downloads the archives into the cache ahead of the run, for the
+  intervals each source serves, so parallel optimizer workers start from a warm
+  cache. Each download writes its own temporary file, so workers that fetch the
+  same archive at once do not corrupt it.
+- `--csv` reads `backtest.dataSources` too. Without them it translates the
+  deprecated `backtest.csvConfig` into a `binanceCsv` source over the klines of
+  the same market: the local CSV files that path used to read were written by a
+  downloader that no longer exists, and `BacktestServiceCSV` is no longer used.
+
+To backtest from the Binance archives with no database:
+
+```yaml
+backtest:
+  startTime: "2022-05-09"
+  endTime: "2022-05-16"
+  symbols: [BTCUSDT]
+  sessions: [binance]
+  dataSources:
+    - type: binanceCsv
+      params:
+        market: spot
+        datasets: [klines]
+        symbols: [BTCUSDT]
+```
+
+Only klines drive the matching engine, so the sources have to serve every kline
+interval the run needs — the subscribed ones, 1m (or 1s) for the matching
+engine, and 1h and 1d for the report. A session whose sources leave one out is
+rejected before the replay starts, rather than replaying it as nothing, and a
+trades-only source is rejected the same way. A missing archive day fails the
+run unless `allowMissingDays` is set.
 
 Over the same database the result is unchanged: `TestRunExchangeSources_SameResultAsLegacyLoop`
 replays a deterministic strategy through the old loop and through the merge and

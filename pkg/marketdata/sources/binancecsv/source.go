@@ -51,6 +51,7 @@ func (s *Source) Capabilities() marketdata.Capability {
 		Symbols:    s.cfg.Symbols,
 		Intervals:  s.cfg.Intervals,
 		HasHistory: true,
+		Market:     marketdata.MarketOf(s.cfg.Market.IsFutures()),
 	}
 
 	for _, name := range s.cfg.Datasets {
@@ -275,6 +276,9 @@ func (s *Source) rejectUnsupported(req marketdata.Request) error {
 func (s *Source) resolve(ds Dataset, req marketdata.Request) ([]string, []types.Interval) {
 	var symbols []string
 	var intervals []types.Interval
+	// fallback is set when a subscription selects this dataset without
+	// naming an interval, which the configured intervals then supply
+	fallback := false
 
 	for _, sub := range req.Subscriptions {
 		if !slices.Contains(ds.Channels, sub.Channel) {
@@ -283,12 +287,23 @@ func (s *Source) resolve(ds Dataset, req marketdata.Request) ([]string, []types.
 		if len(s.cfg.Symbols) > 0 && !slices.Contains(s.cfg.Symbols, sub.Symbol) {
 			continue
 		}
+
+		if ds.NeedsInterval {
+			interval := sub.Options.Interval
+			switch {
+			case interval == "":
+				fallback = true
+			case len(s.cfg.Intervals) > 0 && !slices.Contains(s.cfg.Intervals, interval):
+				// the configured intervals restrict what this source reads;
+				// they never add intervals the request did not ask for
+				continue
+			case !slices.Contains(intervals, interval):
+				intervals = append(intervals, interval)
+			}
+		}
+
 		if !slices.Contains(symbols, sub.Symbol) {
 			symbols = append(symbols, sub.Symbol)
-		}
-		if ds.NeedsInterval && len(sub.Options.Interval) > 0 &&
-			!slices.Contains(intervals, sub.Options.Interval) {
-			intervals = append(intervals, sub.Options.Interval)
 		}
 	}
 
@@ -301,8 +316,12 @@ func (s *Source) resolve(ds Dataset, req marketdata.Request) ([]string, []types.
 		}
 	}
 
-	if len(s.cfg.Intervals) > 0 {
-		intervals = slices.Clone(s.cfg.Intervals)
+	if fallback {
+		for _, interval := range s.cfg.Intervals {
+			if !slices.Contains(intervals, interval) {
+				intervals = append(intervals, interval)
+			}
+		}
 	}
 
 	return symbols, intervals
@@ -320,7 +339,7 @@ func (s *Source) FetchAll(ctx context.Context, req marketdata.Request) ([]string
 	for _, task := range plan {
 		path, err := s.cache.Fetch(ctx, task.ref.URL())
 		if err != nil {
-			if isMissing(err) && s.cfg.AllowMissingDays {
+			if isMissing(err) && (s.cfg.AllowMissingDays || req.AllowMissingData) {
 				continue
 			}
 			return paths, err
