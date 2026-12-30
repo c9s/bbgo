@@ -1,6 +1,7 @@
 package types
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -35,6 +36,49 @@ func TestPriceVolumeSlice_UnmarshalJSON(t *testing.T) {
 			assert.Error(t, slice.UnmarshalJSON([]byte(input)), input)
 		}
 	})
+
+	t.Run("entry formats", func(t *testing.T) {
+		// numbers, more than two elements (okx), zero price (kucoin), null and spaces
+		input := []byte(` [ ["19000.5","3.0"], [19111, 2.5], ["19112","1","0","4"], ["0","7"], ["19113", null] ] `)
+		slice, err := ParsePriceVolumeSliceJSON(input)
+		if assert.NoError(t, err) {
+			assert.Equal(t, PriceVolumeSlice{
+				{Price: fixedpoint.MustNewFromString("19000.5"), Volume: fixedpoint.MustNewFromString("3")},
+				{Price: fixedpoint.MustNewFromString("19111"), Volume: fixedpoint.MustNewFromString("2.5")},
+				{Price: fixedpoint.MustNewFromString("19112"), Volume: fixedpoint.MustNewFromString("1")},
+				{Price: fixedpoint.MustNewFromString("19113"), Volume: fixedpoint.Zero},
+			}, slice)
+		}
+	})
+
+	t.Run("empty", func(t *testing.T) {
+		for _, input := range []string{`[]`, `null`} {
+			slice, err := ParsePriceVolumeSliceJSON([]byte(input))
+			assert.NoError(t, err, input)
+			assert.Empty(t, slice, input)
+		}
+	})
+
+	t.Run("invalid", func(t *testing.T) {
+		for _, input := range []string{
+			``, `{}`, `"a"`, `1`, `[`, `[["1","2"]`, `[["1","2"]]]`, `[["1","2"],{}]`, `[["1" "2"]]`,
+			`[["a","2"]]`, `[["1","b"]]`, `[["1",{}]]`, `[["1",["2"]]]`, `[["1","2","c"]]`, `[["1",true]]`, `["1","2"]`,
+		} {
+			_, err := ParsePriceVolumeSliceJSON([]byte(input))
+			assert.Error(t, err, input)
+		}
+	})
+}
+
+func BenchmarkParsePriceVolumeSliceJSON(b *testing.B) {
+	entry := `["48775.73000000","3.51015000"]`
+	input := []byte("[" + strings.Repeat(entry+",", 99) + entry + "]")
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := ParsePriceVolumeSliceJSON(input); err != nil {
+			b.Fatal(err)
+		}
+	}
 }
 
 func TestPriceVolumeSlice_Remove(t *testing.T) {
