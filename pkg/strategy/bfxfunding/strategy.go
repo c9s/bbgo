@@ -2,6 +2,7 @@ package bfxfunding
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/c9s/bbgo/pkg/exchange/bitfinex"
 	"github.com/c9s/bbgo/pkg/exchange/bitfinex/bfxapi"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
+	"github.com/c9s/bbgo/pkg/service/bfxservice"
 	"github.com/c9s/bbgo/pkg/types"
 )
 
@@ -24,6 +26,30 @@ const usdMinOfferAmount = 150.0
 
 func init() {
 	bbgo.RegisterStrategy(ID, &Strategy{})
+}
+
+// FundingTrade is a public funding trade in the form the analysis works on: the statistics
+// (the weighted percentiles and the volume shares) are computed in float64.
+type FundingTrade struct {
+	ID   int64
+	Time time.Time
+
+	// Amount is the absolute volume
+	Amount float64
+
+	// Rate is the daily rate
+	Rate   float64
+	Period int
+}
+
+func toFundingTrade(t bfxservice.FundingTrade) FundingTrade {
+	return FundingTrade{
+		ID:     t.ID,
+		Time:   t.Time.Time(),
+		Amount: t.Amount.Abs().Float64(),
+		Rate:   t.Rate.Float64(),
+		Period: t.Period,
+	}
 }
 
 // Strategy lends the funding wallet capital on Bitfinex in two tiers:
@@ -77,9 +103,13 @@ type Strategy struct {
 	stream   *bitfinex.Stream
 	client   *bfxapi.Client
 
-	store   *TradeStore
-	syncer  *TradeSyncer
-	tracker *offerTracker
+	// tradeService is nil when the database is not configured, then the syncer is used without storing the trades
+	tradeService *bfxservice.FundingTradeService
+	syncer       *bfxservice.FundingTradeSyncer
+	tracker      *offerTracker
+
+	// historyLoaded is true once the whole lookback is synced and loaded from the database
+	historyLoaded bool
 
 	// trades is the public funding trade history within the lookback, sorted by time.
 	// it's only accessed by the recompute loop goroutine.
@@ -265,15 +295,10 @@ func (s *Strategy) Run(ctx context.Context, _ bbgo.OrderExecutor, session *bbgo.
 	s.publicOnly = session.PublicOnly
 	s.client = s.exchange.GetApiClient()
 	s.stream = session.UserDataStream.(*bitfinex.Stream)
-	s.syncer = NewTradeSyncer(s.client, s.Currency, s.logger)
+	s.syncer = bfxservice.NewFundingTradeSyncer(s.client, s.Currency, s.logger)
 
 	if s.Environment != nil && s.Environment.DatabaseService != nil && s.Environment.DatabaseService.DB != nil {
-		s.store = NewTradeStore(s.Environment.DatabaseService.DB)
-		if err := s.store.Check(ctx); err != nil {
-			s.logger.WithError(err).Warnf("funding trade table is not available, add %q to database.extraMigrationPackages "+
-				"to persist the history, the %s of history will be fetched on every start", ID, s.Lookback.Duration())
-			s.store = nil
-		}
+		s.tradeService = &bfxservice.FundingTradeService{DB: s.Environment.DatabaseService.DB}
 	} else {
 		s.logger.Warnf("database is not configured, the %s of funding trade history will be fetched on every start",
 			s.Lookback.Duration())
@@ -305,10 +330,6 @@ func (s *Strategy) run(ctx context.Context) {
 		}
 	}
 
-	if err := s.loadTrades(ctx); err != nil {
-		s.logger.WithError(err).Error("unable to load the funding trade history")
-	}
-
 	ticker := time.NewTicker(s.RecomputeInterval.Duration())
 	defer ticker.Stop()
 
@@ -329,59 +350,67 @@ func (s *Strategy) run(ctx context.Context) {
 	}
 }
 
-// loadTrades loads the stored funding trades within the lookback and moves the syncer cursor to the latest one
-func (s *Strategy) loadTrades(ctx context.Context) error {
-	if s.store == nil {
-		return nil
-	}
-
-	trades, err := s.store.Query(ctx, s.Currency, time.Now().Add(-s.Lookback.Duration()))
-	if err != nil {
-		return err
-	}
-
-	s.trades = trades
-	if n := len(trades); n > 0 {
-		last := trades[n-1].Time
-		var ids []int64
-		for i := n - 1; i >= 0 && trades[i].Time.Equal(last); i-- {
-			ids = append(ids, trades[i].ID)
-		}
-
-		s.syncer.SetCursor(last, ids)
-		s.logger.Infof("loaded %d stored funding trades since %s", n, trades[0].Time)
-	}
-
-	return nil
-}
-
-// syncTrades fetches the new funding trades, stores them and drops the ones out of the lookback
+// syncTrades fetches the new funding trades and drops the ones out of the lookback.
+// With a database the trades are synced into it first and loaded from it.
 func (s *Strategy) syncTrades(ctx context.Context) error {
 	since := time.Now().Add(-s.Lookback.Duration())
-	pages := 0
-	n, err := s.syncer.Sync(ctx, since, func(trades []FundingTrade) error {
-		if s.store != nil {
-			if err := s.store.Insert(ctx, s.Currency, trades); err != nil {
-				return fmt.Errorf("unable to store funding trades: %w", err)
-			}
+	defer s.trimTrades(since)
+
+	if s.tradeService == nil {
+		from := since
+		if n := len(s.trades); n > 0 && s.trades[n-1].Time.After(since) {
+			from = s.trades[n-1].Time
 		}
 
-		s.trades = append(s.trades, trades...)
+		return s.syncer.Forward(ctx, from, func(trades []bfxservice.FundingTrade) error {
+			s.appendTrades(trades)
+			return nil
+		})
+	}
 
-		pages++
-		if pages%10 == 0 {
-			s.logger.Infof("syncing funding trades, %d pages fetched, cursor: %s", pages, trades[len(trades)-1].Time)
-		}
-
-		return nil
-	})
-
+	n, syncErr := s.tradeService.Sync(ctx, s.client, s.Currency, since)
 	if n > 0 {
 		s.logger.Infof("synced %d funding trades", n)
 	}
 
-	s.trimTrades(since)
-	return err
+	// load what is stored even if the sync failed halfway. The whole lookback is loaded again after
+	// a failed sync, since the next one could store the trades older than the loaded ones.
+	from := since
+	if !s.historyLoaded {
+		s.trades = nil
+	} else if n := len(s.trades); n > 0 {
+		from = s.trades[n-1].Time
+	}
+
+	trades, err := s.tradeService.Query(ctx, s.Currency, from, time.Time{})
+	if err != nil {
+		s.historyLoaded = false
+		return errors.Join(syncErr, fmt.Errorf("unable to load the funding trades: %w", err))
+	}
+
+	s.appendTrades(trades)
+	s.historyLoaded = syncErr == nil
+	return syncErr
+}
+
+// appendTrades appends the trades sorted by time, and skips the ones already in the history.
+func (s *Strategy) appendTrades(trades []bfxservice.FundingTrade) {
+	var last time.Time
+	known := make(map[int64]struct{})
+	if n := len(s.trades); n > 0 {
+		last = s.trades[n-1].Time
+		for i := n - 1; i >= 0 && s.trades[i].Time.Equal(last); i-- {
+			known[s.trades[i].ID] = struct{}{}
+		}
+	}
+
+	for _, t := range trades {
+		if _, ok := known[t.ID]; ok || t.Time.Time().Before(last) {
+			continue
+		}
+
+		s.trades = append(s.trades, toFundingTrade(t))
+	}
 }
 
 func (s *Strategy) trimTrades(since time.Time) {

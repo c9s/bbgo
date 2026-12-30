@@ -352,6 +352,10 @@ type SyncConfig struct {
 
 	MarginAssets []string `json:"marginAssets" yaml:"marginAssets"`
 
+	// FundingTradeSymbols is the list of Bitfinex funding symbols (e.g. fUST) whose public funding trades
+	// are synced on the Bitfinex sessions. Nothing is synced when it's empty.
+	FundingTradeSymbols []string `json:"fundingTradeSymbols,omitempty" yaml:"fundingTradeSymbols,omitempty"`
+
 	// Since is the date where you want to start syncing data
 	Since *types.LooseFormatTime `json:"since,omitempty"`
 
