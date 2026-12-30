@@ -867,6 +867,21 @@ func (environ *Environment) RecordPosition(position *types.Position, trade types
 	}
 }
 
+// ErrProfitServiceNotAvailable is returned when there is no database to read the profits from
+var ErrProfitServiceNotAvailable = errors.New("profit service is not available")
+
+// QueryLastProfits returns the latest profits recorded by RecordPosition, the newest first.
+// Like RecordPosition, it does not touch the database in back-test.
+func (environ *Environment) QueryLastProfits(
+	ctx context.Context, options service.ProfitQueryOptions, limit uint64,
+) ([]types.Profit, error) {
+	if environ.BacktestService != nil || environ.DatabaseService == nil || environ.ProfitService == nil {
+		return nil, ErrProfitServiceNotAvailable
+	}
+
+	return environ.ProfitService.QueryLast(ctx, options, limit)
+}
+
 func (environ *Environment) SyncSession(ctx context.Context, session *ExchangeSession, defaultSymbols ...string) error {
 	if session.IsInMaintenance() {
 		log.Infof("session %s is in maintenance mode, skipping SyncSession", session.Name)
