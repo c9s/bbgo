@@ -56,6 +56,9 @@ type PnLHistory struct {
 	limit   int
 	records []PnLRecord
 
+	// added is the net profit of every Add, including the records that were dropped since
+	added fixedpoint.Value
+
 	// since is the time the records are complete from, zero means that nothing is missing
 	since time.Time
 }
@@ -107,6 +110,7 @@ func (h *PnLHistory) Add(profit *types.Profit) {
 		return h.records[i].Time.After(r.Time)
 	})
 	h.records = slices.Insert(h.records, i, r)
+	h.added = h.added.Add(r.NetProfit)
 	h.trim()
 }
 
@@ -184,6 +188,34 @@ func (h *PnLHistory) Buckets(size time.Duration, from, to time.Time) []PnLSummar
 		buckets = append(buckets, b)
 	}
 	return buckets
+}
+
+// cumulative returns the running net profit in [from, to), given its value when
+// the history was created. It is computed backwards from the current value, so
+// the records that are missing from the past do not shift it. The first and the
+// last points are the boundaries, from is moved to the first complete record.
+func (h *PnLHistory) cumulative(start fixedpoint.Value, from, to time.Time) []CurvePoint {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if from.Before(h.since) {
+		from = h.since
+	}
+	if !from.Before(to) {
+		return nil
+	}
+
+	value := start.Add(h.added)
+	for _, r := range h.between(from, time.Time{}) {
+		value = value.Sub(r.NetProfit)
+	}
+
+	points := []CurvePoint{{Time: from, Value: value}}
+	for _, r := range h.between(from, to) {
+		value = value.Add(r.NetProfit)
+		points = append(points, CurvePoint{Time: r.Time, Value: value})
+	}
+	return append(points, CurvePoint{Time: to, Value: value})
 }
 
 // between returns the records in [from, to), the caller must hold the lock
