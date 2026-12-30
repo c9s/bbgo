@@ -779,7 +779,7 @@ func (e *Exchange) Withdraw(
 			req.Network(options.Network)
 		}
 		if options.AddressTag != "" {
-			req.Network(options.AddressTag)
+			req.AddressTag(options.AddressTag)
 		}
 	}
 
