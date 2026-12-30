@@ -44,7 +44,7 @@ func newTestStrategy(t *testing.T) (*Strategy, *[]types.SubmitOrder) {
 	session := bbgo.NewExchangeSession("test", mockEx)
 	session.Futures = true
 	session.SetMarkets(types.MarketMap{market.Symbol: market})
-	session.Account.UpdateBalances(types.BalanceMap{"USDT": Balance("USDT", Number(100000))})
+	session.Account.UpdateBalances(types.BalanceMap{market.QuoteCurrency: Balance(market.QuoteCurrency, Number(100000))})
 
 	s := &Strategy{
 		Symbol:                   market.Symbol,

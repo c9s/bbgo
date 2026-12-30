@@ -39,8 +39,8 @@ func TestStrategy_getCanBuySell_MinProfit(t *testing.T) {
 
 			account := types.NewAccount()
 			account.UpdateBalances(types.BalanceMap{
-				"BTC":  {Currency: "BTC", Available: Number(10)},
-				"USDT": {Currency: "USDT", Available: Number(1000000)},
+				market.BaseCurrency:  Balance(market.BaseCurrency, Number(10)),
+				market.QuoteCurrency: Balance(market.QuoteCurrency, Number(1000000)),
 			})
 
 			s := &Strategy{

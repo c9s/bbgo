@@ -48,20 +48,20 @@ func TestClosePosition_MinQuantity(t *testing.T) {
 
 	for _, testCase := range []struct {
 		name        string
-		base        string
+		base        float64
 		averageCost float64
 		minNotional float64
 		submit      bool
 	}{
-		{"the minimum quantity", "0.001", 20000.0, 10.0, true},
-		{"the minimum quantity, short", "-0.001", 20000.0, 10.0, true},
-		{"the minimum quantity, unknown average cost", "0.001", 0.0, 10.0, true},
-		{"below the minimum quantity", "0.0009", 20000.0, 10.0, false},
-		{"below the minimum quantity, unknown average cost", "0.0009", 0.0, 10.0, false},
-		{"the minimum quantity below the min notional", "0.001", 20000.0, 100.0, false},
+		{"the minimum quantity", 0.001, 20000.0, 10.0, true},
+		{"the minimum quantity, short", -0.001, 20000.0, 10.0, true},
+		{"the minimum quantity, unknown average cost", 0.001, 0.0, 10.0, true},
+		{"below the minimum quantity", 0.0009, 20000.0, 10.0, false},
+		{"below the minimum quantity, unknown average cost", 0.0009, 0.0, 10.0, false},
+		{"the minimum quantity below the min notional", 0.001, 20000.0, 100.0, false},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			base := fixedpoint.MustNewFromString(testCase.base)
+			base := fixedpoint.NewFromFloat(testCase.base)
 			price := fixedpoint.NewFromFloat(20000.0)
 			market.MinNotional = fixedpoint.NewFromFloat(testCase.minNotional)
 
