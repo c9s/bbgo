@@ -40,6 +40,11 @@ type SwapEvent struct {
 	SqrtPriceX96 *big.Int
 	Liquidity    *big.Int
 	Tick         int32
+
+	// ProtocolFee0 and ProtocolFee1 are what the protocol took of this swap's
+	// fee. Only PancakeSwap reports them; they are nil for Uniswap.
+	ProtocolFee0 *big.Int
+	ProtocolFee1 *big.Int
 }
 
 // IsSwapLog reports whether the log is a Swap event of a known shape.
@@ -76,7 +81,7 @@ func DecodeSwap(entry *ethtypes.Log) (*SwapEvent, error) {
 		}
 	}
 
-	return &SwapEvent{
+	event := &SwapEvent{
 		Pool:         entry.Address,
 		Sender:       common.BytesToAddress(entry.Topics[1].Bytes()),
 		Recipient:    common.BytesToAddress(entry.Topics[2].Bytes()),
@@ -85,5 +90,17 @@ func DecodeSwap(entry *ethtypes.Log) (*SwapEvent, error) {
 		SqrtPriceX96: fields[2],
 		Liquidity:    fields[3],
 		Tick:         int32(fields[4].Int64()), //nolint:gosec // an int24 on chain
-	}, nil
+	}
+
+	if len(values) == 7 {
+		if event.ProtocolFee0, err = asBig(values, 5); err != nil {
+			return nil, fmt.Errorf("failed to decode the Swap event: %w", err)
+		}
+
+		if event.ProtocolFee1, err = asBig(values, 6); err != nil {
+			return nil, fmt.Errorf("failed to decode the Swap event: %w", err)
+		}
+	}
+
+	return event, nil
 }

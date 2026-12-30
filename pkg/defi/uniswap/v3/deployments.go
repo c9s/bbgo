@@ -21,6 +21,11 @@ const (
 	FeeTier10000 uint32 = 10000 // 1%
 )
 
+const (
+	uniswapName     = "uniswap"
+	pancakeswapName = "pancakeswap"
+)
+
 // Deployment is one v3-style factory and its companion contracts on one chain.
 type Deployment struct {
 	// Name identifies the deployment in configuration, for example "uniswap".
@@ -36,6 +41,10 @@ type Deployment struct {
 	// is the older one and reverts on this package's calls, its "SmartRouter"
 	// is the one to use.
 	SwapRouter common.Address
+
+	// PositionManager is the NonfungiblePositionManager holding the liquidity
+	// positions.
+	PositionManager common.Address
 
 	// FeeTiers is the ladder to probe when searching for a pool.
 	FeeTiers []uint32
@@ -54,21 +63,23 @@ func (d Deployment) String() string {
 var deployments = map[evm.ChainID][]Deployment{
 	evm.ChainIDEthereum: {
 		{
-			Name:       "uniswap",
-			Factory:    common.HexToAddress("0x1F98431c8aD98523631AE4a59f267346ea31F984"),
-			QuoterV2:   common.HexToAddress("0x61fFE014bA17989E743c5F6cB21bF9697530B21e"),
-			SwapRouter: common.HexToAddress("0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"),
-			FeeTiers:   []uint32{FeeTier100, FeeTier500, FeeTier3000, FeeTier10000},
+			Name:            uniswapName,
+			Factory:         common.HexToAddress("0x1F98431c8aD98523631AE4a59f267346ea31F984"),
+			QuoterV2:        common.HexToAddress("0x61fFE014bA17989E743c5F6cB21bF9697530B21e"),
+			SwapRouter:      common.HexToAddress("0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"),
+			PositionManager: common.HexToAddress("0xC36442b4a4522E871399CD717aBDD847Ab11FE88"),
+			FeeTiers:        []uint32{FeeTier100, FeeTier500, FeeTier3000, FeeTier10000},
 		},
 	},
 
 	evm.ChainIDPolygon: {
 		{
-			Name:       "uniswap",
-			Factory:    common.HexToAddress("0x1F98431c8aD98523631AE4a59f267346ea31F984"),
-			QuoterV2:   common.HexToAddress("0x61fFE014bA17989E743c5F6cB21bF9697530B21e"),
-			SwapRouter: common.HexToAddress("0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"),
-			FeeTiers:   []uint32{FeeTier100, FeeTier500, FeeTier3000, FeeTier10000},
+			Name:            uniswapName,
+			Factory:         common.HexToAddress("0x1F98431c8aD98523631AE4a59f267346ea31F984"),
+			QuoterV2:        common.HexToAddress("0x61fFE014bA17989E743c5F6cB21bF9697530B21e"),
+			SwapRouter:      common.HexToAddress("0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45"),
+			PositionManager: common.HexToAddress("0xC36442b4a4522E871399CD717aBDD847Ab11FE88"),
+			FeeTiers:        []uint32{FeeTier100, FeeTier500, FeeTier3000, FeeTier10000},
 		},
 	},
 
@@ -76,28 +87,31 @@ var deployments = map[evm.ChainID][]Deployment{
 	// liquidity there, so both are available and Pancake is the default.
 	evm.ChainIDBSC: {
 		{
-			Name:       "pancakeswap",
-			Factory:    common.HexToAddress("0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865"),
-			QuoterV2:   common.HexToAddress("0xB048Bbc1Ee6b733FFfCFb9e9CeF7375518e25997"),
-			SwapRouter: common.HexToAddress("0x13f4EA83D0bd40E75C8222255bc855a974568Dd4"),
-			FeeTiers:   []uint32{FeeTier100, FeeTier500, FeeTier2500, FeeTier10000},
+			Name:            pancakeswapName,
+			Factory:         common.HexToAddress("0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865"),
+			QuoterV2:        common.HexToAddress("0xB048Bbc1Ee6b733FFfCFb9e9CeF7375518e25997"),
+			SwapRouter:      common.HexToAddress("0x13f4EA83D0bd40E75C8222255bc855a974568Dd4"),
+			PositionManager: common.HexToAddress("0x46A15B0b27311cedF172AB29E4f4766fbE7F4364"),
+			FeeTiers:        []uint32{FeeTier100, FeeTier500, FeeTier2500, FeeTier10000},
 		},
 		{
-			Name:       "uniswap",
-			Factory:    common.HexToAddress("0xdB1d10011AD0Ff90774D0C6Bb92e5C5c8b4461F7"),
-			QuoterV2:   common.HexToAddress("0x78D78E420Da98ad378D7799bE8f4AF69033EB077"),
-			SwapRouter: common.HexToAddress("0xB971eF87ede563556b2ED4b1C0b0019111Dd85d2"),
-			FeeTiers:   []uint32{FeeTier100, FeeTier500, FeeTier3000, FeeTier10000},
+			Name:            uniswapName,
+			Factory:         common.HexToAddress("0xdB1d10011AD0Ff90774D0C6Bb92e5C5c8b4461F7"),
+			QuoterV2:        common.HexToAddress("0x78D78E420Da98ad378D7799bE8f4AF69033EB077"),
+			SwapRouter:      common.HexToAddress("0xB971eF87ede563556b2ED4b1C0b0019111Dd85d2"),
+			PositionManager: common.HexToAddress("0x7b8A01B39D58278b5DE7e48c8449c9f4F5170613"),
+			FeeTiers:        []uint32{FeeTier100, FeeTier500, FeeTier3000, FeeTier10000},
 		},
 	},
 
 	evm.ChainIDBSCTestnet: {
 		{
-			Name:       "pancakeswap",
-			Factory:    common.HexToAddress("0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865"),
-			QuoterV2:   common.HexToAddress("0xbC203d7f83677c7ed3F7acEc959963E7F4ECC5C2"),
-			SwapRouter: common.HexToAddress("0x9a489505a00cE272eAa5e07Dba6491314CaE3796"),
-			FeeTiers:   []uint32{FeeTier100, FeeTier500, FeeTier2500, FeeTier10000},
+			Name:            pancakeswapName,
+			Factory:         common.HexToAddress("0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865"),
+			QuoterV2:        common.HexToAddress("0xbC203d7f83677c7ed3F7acEc959963E7F4ECC5C2"),
+			SwapRouter:      common.HexToAddress("0x9a489505a00cE272eAa5e07Dba6491314CaE3796"),
+			PositionManager: common.HexToAddress("0x427bF5b37357632377eCbEC9de3626C71A5396c1"),
+			FeeTiers:        []uint32{FeeTier100, FeeTier500, FeeTier2500, FeeTier10000},
 		},
 	},
 }

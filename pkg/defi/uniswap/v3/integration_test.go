@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -94,6 +95,14 @@ func TestIntegration(t *testing.T) {
 			assert.True(t, bytes.Contains(router, v3.RouterABI().Methods["exactInputSingle"].ID),
 				"the router %s does not implement this exactInputSingle", deployment.SwapRouter.Hex())
 
+			// the position manager has to belong to the same deployment
+			manager := deployment.PositionManager
+			factory, err := client.CallContract(ctx, ethereum.CallMsg{
+				To: &manager, Data: common.FromHex("0xc45a0155"), // factory()
+			}, nil)
+			require.NoError(t, err)
+			assert.Equal(t, deployment.Factory, common.BytesToAddress(factory))
+
 			pools, err := dex.FindPools(ctx, base.Address, quote.Address)
 			require.NoError(t, err)
 			require.NotEmpty(t, pools, "%s/%s has no pool on %s", base.Symbol, quote.Symbol, deployment.Name)
@@ -107,6 +116,11 @@ func TestIntegration(t *testing.T) {
 				assert.True(t, tiers[pool.Fee], "fee tier %d is not in the deployment ladder", pool.Fee)
 				assert.True(t, pool.Contains(base.Address, quote.Address))
 				assert.Positive(t, pool.SqrtPriceX96.Sign(), "pool %s has no price", pool.Address.Hex())
+
+				// the contract's own tick for this price
+				tick, err := v3.TickAtSqrtRatio(pool.SqrtPriceX96)
+				require.NoError(t, err)
+				assert.Equal(t, pool.Tick, tick)
 
 				// Uniswap sorts the pair, so token0 is always the lower address
 				assert.Negative(t, bytesCompare(pool.Token0, pool.Token1),

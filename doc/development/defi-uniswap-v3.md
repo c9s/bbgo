@@ -101,12 +101,49 @@ the pool's own deltas, so the output is the negated amount on the `tokenOut`
 side; which side that is follows from the pair ordering, since a v3 pool always
 sorts `token0` below `token1`.
 
+## Liquidity positions
+
+```go
+lower, upper, err := v3.RangeTicks(550, 650, baseIsToken0, base.Decimals, quote.Decimals, pool.TickSpacing)
+plan, err := dex.PlanMint(ctx, req)          // the deposit and its floor, sends nothing
+minted, err := dex.Mint(ctx, req)            // approves the position manager, then mints
+out, err := dex.Withdraw(ctx, tokenID, 50)   // liquidity and fees, in one transaction
+```
+
+A position is an NFT of the `PositionManager`, which is what gets approved, not
+the router. `PositionsOf` lists the withdrawn ones too: an empty NFT remains.
+
+- **The floor of a deposit is not a percentage of the amounts.** In a narrow
+  range the split between the tokens moves much faster than the price, so the
+  floor is computed from the deposit at a price `slippageBps` away on either
+  side. A slippage wider than the whole range has no floor and is rejected.
+- `SqrtRatioAtTick` reproduces the contract's `TickMath` bit for bit, so
+  `AmountsForLiquidity` matches what the pool pays out.
+
+**What a position traded** is not in any event: `Swap` reports the pool's total.
+`FillOf` derives it. A position is worth exactly `AmountsForLiquidity` at any
+price, so its trade is the difference between the price before and after the
+swap, limited to its range, whoever else was in it. The event only has the price
+after, so the caller tracks the previous one; swaps have to be read in order and
+without gaps. The fee is derived too, and can be a few base units off what a
+collect pays.
+
 ## CLI
 
 ```bash
 bbgo uniswap pools --session bsc --base WBNB --quote USDT [--dex uniswap]
 bbgo uniswap quote --session bsc --from WBNB --to USDT --amount 10
 bbgo uniswap swap  --session bsc --from USDT --to WBNB --amount 1000 --slippage 50 [--fee 500] [--confirm]
+```
+
+The liquidity commands. `mint` and `withdraw` need `--confirm`, prices are quote
+per base:
+
+```bash
+bbgo uniswap positions --session bsc [--all]
+bbgo uniswap mint      --session bsc --base WBNB --quote USDT --fee 500 --lower 550 --upper 650 \
+                       --base-amount 0.1 --quote-amount 60 --slippage 50 [--confirm]
+bbgo uniswap withdraw  --session bsc --id 123 [--confirm]
 ```
 
 `swap` prints the tier, the quote and the floor, and only sends with

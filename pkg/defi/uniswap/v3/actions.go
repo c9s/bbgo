@@ -117,7 +117,7 @@ func (c *Client) Swap(ctx context.Context, req SwapRequest) (*SwapResult, error)
 		return nil, err
 	}
 
-	if err := c.ensureAllowance(ctx, req.TokenIn, req.AmountIn); err != nil {
+	if err := c.ensureAllowance(ctx, req.TokenIn, c.deployment.SwapRouter, req.AmountIn); err != nil {
 		return nil, err
 	}
 
@@ -204,9 +204,9 @@ func SwapAmountOut(
 	return nil, fmt.Errorf("no Swap event from the pool %s is present in the receipt", pool.Hex())
 }
 
-// ensureAllowance approves the router to move amount of the input token,
-// following the session's approval policy.
-func (c *Client) ensureAllowance(ctx context.Context, asset common.Address, amount *big.Int) error {
+// ensureAllowance approves the router or the position manager to move amount of
+// a token, following the session's approval policy.
+func (c *Client) ensureAllowance(ctx context.Context, asset, spender common.Address, amount *big.Int) error {
 	sender, err := c.requireSender()
 	if err != nil {
 		return err
@@ -218,14 +218,14 @@ func (c *Client) ensureAllowance(ctx context.Context, asset common.Address, amou
 	}
 
 	result, err := token.EnsureAllowance(
-		ctx, c.caller, sender, t, c.deployment.SwapRouter, amount, c.allowance)
+		ctx, c.caller, sender, t, spender, amount, c.allowance)
 	if err != nil {
 		return err
 	}
 
 	if result != nil {
-		log.Infof("uniswap v3: approved the router to spend %s %s, %s",
-			t.FormatRaw(amount), t.Symbol, result)
+		log.Infof("uniswap v3: approved %s to spend %s %s, %s",
+			spender.Hex(), t.FormatRaw(amount), t.Symbol, result)
 	}
 
 	return nil

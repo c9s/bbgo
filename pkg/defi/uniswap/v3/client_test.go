@@ -765,6 +765,8 @@ func TestDeploymentChecksum(t *testing.T) {
 				"factory": d.Factory,
 				"quoter":  d.QuoterV2,
 				"router":  d.SwapRouter,
+
+				"position manager": d.PositionManager,
 			} {
 				assert.NotEqualf(t, common.Address{}, address,
 					"chain %s deployment %s: %s is unset", chainID, d.Name, name)
