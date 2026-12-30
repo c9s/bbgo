@@ -118,6 +118,22 @@ func TestHandleIndexPriceKLineEvent(t *testing.T) {
 	assert.Len(t, updatedIndexPriceKLines, 1)
 }
 
+func TestHandleContinuousKLineEvent(t *testing.T) {
+	s := &Stream{}
+
+	var klines, closedKLines []types.KLine
+	s.OnKLine(func(kline types.KLine) { klines = append(klines, kline) })
+	s.OnKLineClosed(func(kline types.KLine) { closedKLines = append(closedKLines, kline) })
+
+	s.handleContinuousKLineEvent(&ContinuousKLineEvent{Symbol: "BTCUSDT"})
+	s.handleContinuousKLineEvent(&ContinuousKLineEvent{Symbol: "BTCUSDT", KLine: KLine{Closed: true}})
+
+	if assert.Len(t, klines, 1) && assert.Len(t, closedKLines, 1) {
+		assert.Equal(t, "BTCUSDT", klines[0].Symbol)
+		assert.Equal(t, "BTCUSDT", closedKLines[0].Symbol)
+	}
+}
+
 func TestConvertSubscription_IndexPriceKLineChannel(t *testing.T) {
 	sub := types.Subscription{
 		Channel: types.IndexPriceKLineChannel,

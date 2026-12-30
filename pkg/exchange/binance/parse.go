@@ -504,7 +504,7 @@ func parseWebSocketEvent(message []byte) (interface{}, error) {
 
 	// futures market data stream
 	// ========================================================
-	case "continuousKline":
+	case "continuous_kline":
 		var event ContinuousKLineEvent
 		err = json.Unmarshal([]byte(message), &event)
 		return &event, err

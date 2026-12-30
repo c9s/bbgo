@@ -385,6 +385,7 @@ func (s *Stream) initFuturesAuxStream() {
 
 func (s *Stream) handleContinuousKLineEvent(e *ContinuousKLineEvent) {
 	kline := e.KLine.KLine()
+	kline.Symbol = e.Symbol // "k" has no symbol, only the event has the pair
 	if e.KLine.Closed {
 		s.EmitContinuousKLineClosedEvent(e)
 		s.EmitKLineClosed(kline)
