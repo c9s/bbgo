@@ -307,16 +307,27 @@ func (s *fakeSender) SendAndWait(_ context.Context, req evm.SendRequest) (*evm.T
 func swapReceipt(t *testing.T, pool common.Address, amount0, amount1 *big.Int) *ethtypes.Receipt {
 	t.Helper()
 
-	event := poolABI.Events["Swap"]
+	return swapReceiptOf(t, poolABI.Events["Swap"], pool,
+		amount0, amount1, Q96, big.NewInt(1000), big.NewInt(10))
+}
 
-	data, err := event.Inputs.NonIndexed().Pack(amount0, amount1, Q96, big.NewInt(1000), big.NewInt(10))
+func swapReceiptOf(t *testing.T, event abi.Event, pool common.Address, values ...any) *ethtypes.Receipt {
+	t.Helper()
+
+	data, err := event.Inputs.NonIndexed().Pack(values...)
 	require.NoError(t, err)
+
+	topics := []common.Hash{
+		event.ID,
+		common.BytesToHash(testRouter.Bytes()),
+		common.BytesToHash(testUser.Bytes()),
+	}
 
 	return &ethtypes.Receipt{
 		Status: 1,
 		Logs: []*ethtypes.Log{
 			{Address: common.HexToAddress("0xdead"), Topics: []common.Hash{common.HexToHash("0x1")}},
-			{Address: pool, Topics: []common.Hash{event.ID}, Data: data},
+			{Address: pool, Topics: topics, Data: data},
 		},
 	}
 }
@@ -711,6 +722,20 @@ func TestSwapAmountOut(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, amountIn, out)
 
+	// PancakeSwap appends two fields to the event, which changes its topic
+	receipt = swapReceiptOf(t, pancakePoolEventABI.Events["Swap"], testPool500,
+		big.NewInt(-1995_000000), amountIn, Q96, big.NewInt(1000), big.NewInt(10), big.NewInt(1), big.NewInt(0))
+
+	out, err = SwapAmountOut(receipt, testPool500, testWETH, testUSDC)
+	require.NoError(t, err)
+	assert.Equal(t, big.NewInt(1995_000000), out)
+
+	event, err := DecodeSwap(receipt.Logs[1])
+	require.NoError(t, err)
+	assert.Equal(t, testRouter, event.Sender)
+	assert.Equal(t, testUser, event.Recipient)
+	assert.Equal(t, int32(10), event.Tick)
+
 	// a receipt without the pool's event is an error rather than a zero
 	_, err = SwapAmountOut(&ethtypes.Receipt{}, testPool500, testWETH, testUSDC)
 	assert.ErrorContains(t, err, "no Swap event")
@@ -723,6 +748,14 @@ func TestTokenFallsBackToDirectReads(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "USDC", t2.Symbol)
 	assert.Equal(t, 6, t2.Decimals)
+}
+
+// the topics observed on the live pools, so a typo in either ABI fails here
+func TestSwapTopics(t *testing.T) {
+	assert.Equal(t, []common.Hash{
+		common.HexToHash("0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67"),
+		common.HexToHash("0x19b47279256b2a23a1665c810c8d55a1758940ee09377d4f8d26497a3577dc83"),
+	}, SwapTopics())
 }
 
 func TestDeploymentChecksum(t *testing.T) {

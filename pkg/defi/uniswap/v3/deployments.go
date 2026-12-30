@@ -28,8 +28,13 @@ type Deployment struct {
 
 	ChainID evm.ChainID
 
-	Factory    common.Address
-	QuoterV2   common.Address
+	Factory  common.Address
+	QuoterV2 common.Address
+
+	// SwapRouter must be a SwapRouter02-style router, whose exactInputSingle
+	// has no deadline field. PancakeSwap publishes both kinds: its "SwapRouter"
+	// is the older one and reverts on this package's calls, its "SmartRouter"
+	// is the one to use.
 	SwapRouter common.Address
 
 	// FeeTiers is the ladder to probe when searching for a pool.
@@ -74,7 +79,7 @@ var deployments = map[evm.ChainID][]Deployment{
 			Name:       "pancakeswap",
 			Factory:    common.HexToAddress("0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865"),
 			QuoterV2:   common.HexToAddress("0xB048Bbc1Ee6b733FFfCFb9e9CeF7375518e25997"),
-			SwapRouter: common.HexToAddress("0x1b81D678ffb9C0263b24A97847620C99d213eB14"),
+			SwapRouter: common.HexToAddress("0x13f4EA83D0bd40E75C8222255bc855a974568Dd4"),
 			FeeTiers:   []uint32{FeeTier100, FeeTier500, FeeTier2500, FeeTier10000},
 		},
 		{
@@ -83,6 +88,16 @@ var deployments = map[evm.ChainID][]Deployment{
 			QuoterV2:   common.HexToAddress("0x78D78E420Da98ad378D7799bE8f4AF69033EB077"),
 			SwapRouter: common.HexToAddress("0xB971eF87ede563556b2ED4b1C0b0019111Dd85d2"),
 			FeeTiers:   []uint32{FeeTier100, FeeTier500, FeeTier3000, FeeTier10000},
+		},
+	},
+
+	evm.ChainIDBSCTestnet: {
+		{
+			Name:       "pancakeswap",
+			Factory:    common.HexToAddress("0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865"),
+			QuoterV2:   common.HexToAddress("0xbC203d7f83677c7ed3F7acEc959963E7F4ECC5C2"),
+			SwapRouter: common.HexToAddress("0x9a489505a00cE272eAa5e07Dba6491314CaE3796"),
+			FeeTiers:   []uint32{FeeTier100, FeeTier500, FeeTier2500, FeeTier10000},
 		},
 	},
 }

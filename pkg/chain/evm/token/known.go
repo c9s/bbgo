@@ -56,6 +56,15 @@ var knownTokens = map[uint64]map[string]string{
 		"WBTC":   "0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6",
 		"WETH":   "0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619",
 	},
+
+	// BSC testnet. These are the mock tokens the PancakeSwap testnet pools use.
+	97: {
+		"WBNB": "0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd",
+		"USDT": "0x337610d27c682E347C9cD60BD4b3b107C9d34dDd",
+		"USDC": "0x64544969ed7EBf5f083679233325356EbE738930",
+		"BUSD": "0xaB1a4d4f1D656d2450692D237fdD6C7f9146e814",
+		"CAKE": "0xFa60D973F7642B748046464e165A65B7323b0DEE",
+	},
 }
 
 // Known returns the built-in symbol-to-address book of a chain.

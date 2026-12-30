@@ -16,6 +16,8 @@ func TestLookupChain(t *testing.T) {
 		"bnb":      ChainIDBSC,
 		"polygon":  ChainIDPolygon,
 		"matic":    ChainIDPolygon,
+
+		"bsc-testnet": ChainIDBSCTestnet,
 	}
 
 	for name, expected := range cases {

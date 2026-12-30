@@ -37,6 +37,12 @@ fails at construction instead of as an empty quote later.
 | ethereum | uniswap |
 | polygon | uniswap |
 | bsc | **pancakeswap** (default, deeper), uniswap |
+| bsc-testnet | pancakeswap |
+
+**PancakeSwap publishes two routers.** Its `SwapRouter` still takes a `deadline`
+in `exactInputSingle` and reverts on this package's calls; the `SmartRouter` is
+the SwapRouter02 equivalent and the one to configure. Both have code, so the
+integration test looks for the selector in the bytecode.
 
 `Options.Override` points the client at an unlisted fork.
 
@@ -85,6 +91,10 @@ quote.
   the router's wrapping multicall, which this adapter does not wrap yet.
 - SwapRouter02 has no deadline field, unlike the original SwapRouter, so the
   only time bound is the transaction layer's own timeout.
+
+**PancakeSwap's `Swap` event has another topic.** It appends
+`protocolFeesToken0/1`, so a filter on Uniswap's topic silently matches nothing.
+`DecodeSwap` accepts both shapes and `SwapTopics` returns both for a log filter.
 
 `SwapAmountOut` decodes the realized output from a receipt. The event reports
 the pool's own deltas, so the output is the negated amount on the `tokenOut`

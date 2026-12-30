@@ -181,42 +181,21 @@ func (c *Client) Swap(ctx context.Context, req SwapRequest) (*SwapResult, error)
 func SwapAmountOut(
 	receipt *ethtypes.Receipt, pool common.Address, tokenIn, tokenOut common.Address,
 ) (*big.Int, error) {
-	event, ok := poolABI.Events["Swap"]
-	if !ok {
-		return nil, fmt.Errorf("the pool abi has no Swap event")
-	}
-
 	for _, entry := range receipt.Logs {
-		if entry.Address != pool {
+		if entry.Address != pool || !IsSwapLog(entry) {
 			continue
 		}
 
-		if len(entry.Topics) == 0 || entry.Topics[0] != event.ID {
-			continue
-		}
-
-		values, err := event.Inputs.NonIndexed().Unpack(entry.Data)
+		event, err := DecodeSwap(entry)
 		if err != nil {
-			return nil, fmt.Errorf("failed to decode the Swap event: %w", err)
-		}
-
-		amount0, ok := values[0].(*big.Int)
-		if !ok {
-			return nil, fmt.Errorf("unexpected amount0 type %T", values[0])
-		}
-
-		amount1, ok := values[1].(*big.Int)
-		if !ok {
-			return nil, fmt.Errorf("unexpected amount1 type %T", values[1])
+			return nil, err
 		}
 
 		// token0 is the lower address, so the output side follows from the
 		// ordering of the pair
-		outIsToken1 := bytes.Compare(tokenIn.Bytes(), tokenOut.Bytes()) < 0
-
-		out := amount0
-		if outIsToken1 {
-			out = amount1
+		out := event.Amount0
+		if bytes.Compare(tokenIn.Bytes(), tokenOut.Bytes()) < 0 {
+			out = event.Amount1
 		}
 
 		return new(big.Int).Neg(out), nil
