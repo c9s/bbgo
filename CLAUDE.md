@@ -85,6 +85,9 @@ records (the why behind a workflow, and the dead ends not worth repeating), and
 `agent/scripts/` has the helper scripts, each documented in
 `agent/scripts/README.md`.
 
+- **Is this bug known?** `agent/known-issues.md` lists the open defects of the
+  exchange adapters. Read the adapter's section before changing it, and delete
+  the entry in the pull request that fixes it.
 - **Why did CI fail?** Run `./agent/scripts/ci-logs.sh <pr-number>` rather than
   hand-rolling `gh` pipelines. It classifies the failure (code, flaky test,
   dependency, or a GitHub outage) and prints the command to reproduce it. See
