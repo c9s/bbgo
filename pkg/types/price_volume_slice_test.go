@@ -28,6 +28,13 @@ func TestPriceVolumeSlice_UnmarshalJSON(t *testing.T) {
 			assert.Equal(t, "3", slice[0].Volume.String())
 		}
 	})
+
+	t.Run("incomplete entry", func(t *testing.T) {
+		for _, input := range []string{`[["19000.0"]]`, `[["19000.0","3.0"],[]]`, `[null]`} {
+			var slice PriceVolumeSlice
+			assert.Error(t, slice.UnmarshalJSON([]byte(input)), input)
+		}
+	})
 }
 
 func TestPriceVolumeSlice_Remove(t *testing.T) {

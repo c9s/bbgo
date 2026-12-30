@@ -243,6 +243,10 @@ func ParsePriceVolumeSliceJSON(b []byte) (slice PriceVolumeSlice, err error) {
 	}
 
 	for _, a := range as {
+		if len(a) < 2 {
+			return nil, fmt.Errorf("incorrect price volume entry length %d, expected at least 2", len(a))
+		}
+
 		var pv PriceVolume
 		pv.Price = a[0]
 		pv.Volume = a[1]
