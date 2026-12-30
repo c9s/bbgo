@@ -194,7 +194,7 @@ func (e *Exchange) QueryKLines(ctx context.Context, symbol string, interval type
 			Exchange:    types.ExchangeKucoin,
 			Symbol:      toGlobalSymbol(k.Symbol),
 			StartTime:   types.Time(k.StartTime),
-			EndTime:     types.Time(k.StartTime.Add(gi.Duration() - time.Millisecond)),
+			EndTime:     types.Time(k.StartTime.Time().Add(gi.Duration() - time.Millisecond)),
 			Interval:    gi,
 			Open:        k.Open,
 			Close:       k.Close,

@@ -7,15 +7,14 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/c9s/requestgen"
 	"github.com/pkg/errors"
-	"github.com/valyala/fastjson"
 
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
+	"github.com/c9s/bbgo/pkg/util"
 )
 
 type MarketDataService struct {
@@ -66,16 +65,17 @@ func (s *MarketDataService) ListSymbols(market ...string) ([]Symbol, error) {
 
 /*
 //Get Ticker
-{
-    "sequence": "1550467636704",
-    "bestAsk": "0.03715004",
-    "size": "0.17",
-    "price": "0.03715005",
-    "bestBidSize": "3.803",
-    "bestBid": "0.03710768",
-    "bestAskSize": "1.788",
-    "time": 1550653727731
-}
+
+	{
+	    "sequence": "1550467636704",
+	    "bestAsk": "0.03715004",
+	    "size": "0.17",
+	    "price": "0.03715005",
+	    "bestBidSize": "3.803",
+	    "bestBid": "0.03710768",
+	    "bestAskSize": "1.788",
+	    "time": 1550653727731
+	}
 */
 type Ticker struct {
 	Sequence    string                     `json:"sequence"`
@@ -189,14 +189,14 @@ func (s *MarketDataService) GetTicker24HStat(symbol string) (*Ticker24H, error) 
 }
 
 /*
-{
-    "sequence": "3262786978",
-    "time": 1550653727731,
-    "bids": [["6500.12", "0.45054140"],
-             ["6500.11", "0.45054140"]],  //[price，size]
-    "asks": [["6500.16", "0.57753524"],
-             ["6500.15", "0.57753524"]]
-}
+	{
+	    "sequence": "3262786978",
+	    "time": 1550653727731,
+	    "bids": [["6500.12", "0.45054140"],
+	             ["6500.11", "0.45054140"]],  //[price，size]
+	    "asks": [["6500.16", "0.57753524"],
+	             ["6500.15", "0.57753524"]]
+	}
 */
 type OrderBook struct {
 	Sequence string                     `json:"sequence,omitempty"`
@@ -257,15 +257,29 @@ type GetKLinesRequest struct {
 	endAt *time.Time `param:"endAt,seconds"`
 }
 
+// KLine is a candle, the API returns it as an array of strings. The order of
+// the fields after Interval is the order of the array elements.
 type KLine struct {
-	Symbol              string
-	Interval            string
-	StartTime           time.Time
-	Open                fixedpoint.Value
-	High                fixedpoint.Value
-	Low                 fixedpoint.Value
-	Close               fixedpoint.Value
-	Volume, QuoteVolume fixedpoint.Value
+	// Symbol and Interval are not in the array, they come from the request
+	Symbol   string
+	Interval string
+
+	StartTime   types.MillisecondTimestamp // sent in seconds, the unit is detected
+	Open        fixedpoint.Value
+	Close       fixedpoint.Value
+	High        fixedpoint.Value
+	Low         fixedpoint.Value
+	Volume      fixedpoint.Value
+	QuoteVolume fixedpoint.Value
+}
+
+func (k *KLine) UnmarshalJSON(data []byte) error {
+	var raws []json.RawMessage
+	if err := json.Unmarshal(data, &raws); err != nil {
+		return err
+	}
+
+	return util.UnmarshalRawArray(raws, k, 2)
 }
 
 func (r *GetKLinesRequest) Do(ctx context.Context) ([]KLine, error) {
@@ -302,60 +316,14 @@ func (r *GetKLinesRequest) Do(ctx context.Context) ([]KLine, error) {
 }
 
 func parseKLines(b []byte, symbol, interval string) (klines []KLine, err error) {
-	s, err := fastjson.ParseBytes(b)
-	if err != nil {
-		return klines, err
+	if err := json.Unmarshal(b, &klines); err != nil {
+		return nil, err
 	}
 
-	for _, v := range s.GetArray() {
-		arr := v.GetArray()
-		ts, err := strconv.ParseInt(string(arr[0].GetStringBytes()), 10, 64)
-		if err != nil {
-			return klines, err
-		}
-
-		o, err := fixedpoint.NewFromString(string(arr[1].GetStringBytes()))
-		if err != nil {
-			return klines, err
-		}
-
-		c, err := fixedpoint.NewFromString(string(arr[2].GetStringBytes()))
-		if err != nil {
-			return klines, err
-		}
-
-		h, err := fixedpoint.NewFromString(string(arr[3].GetStringBytes()))
-		if err != nil {
-			return klines, err
-		}
-
-		l, err := fixedpoint.NewFromString(string(arr[4].GetStringBytes()))
-		if err != nil {
-			return klines, err
-		}
-
-		vv, err := fixedpoint.NewFromString(string(arr[5].GetStringBytes()))
-		if err != nil {
-			return klines, err
-		}
-
-		qv, err := fixedpoint.NewFromString(string(arr[6].GetStringBytes()))
-		if err != nil {
-			return klines, err
-		}
-
-		klines = append(klines, KLine{
-			Symbol:      symbol,
-			Interval:    interval,
-			StartTime:   time.Unix(ts, 0),
-			Open:        o,
-			High:        h,
-			Low:         l,
-			Close:       c,
-			Volume:      vv,
-			QuoteVolume: qv,
-		})
+	for i := range klines {
+		klines[i].Symbol = symbol
+		klines[i].Interval = interval
 	}
 
-	return klines, err
+	return klines, nil
 }

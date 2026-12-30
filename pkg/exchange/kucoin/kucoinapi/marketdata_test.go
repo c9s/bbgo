@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/c9s/bbgo/pkg/testing/testhelper"
+	"github.com/c9s/bbgo/pkg/types"
 )
 
 func TestParseKLines(t *testing.T) {
@@ -22,12 +23,12 @@ func TestParseKLines(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []KLine{
 		{
-			Symbol: "BTC-USDT", Interval: "1min", StartTime: time.Unix(1545904980, 0),
+			Symbol: "BTC-USDT", Interval: "1min", StartTime: types.NewMillisecondTimestampFromInt(1545904980000),
 			Open: testhelper.Number("0.058"), Close: testhelper.Number("0.049"), High: testhelper.Number("0.059"), Low: testhelper.Number("0.048"),
 			Volume: testhelper.Number("0.018"), QuoteVolume: testhelper.Number("0.000945"),
 		},
 		{
-			Symbol: "BTC-USDT", Interval: "1min", StartTime: time.Unix(1545904920, 0),
+			Symbol: "BTC-USDT", Interval: "1min", StartTime: types.NewMillisecondTimestampFromInt(1545904920000),
 			Open: testhelper.Number("0.058"), Close: testhelper.Number("0.072"), High: testhelper.Number("0.073"), Low: testhelper.Number("0.057"),
 			Volume: testhelper.Number("0.103"), QuoteVolume: testhelper.Number("0.006986"),
 		},
@@ -55,7 +56,7 @@ func TestParseKLines_Recorded(t *testing.T) {
 		assert.True(t, k.QuoteVolume.Compare(k.Volume) > 0)
 		if i > 0 {
 			// from the newest to the oldest
-			assert.Equal(t, time.Minute, klines[i-1].StartTime.Sub(k.StartTime))
+			assert.Equal(t, time.Minute, klines[i-1].StartTime.Time().Sub(k.StartTime.Time()))
 		}
 	}
 }
@@ -71,7 +72,11 @@ func TestParseKLines_Empty(t *testing.T) {
 func TestParseKLines_Invalid(t *testing.T) {
 	for _, input := range []string{
 		``,
+		`{}`,
 		`[["1545904980"`,
+		`[["1545904980","0.058","0.049","0.059","0.048","0.018"]]`,
+		`[[]]`,
+		`[null]`,
 		`[["abc","0.058","0.049","0.059","0.048","0.018","0.000945"]]`,
 		`[["1545904980","abc","0.049","0.059","0.048","0.018","0.000945"]]`,
 		`[["1545904980","0.058","0.049","0.059","0.048","0.018","abc"]]`,
