@@ -1,0 +1,54 @@
+{
+ "data": [
+  {
+   "allowBorrow": false,
+   "averageFillPrice": "50120.5000",
+   "baseFee": "0.00000000",
+   "clientOrderId": "1798190000000001",
+   "createdAtDatetime": "2026-12-25T09:30:00.123Z",
+   "createdAtTimestamp": "1798191000123",
+   "isLiquidation": false,
+   "orderId": "797735387747975680",
+   "price": "50120.5000",
+   "quantity": "0.02000000",
+   "quantityFilled": "0.00500000",
+   "quoteAmount": "250.6025",
+   "quoteFee": "0.0501",
+   "side": "BUY",
+   "status": "OPEN",
+   "statusReason": "Open",
+   "statusReasonCode": "6001",
+   "stopPrice": null,
+   "symbol": "BTCUSDC",
+   "timeInForce": "GTC",
+   "type": "LMT"
+  },
+  {
+   "allowBorrow": false,
+   "averageFillPrice": null,
+   "baseFee": "0.00000000",
+   "clientOrderId": null,
+   "createdAtDatetime": "2026-12-25T09:31:00.000Z",
+   "createdAtTimestamp": "1798191060000",
+   "isLiquidation": false,
+   "orderId": "797735387747975681",
+   "price": "52000.0000",
+   "quantity": "0.01000000",
+   "quantityFilled": "0.00000000",
+   "quoteAmount": "0.0000",
+   "quoteFee": "0.0000",
+   "side": "SELL",
+   "status": "CANCELLED",
+   "statusReason": "User cancelled",
+   "statusReasonCode": "1002",
+   "stopPrice": null,
+   "symbol": "BTCUSDC",
+   "timeInForce": "GTC",
+   "type": "POST_ONLY"
+  }
+ ],
+ "links": {
+  "next": "/trading-api/v2/orders?_metaData=true&_pageSize=25&tradingAccountId=111000000000001&_nextPage=Mjk3NzM1MzQ5NDI0NjIwMDMy",
+  "previous": null
+ }
+}

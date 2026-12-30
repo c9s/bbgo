@@ -1,0 +1,61 @@
+{
+ "symbol": "BTCUSDC",
+ "bids": [
+  {
+   "price": "50297.1000",
+   "priceLevelQuantity": "0.00039036",
+   "type": "bid"
+  },
+  {
+   "price": "50297.0000",
+   "priceLevelQuantity": "0.00277416",
+   "type": "bid"
+  },
+  {
+   "price": "50296.9000",
+   "priceLevelQuantity": "0.00073848",
+   "type": "bid"
+  },
+  {
+   "price": "50296.8000",
+   "priceLevelQuantity": "0.00073849",
+   "type": "bid"
+  },
+  {
+   "price": "50296.7000",
+   "priceLevelQuantity": "0.00073848",
+   "type": "bid"
+  }
+ ],
+ "asks": [
+  {
+   "price": "50297.2000",
+   "priceLevelQuantity": "0.00034812",
+   "type": "ask"
+  },
+  {
+   "price": "50297.3000",
+   "priceLevelQuantity": "0.00073847",
+   "type": "ask"
+  },
+  {
+   "price": "50297.4000",
+   "priceLevelQuantity": "0.00073848",
+   "type": "ask"
+  },
+  {
+   "price": "50297.5000",
+   "priceLevelQuantity": "0.00073847",
+   "type": "ask"
+  },
+  {
+   "price": "50297.6000",
+   "priceLevelQuantity": "0.00073846",
+   "type": "ask"
+  }
+ ],
+ "datetime": "2026-12-25T09:48:27.579Z",
+ "timestamp": "1798192107579",
+ "publishedAtTimestamp": "1798192107614",
+ "sequenceNumber": 4234158945
+}

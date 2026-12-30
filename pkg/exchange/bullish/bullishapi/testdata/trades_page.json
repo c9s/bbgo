@@ -1,0 +1,28 @@
+{
+ "data": [
+  {
+   "baseFee": "0.00000000",
+   "clientOrderId": "1798190000000001",
+   "createdAtDatetime": "2026-12-25T09:30:00.456Z",
+   "createdAtTimestamp": "1798191000456",
+   "isTaker": false,
+   "orderId": "797735387747975680",
+   "otcMatchId": null,
+   "otcTradeId": null,
+   "clientOtcTradeId": null,
+   "price": "50120.5000",
+   "quantity": "0.00500000",
+   "quoteAmount": "250.6025",
+   "quoteFee": "0.0501",
+   "side": "BUY",
+   "symbol": "BTCUSDC",
+   "tradeId": "100140000131522122",
+   "tradeRebateAmount": "0.0000",
+   "tradeRebateAssetSymbol": "USDC"
+  }
+ ],
+ "links": {
+  "next": null,
+  "previous": null
+ }
+}
