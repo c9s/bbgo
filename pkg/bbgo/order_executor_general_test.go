@@ -43,6 +43,54 @@ func TestClosePosition_AvailableBelowMinQuantity(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestClosePosition_MinQuantity(t *testing.T) {
+	market := getTestMarket()
+
+	for _, testCase := range []struct {
+		name        string
+		base        string
+		averageCost float64
+		minNotional float64
+		submit      bool
+	}{
+		{"the minimum quantity", "0.001", 20000.0, 10.0, true},
+		{"the minimum quantity, short", "-0.001", 20000.0, 10.0, true},
+		{"the minimum quantity, unknown average cost", "0.001", 0.0, 10.0, true},
+		{"below the minimum quantity", "0.0009", 20000.0, 10.0, false},
+		{"below the minimum quantity, unknown average cost", "0.0009", 0.0, 10.0, false},
+		{"the minimum quantity below the min notional", "0.001", 20000.0, 100.0, false},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			base := fixedpoint.MustNewFromString(testCase.base)
+			price := fixedpoint.NewFromFloat(20000.0)
+			market.MinNotional = fixedpoint.NewFromFloat(testCase.minNotional)
+
+			mockEx := mocks.NewMockExchange(gomock.NewController(t))
+			mockEx.EXPECT().Name().Return(types.ExchangeName("test")).AnyTimes()
+			mockEx.EXPECT().NewStream().Return(&types.StandardStream{}).Times(2)
+			if testCase.submit {
+				mockEx.EXPECT().SubmitOrder(gomock.Any(), gomock.Any()).DoAndReturn(
+					func(_ context.Context, order types.SubmitOrder) (*types.Order, error) {
+						assert.Equal(t, base.Abs(), order.Quantity)
+						return &types.Order{OrderID: 1, SubmitOrder: order}, nil
+					})
+			}
+
+			session := NewExchangeSession("test", mockEx)
+			session.Futures = true
+			session.markets[market.Symbol] = market
+
+			position := types.NewPositionFromMarket(market)
+			position.AverageCost = fixedpoint.NewFromFloat(testCase.averageCost)
+			position.Base = base
+			assert.Equal(t, !testCase.submit, position.IsDust(price))
+
+			orderExecutor := NewGeneralOrderExecutor(session, market.Symbol, "test", "test-01", position)
+			assert.NoError(t, orderExecutor.ClosePosition(context.Background(), fixedpoint.One))
+		})
+	}
+}
+
 func TestGeneralOrderExecutor_BindExecutionFeed(t *testing.T) {
 	market := getTestMarket()
 

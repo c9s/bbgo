@@ -267,6 +267,31 @@ func TestMarket_AdjustQuantityByMinNotional(t *testing.T) {
 	}
 }
 
+func TestMarket_IsDustQuantity(t *testing.T) {
+	market := Market{Symbol: "BTCUSDT", MinQuantity: number("0.001"), MinNotional: number(10)}
+
+	testCases := []struct {
+		name            string
+		market          Market
+		quantity, price fixedpoint.Value
+		dust            bool
+	}{
+		{"zero", market, number(0), number(20000), true},
+		{"below the minimum quantity", market, number("0.0009"), number(20000), true},
+		{"the minimum quantity", market, number("0.001"), number(20000), false},
+		{"the minimum quantity, short", market, number("-0.001"), number(20000), false},
+		{"above the minimum quantity", market, number("0.0011"), number(20000), false},
+		{"the minimum quantity below the minimum notional", market, number("0.001"), number(9000), true},
+		{"zero without a minimum", Market{Symbol: "BTCUSDT"}, number(0), number(20000), true},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			assert.Equal(t, testCase.dust, testCase.market.IsDustQuantity(testCase.quantity, testCase.price))
+		})
+	}
+}
+
 func TestMarket_AdjustQuantityToContractSize(t *testing.T) {
 	market := Market{
 		Symbol:          "BTCUSDT",

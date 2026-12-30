@@ -64,12 +64,14 @@ type Market struct {
 	ContractValue fixedpoint.Value `json:"contractValue,omitempty"`
 }
 
+// IsDustQuantity reports whether the quantity is too small to be ordered. The minimum quantity itself
+// can be ordered, so it is not dust.
 func (m Market) IsDustQuantity(quantity, price fixedpoint.Value) bool {
 	if quantity.Sign() < 0 {
 		quantity = quantity.Abs()
 	}
 
-	return quantity.Compare(m.MinQuantity) <= 0 || quantity.Mul(price).Compare(m.MinNotional) <= 0
+	return quantity.IsZero() || quantity.Compare(m.MinQuantity) < 0 || quantity.Mul(price).Compare(m.MinNotional) <= 0
 }
 
 // TruncateQuantity uses the step size to truncate floating number, in order to avoid the rounding issue

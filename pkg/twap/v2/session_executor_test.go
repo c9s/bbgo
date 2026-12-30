@@ -291,3 +291,32 @@ func TestFixedQuantityExecutor_ResumeFromPosition(t *testing.T) {
 		assert.True(t, e.cancelContextIfTargetQuantityFilled())
 	})
 }
+
+func TestFixedQuantityExecutor_MergesLastMinQuantity(t *testing.T) {
+	// at 2000 the min quantity 0.01 is above the min notional, so only the min quantity decides
+	for _, testCase := range []struct {
+		name       string
+		target     fixedpoint.Value
+		quantities []fixedpoint.Value
+	}{
+		{"rest below the min quantity", Number(0.025), []fixedpoint.Value{Number(0.01), Number(0.015)}},
+		{"rest of the min quantity", Number(0.03), []fixedpoint.Value{Number(0.01), Number(0.02)}},
+		{"rest above the min quantity", Number(0.0301), []fixedpoint.Value{Number(0.01), Number(0.01), Number(0.0101)}},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			position := types.NewPositionFromMarket(getSessionTestMarket())
+			e, _, _ := newTestSessionExecutor(t, position, testCase.target, Number(0.01))
+
+			var quantities []fixedpoint.Value
+			for len(quantities) < 5 && !e.cancelContextIfTargetQuantityFilled() {
+				quantity, err := e.calculateNewOrderQuantity(Number(2000))
+				assert.NoError(t, err)
+				quantities = append(quantities, quantity)
+				position.Base = position.Base.Add(quantity)
+			}
+
+			assert.Equal(t, testCase.quantities, quantities)
+			assert.Equal(t, testCase.target, position.Base, "the whole target should be ordered")
+		})
+	}
+}

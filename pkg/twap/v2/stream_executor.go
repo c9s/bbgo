@@ -661,7 +661,9 @@ func (e *FixedQuantityExecutor) calculateNewOrderQuantity(price fixedpoint.Value
 	// if there are rest slices
 	nextRemainingQuantity := remainingQuantity.Sub(e.sliceQuantity)
 
-	if nextRemainingQuantity.Sign() > 0 && e.market.IsDustQuantity(nextRemainingQuantity, price) {
+	// exactly the min quantity is merged as well: cancelContextIfTargetQuantityFilled takes it as filled
+	if nextRemainingQuantity.Sign() > 0 &&
+		(nextRemainingQuantity.Compare(e.market.MinQuantity) <= 0 || e.market.IsDustQuantity(nextRemainingQuantity, price)) {
 		orderQuantity = remainingQuantity
 	}
 

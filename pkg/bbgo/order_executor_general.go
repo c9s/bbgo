@@ -538,7 +538,7 @@ func (e *GeneralOrderExecutor) ClosePosition(ctx context.Context, percentage fix
 	notionalTooSmall := referencePrice.Sign() > 0 && !minNotional.IsZero() &&
 		submitOrder.Quantity.Mul(referencePrice).Compare(minNotional) <= 0
 	if submitOrder.Quantity.Sign() <= 0 ||
-		(!minQuantity.IsZero() && submitOrder.Quantity.Compare(minQuantity) <= 0) ||
+		(!minQuantity.IsZero() && submitOrder.Quantity.Compare(minQuantity) < 0) ||
 		notionalTooSmall {
 		log.Warnf("skip closing %s position: quantity %v, min quantity %v, min notional %v",
 			e.symbol, submitOrder.Quantity, minQuantity, minNotional)

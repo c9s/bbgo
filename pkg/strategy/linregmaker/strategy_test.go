@@ -29,6 +29,7 @@ func TestStrategy_getCanBuySell_MinProfit(t *testing.T) {
 		{"long above the min profit price", 1, 10190, 10200, true, true},
 		{"short above the min profit price", -1, 9980, 9990, false, true},
 		{"short below the min profit price", -1, 9800, 9810, true, true},
+		{"short of the min quantity above the min profit price", -0.01, 9980, 9990, false, true},
 		{"dust short above the min profit price", -0.009, 9980, 9990, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
