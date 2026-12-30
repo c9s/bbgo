@@ -364,6 +364,8 @@ Planned pull requests, stacked:
 | `types.ExchangeOrderQueryService` | `QueryOrder` (by order id or client order id), `QueryOrderTrades` |
 | `types.ExchangeTradeHistoryService` | `QueryTrades`, `QueryClosedOrders` |
 | `types.ExchangeDepthQueryService`, `CustomIntervalProvider` | yes |
+| Stream | public: book (`l2Orderbook`), book ticker (`l1Orderbook`), market trades, klines built from trades; private: orders, trades, balances |
+| Factory | `bullish`, with `BULLISH_API_KEY`, `BULLISH_API_SECRET`, optional `BULLISH_TRADING_ACCOUNT_ID` and `BULLISH_DEMO=1` for simnext |
 
 ### Choices worth knowing
 
@@ -388,13 +390,44 @@ Planned pull requests, stacked:
 - **Rate limits.** Shared limiters keep orders at 20/s and queries at 10/s, well below the
   50/s per category and the per-IP limit whose 429 blocks the IP for a minute.
 
+### Stream
+
+- **Two connections for one public stream.** Book and book ticker subscriptions go to the order
+  book WebSocket, which is the stream's own connection; market trades and klines need the
+  trades WebSocket, opened as a second `types.StandardStream` that shares the parser and the
+  dispatcher (the binance futures auxiliary stream pattern). With no book subscription, the
+  trades WebSocket is the only connection. The ticker channel is not supported yet.
+- **The book is a snapshot every time.** Each `l2Orderbook` message becomes `EmitBookSnapshot`;
+  there are no `EmitBookUpdate`s. A gap in the sequence ranges is logged, and repaired by the
+  next message anyway.
+- **Klines are built from the market trades** with `pkg/core/klinedriver`, one driver per
+  symbol, started once from `Connect` and kept across reconnects. The first kline after
+  connecting is partial, and a trade that arrives after its minute has been closed is lost, so
+  the built klines can differ slightly from the candles `QueryKLines` returns. Strategies that
+  need the exchange's candles should query them.
+- **The trade snapshot is history.** The latest 100 trades sent on subscription are remembered,
+  not emitted; after a reconnect, the snapshot's trades newer than the last one emitted fill the
+  gap. Trades are emitted oldest first, deduplicated by trade id.
+- **Private authentication is the handshake.** `types.StandardStream` gained
+  `SetHeaderCreator`, which the stream uses to send `Cookie: JWT_COOKIE=<JWT>` on every dial
+  (so a reconnect after the session renewal sends the new token). A refused token fails the
+  handshake, so the stream emits `Auth` once connected. It subscribes to `trades`, `orders` and
+  `assetAccounts`, in that order; the `assetAccounts` snapshot is the balance snapshot, so no
+  REST call is needed.
+- **Keepalive.** A `keepalivePing` command every 30 seconds keeps Bullish from closing an idle
+  socket after 5 minutes, and its pong keeps the read deadline of a quiet private stream from
+  expiring.
+
 ### Testing
 
 - `bullishapi`: decode tests on recorded public responses, `MockTransport` tests of the
   session and signing, and an integration test that only reads (`BULLISH_API_KEY`,
   `BULLISH_API_SECRET`, optional `BULLISH_TRADING_ACCOUNT_ID`; skipped in CI).
-- `bullish`: `MockTransport` tests of every method. The public methods were also run against the
-  live API.
-- Not verified against a live account yet: login, orders, balances and history. Before relying
+- `bullish`: `MockTransport` tests of every method, parser tests on WebSocket messages captured
+  live, and stream tests against a local WebSocket server (the two public connections, the
+  private cookie and subscriptions). The public methods and the public stream were also run
+  against the live API.
+- Not verified against a live account yet: login, orders, balances, history and the private
+  stream. Before relying
   on long-lived orders, check whether `GET /v2/orders?status=OPEN` returns an order opened more
   than 24 hours ago.

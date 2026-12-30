@@ -427,7 +427,7 @@ marketDataStream.SetPublicOnly()           // public
 
 So a single `Stream` type must serve both roles, branching on `s.PublicOnly`.
 
-Three auth patterns appear in the reference code:
+Four auth patterns appear in the reference code:
 
 **(a) Login frame after connect, then `EmitAuth` on the ack — okex.** The most common.
 
@@ -454,6 +454,11 @@ via REST inside `createEndpoint` and appended to the URL, with a keep-alive goro
 refreshing it every 15 minutes. Binance also supports ed25519 `session.logon` and HMAC
 `userDataStream.subscribe.signature` over the WS API endpoint, selected by
 `detectUserDataStreamType()`.
+
+**(d) Handshake header or cookie — bullish.** The credential goes in the HTTP headers of the
+WebSocket handshake (`Cookie: JWT_COOKIE=<jwt>`). `SetHeaderCreator` returns them; like the
+endpoint creator it runs on every dial, so a renewed token is picked up on reconnect. A refused
+credential fails the handshake itself, so the stream can emit `EmitAuth()` once connected.
 
 **Always emit `EmitAuth()`** — `pkg/bbgo` and `types.Connectivity` gate "the session is ready
 to trade" on it. If the exchange gives no ack, emit it from `handleConnect` (spawn a goroutine

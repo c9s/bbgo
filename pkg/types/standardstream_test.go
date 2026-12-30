@@ -237,3 +237,58 @@ func TestStandardStream_Close(t *testing.T) {
 		t.Fatalf("close error: %v", err)
 	}
 }
+
+func TestStandardStream_HeaderCreator(t *testing.T) {
+	cookies := make(chan string, 2)
+	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cookies <- r.Header.Get("Cookie")
+		c, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		time.Sleep(200 * time.Millisecond)
+	}))
+	defer srv.Close()
+
+	u, _ := url.Parse(srv.URL)
+	u.Scheme = "ws"
+
+	s := NewStandardStream()
+	s.SetEndpointCreator(func(ctx context.Context) (string, error) { return u.String(), nil })
+
+	var dials int32
+	s.SetHeaderCreator(func(ctx context.Context) (http.Header, error) {
+		n := atomic.AddInt32(&dials, 1)
+		h := http.Header{}
+		h.Set("Cookie", "JWT_COOKIE=token-"+string(rune('0'+n)))
+		return h, nil
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.Connect(ctx); err != nil {
+		t.Fatalf("connect error: %v", err)
+	}
+	defer s.Close()
+
+	select {
+	case got := <-cookies:
+		if got != "JWT_COOKIE=token-1" {
+			t.Fatalf("unexpected cookie %q", got)
+		}
+	case <-ctx.Done():
+		t.Fatal("no handshake")
+	}
+}
+
+func TestStandardStream_HeaderCreatorError(t *testing.T) {
+	s := NewStandardStream()
+	s.SetEndpointCreator(func(ctx context.Context) (string, error) { return "ws://127.0.0.1:1", nil })
+	s.SetHeaderCreator(func(ctx context.Context) (http.Header, error) { return nil, context.DeadlineExceeded })
+
+	if _, err := s.Dial(context.Background()); err == nil || !strings.Contains(err.Error(), "handshake headers") {
+		t.Fatalf("expected the header creator error, got %v", err)
+	}
+}
