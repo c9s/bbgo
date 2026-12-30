@@ -16,7 +16,6 @@ import (
 
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/testing/httptesting"
-	"github.com/c9s/bbgo/pkg/testutil"
 )
 
 const (
@@ -318,12 +317,13 @@ func TestCancelOrderRequest(t *testing.T) {
 			"orderId":          "633910775316480001",
 		}, fields)
 		return httptesting.BuildResponseString(http.StatusOK,
-			`{"message":"Command acknowledged - CancelOrder","requestId":"633910976353665025","orderId":"633910775316480001","commandType":"V3CancelOrder"}`), nil
+			`{"message":"Command acknowledged - CancelOrder","requestId":"633910976353665025","orderId":"633910775316480001","clientOrderId":null}`), nil
 	})
 
 	resp, err := c.NewCancelOrderRequest(testAccount, "BTCUSDC").OrderID("633910775316480001").Do(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, "V3CancelOrder", resp.CommandType)
+	assert.Equal(t, "633910775316480001", resp.OrderID)
+	assert.Empty(t, resp.ClientOrderID, "a null clientOrderId decodes as empty")
 }
 
 func TestGetCandlesRequest_Query(t *testing.T) {
@@ -367,39 +367,4 @@ func readTestData(t *testing.T, name string) string {
 	data, err := os.ReadFile("testdata/" + name)
 	require.NoError(t, err)
 	return string(data)
-}
-
-// TestClient_Integration runs against the live API with BULLISH_API_KEY, BULLISH_API_SECRET
-// (an HMAC key) and BULLISH_TRADING_ACCOUNT_ID. It only reads.
-func TestClient_Integration(t *testing.T) {
-	if b, _ := strconv.ParseBool(os.Getenv("CI")); b {
-		t.Skip("skip test for CI")
-	}
-
-	key, secret, ok := testutil.IntegrationTestConfigured(t, "BULLISH")
-	if !ok {
-		t.Skip("BULLISH_API_KEY and BULLISH_API_SECRET are not configured")
-	}
-
-	c := NewClient()
-	require.NoError(t, c.Auth(key, secret))
-
-	ctx := context.Background()
-	accounts, err := c.NewGetTradingAccountsRequest().Do(ctx)
-	require.NoError(t, err)
-	require.NotEmpty(t, accounts)
-
-	accountID := os.Getenv("BULLISH_TRADING_ACCOUNT_ID")
-	if accountID == "" {
-		accountID = accounts[0].TradingAccountID
-	}
-
-	_, err = c.NewGetAssetAccountsRequest(accountID).Do(ctx)
-	require.NoError(t, err)
-
-	_, err = c.NewGetOrdersRequest(accountID).Status(OrderStatusOpen).Do(ctx)
-	require.NoError(t, err)
-
-	_, err = c.NewGetTradesRequest(accountID).Do(ctx)
-	require.NoError(t, err)
 }

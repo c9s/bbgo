@@ -5,13 +5,13 @@ import (
 )
 
 // CommandResponse acknowledges a command. It does not mean the command was executed: an
-// acknowledged order can still be rejected.
+// acknowledged order can still be rejected. orderId and clientOrderId are null in the reply to
+// the cancel-all commands.
 type CommandResponse struct {
 	Message       string `json:"message"`
 	RequestID     string `json:"requestId"`
 	OrderID       string `json:"orderId"`
 	ClientOrderID string `json:"clientOrderId"`
-	CommandType   string `json:"commandType"`
 }
 
 // CreateOrderRequest submits a V3CreateOrder command.

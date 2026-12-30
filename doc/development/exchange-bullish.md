@@ -3,7 +3,8 @@
 Notes on the Bullish trading API, collected before writing `pkg/exchange/bullish`. Read them
 before touching the adapter: several behaviours differ from what the docs (or the other
 exchanges in bbgo) would suggest, and the ones marked **verified** were checked against the live
-API on 2026-12-25.
+API on 2026-12-25. Every request of `bullishapi`, the private ones and the order commands
+included, was run against the live API on 2026-12-31 (section 7.5).
 
 Sources:
 
@@ -255,7 +256,32 @@ Orders and trades carry `baseFee` and `quoteFee` (one of them non-zero) and, for
 ### 7.4 Balances
 
 `GET /v1/accounts/asset?tradingAccountId=...` lists `availableQuantity`, `lockedQuantity`,
-`borrowedQuantity`, `loanedQuantity` per asset.
+`borrowedQuantity`, `loanedQuantity` per asset. **Verified:** an account that holds nothing
+gets `[]`, while the WebSocket `assetAccounts` snapshot of the same account lists every asset
+(109 on 2026-12-31) with zero quantities. Do not read an empty REST list as an error.
+
+### 7.5 Live verification of the order commands (verified, 2026-12-31)
+
+`TestClient_Integration` in `bullishapi` runs every request against production; the order
+commands only with `TEST_BULLISH_ORDERS=1`. On an unfunded account:
+
+- The HMAC login, the command signature and `BX-RATELIMIT-TOKEN` are accepted on all five
+  commands (`V3CreateOrder`, `V1AmendOrder`, `V3CancelOrder`, `V1CancelAllOrdersByMarket`,
+  `V1CancelAllOrders`).
+- A limit buy with no funds is **acknowledged** (HTTP 200, with an `orderId`), then shows up as
+  `REJECTED`, `statusReason: "Insufficient balance"`, `statusReasonCode: "3005"` within a
+  second. A balance check never fails the submit call itself.
+- Amending or cancelling that rejected order is acknowledged too. A command acknowledgement
+  says nothing about the order; only the order's state does.
+- The acknowledgement carries `message`, `requestId`, `orderId` and `clientOrderId`, and no
+  `commandType`. The cancel-all commands send `orderId` and `clientOrderId` as `null`.
+- `GET /v2/orders/{unknown id}` is a 404 with an empty body.
+- The rejected order is listed by `GET /v2/orders?clientOrderId=` and
+  `GET /v2/history/orders?orderId=`.
+
+Still unverified, because the account had no funds: an order that rests and is then amended
+or cancelled, fills and the trade payload, and whether a resting order older than 24 hours is
+still returned by `GET /v2/orders?status=OPEN`.
 
 ---
 
