@@ -28,6 +28,7 @@ import (
 	indicatorv2 "github.com/c9s/bbgo/pkg/indicator/v2"
 	"github.com/c9s/bbgo/pkg/pricesolver"
 	"github.com/c9s/bbgo/pkg/profile/timeprofile"
+	"github.com/c9s/bbgo/pkg/report"
 	"github.com/c9s/bbgo/pkg/risk/circuitbreaker"
 	"github.com/c9s/bbgo/pkg/strategy/common"
 	"github.com/c9s/bbgo/pkg/strategy/xmaker/pricer"
@@ -278,6 +279,8 @@ type StrategyConfig struct {
 	NoBorrowableCooldown types.Duration `json:"noBorrowableCooldown,omitempty"`
 
 	ConnectionDelay types.Duration `json:"connectionDelay,omitempty"`
+
+	ProfitReport *ProfitReportConfig `json:"profitReport,omitempty"`
 }
 
 type Strategy struct {
@@ -398,6 +401,9 @@ type Strategy struct {
 	connectorManager *types.ConnectorManager
 
 	profitChanged int64
+
+	// pnlHistory is nil when profitReport is not configured
+	pnlHistory *report.PnLHistory
 
 	cooldownAt time.Time
 }
@@ -2679,6 +2685,12 @@ func (s *Strategy) Validate() error {
 		}
 	}
 
+	if s.ProfitReport != nil {
+		if err := s.ProfitReport.Validate(); err != nil {
+			return err
+		}
+	}
+
 	if err := registerInstance(s); err != nil {
 		return err
 	}
@@ -2893,7 +2905,7 @@ func (s *Strategy) hedgeWorker(ctx context.Context) {
 		case <-reportTicker.C:
 			if atomic.LoadInt64(&s.profitChanged) > 0 {
 				if s.reportProfitStatsRateLimiter.Allow() {
-					bbgo.Notify(s.ProfitStats)
+					s.notifyProfitStats()
 				}
 
 				atomic.StoreInt64(&s.profitChanged, 0)
@@ -3146,6 +3158,8 @@ func (s *Strategy) CrossRun(
 		s.logger.Infof("last profit fix config: %+v", s.LastProfitFixConfig)
 	}
 
+	s.initPnLHistory(ctx)
+
 	if s.SpreadMaker != nil && s.SpreadMaker.Enabled {
 		s.SpreadMaker.dryRun = s.DryRun
 		if err := s.SpreadMaker.Bind(s.tradingCtx, s.makerSession, s.Symbol, s.InstanceID()); err != nil {
@@ -3369,6 +3383,9 @@ func (s *Strategy) CrossRun(
 
 			netProfitMarginHistogram.With(s.metricsLabels).Observe(profit.NetProfitMargin.Float64())
 			s.ProfitStats.AddProfit(*profit)
+			if s.pnlHistory != nil {
+				s.pnlHistory.Add(profit)
+			}
 		},
 	)
 

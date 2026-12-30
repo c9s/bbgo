@@ -62,6 +62,9 @@ crossExchangeStrategies:
     ## profitFixer is used for fixing the profit stats and the position
     # profitFixer:
     #   tradesSince: "2024-08-01T15:00:00.000+08:00"
+    ## profitReport adds the PnL of the recent time windows to the profit stats notification
+    # profitReport:
+    #   windows: [1h, 3h, 24h, 7d]
     circuitBreaker:
       enabled: true
       maximumConsecutiveTotalLoss: 36.0
