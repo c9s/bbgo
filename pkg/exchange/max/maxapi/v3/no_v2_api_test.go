@@ -12,9 +12,9 @@ import (
 )
 
 // TestNoV2APIEndpoints guards against the MAX v2 REST API coming back: no
-// source file of the MAX adapter, and no recorded request it replays, may
-// reference a v2 API path. The v2 API is deprecated by MAX; every REST call
-// goes through the v3 requests in this package.
+// source file of the MAX adapter, no recorded request it replays, and no MAX
+// shell script may reference a v2 API path. The v2 API is deprecated by MAX;
+// every REST call of the adapter goes through the v3 requests in this package.
 func TestNoV2APIEndpoints(t *testing.T) {
 	// built from parts so that this file does not match itself
 	v2Path := "/api/" + "v2"
@@ -55,4 +55,14 @@ func TestNoV2APIEndpoints(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NotZero(t, scanned)
+
+	// the shell helpers that call the MAX REST API: scripts/max*.sh
+	scripts, err := filepath.Glob(filepath.Join("..", "..", "..", "..", "..", "scripts", "max*.sh"))
+	require.NoError(t, err)
+	require.NotEmpty(t, scripts)
+	for _, path := range scripts {
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		assert.NotContains(t, string(data), v2Path, "%s references the MAX v2 API", path)
+	}
 }
