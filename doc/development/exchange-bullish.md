@@ -243,11 +243,27 @@ The order status is `OPEN`, `CLOSED` (fully filled), `CANCELLED` or `REJECTED`, 
 `statusReason` and a `statusReasonCode`. A partially filled order is `OPEN` with
 `quantityFilled > 0`; a cancelled partial fill is `CANCELLED` with `quantityFilled > 0`.
 
-Whether `GET /v2/orders?status=OPEN` returns an order that was opened more than 24 hours ago
-is not stated; check it with a live account before relying on it for long-lived orders. Until
-then, `QueryOpenOrders` should treat it as the open orders of the last day.
+**Verified:** the order history does not follow that. `GET /v2/history/orders` reports a
+cancelled order as `CLOSED` with `statusReason: "User cancelled"` (code 6005), while
+`GET /v2/orders/{orderId}` reports the same order as `CANCELLED`. A filled order is `CLOSED`
+in both, with reason "Executed" (6002) on `/v2/orders` and "Filled" (6015) in the history.
+The `status=CANCELLED` filter finds the cancelled orders on `/v2/orders` and none in the
+history. So `CLOSED` short of its quantity means cancelled; the adapter maps it that way.
+Reason codes seen: 6001 Open, 6002 Executed, 6005 User cancelled, 6015 Filled,
+3005 Insufficient balance.
+
+The spec says of `GET /v2/orders`: "Only the last 24 hours of data is available for querying".
+So an order still open after 24 hours is probably missing from `status=OPEN`. That is not
+verified yet; until it is, `QueryOpenOrders` should be treated as the open orders of the last
+day.
 
 ### 7.3 Fees
+
+**Verified:** on an order, `baseFee` and `quoteFee` are fee **rates**, not amounts (the spec
+says "fee rate that will be charged upon trade execution"): a live order reads `0.00005` on
+the side it pays in and `0` on the other, and `-1` once rejected. `bullishapi.Order` names them
+`BaseFeeRate` and `QuoteFeeRate`. The amounts are on the trades: a buy pays in the quote
+asset, a sell pays in the **base** asset (a 0.0001 BTC sell paid `baseFee` 0.00000001 BTC).
 
 Orders and trades carry `baseFee` and `quoteFee` (one of them non-zero) and, for trades,
 `tradeRebateAmount` with `tradeRebateAssetSymbol`. The account's rates are in the
@@ -262,8 +278,11 @@ gets `[]`, while the WebSocket `assetAccounts` snapshot of the same account list
 
 ### 7.5 Live verification of the order commands (verified, 2026-12-31)
 
-`TestClient_Integration` in `bullishapi` runs every request against production; the order
-commands only with `TEST_BULLISH_ORDERS=1`. On an unfunded account:
+`TestClient_Integration` in `bullishapi` runs every request against production. The order
+commands only run with `TEST_BULLISH_ORDERS=1`, and the real trades with
+`TEST_BULLISH_FILLS=1` as well.
+
+On an unfunded account:
 
 - The HMAC login, the command signature and `BX-RATELIMIT-TOKEN` are accepted on all five
   commands (`V3CreateOrder`, `V1AmendOrder`, `V3CancelOrder`, `V1CancelAllOrdersByMarket`,
@@ -276,12 +295,27 @@ commands only with `TEST_BULLISH_ORDERS=1`. On an unfunded account:
 - The acknowledgement carries `message`, `requestId`, `orderId` and `clientOrderId`, and no
   `commandType`. The cancel-all commands send `orderId` and `clientOrderId` as `null`.
 - `GET /v2/orders/{unknown id}` is a 404 with an empty body.
-- The rejected order is listed by `GET /v2/orders?clientOrderId=` and
-  `GET /v2/history/orders?orderId=`.
 
-Still unverified, because the account had no funds: an order that rests and is then amended
-or cancelled, fills and the trade payload, and whether a resting order older than 24 hours is
-still returned by `GET /v2/orders?status=OPEN`.
+On a funded account:
+
+- A resting limit buy is `OPEN` (6001), is listed by `GET /v2/orders?status=OPEN`, and locks
+  a little more quote than its notional: 2.5352 USDC for 0.0001 BTC at 24350, against a
+  notional of 2.435.
+- `V1AmendOrder` changes the price in place. The order keeps its `orderId` **and** its
+  `clientOrderId`, and stays `OPEN`.
+- `V3CancelOrder` turns it `CANCELLED`, "User cancelled" (6005), within a second.
+- A `MARKET` buy's `quantity` is in the **base** asset: 0.00011 BTC filled 0.00011 BTC. The
+  order reads back as type `MKT`, `CLOSED`, "Executed" (6002), with `price` 0.
+- A sell of the whole base balance is rejected with "Insufficient balance". 0.00011 and
+  0.00010989 out of 0.00011 BTC were rejected; 0.0001 filled. A sell pays its fee in the base
+  asset, so leave headroom when selling everything.
+- The trades of an order are on `GET /v1/trades?orderId=` at once, and in
+  `GET /v1/history/trades` within seconds. `isTaker` is set, and `clientOrderId` matches the
+  order's.
+
+Still unverified: whether a resting order older than 24 hours is still returned by
+`GET /v2/orders?status=OPEN` (the spec says the endpoint only covers the last 24 hours, which
+suggests not), maker fills, and partial fills.
 
 ---
 
@@ -333,6 +367,11 @@ still returned by `GET /v2/orders?status=OPEN`.
 - The documented payloads are partly older than REST v2 (`handle` instead of `clientOrderId`,
   `margin` instead of `allowBorrow`), so the parser accepts both.
 - When the JWT expires, the connection has to be re-established with a fresh token.
+- **Verified:** the `orders` snapshot lists the recent orders, closed ones included, and the
+  `trades` snapshot replays the recent trades. The adapter emits only the open orders of the
+  snapshot and none of its trades: replaying them would feed old fills to the strategies on
+  every connect. Updates arrive within the same second as the REST state: an order goes
+  NEW then FILLED or CANCELED, with the trade and the balance changes.
 
 ---
 
@@ -447,13 +486,18 @@ Planned pull requests, stacked:
 ### Testing
 
 - `bullishapi`: decode tests on recorded public responses, `MockTransport` tests of the
-  session and signing, and an integration test that only reads (`BULLISH_API_KEY`,
-  `BULLISH_API_SECRET`, optional `BULLISH_TRADING_ACCOUNT_ID`; skipped in CI).
+  session and signing, and a live integration test of every request (`TEST_BULLISH=1`,
+  `BULLISH_API_KEY`, `BULLISH_API_SECRET`, optional `BULLISH_TRADING_ACCOUNT_ID`; skipped in
+  CI). It only reads unless `TEST_BULLISH_ORDERS=1` and `TEST_BULLISH_FILLS=1` are set; see
+  section 7.5.
 - `bullish`: `MockTransport` tests of every method, parser tests on WebSocket messages captured
   live, and stream tests against a local WebSocket server (the two public connections, the
   private cookie and subscriptions). The public methods and the public stream were also run
   against the live API.
-- Not verified against a live account yet: login, orders, balances, history and the private
-  stream. Before relying
-  on long-lived orders, check whether `GET /v2/orders?status=OPEN` returns an order opened more
-  than 24 hours ago.
+- The private paths were run against a funded live account on 2026-12-31:
+  - `SubmitOrder` with limit GTC, market and limit IOC orders, then `QueryOpenOrders`,
+    `QueryOrder` by order id and by client order id, and `CancelOrders`.
+  - `QueryOrderTrades`, `QueryTrades`, `QueryClosedOrders` and `QueryAccountBalances`.
+  - The private stream, with its order, trade and balance updates.
+- Before relying on long-lived orders, check whether `GET /v2/orders?status=OPEN` returns an
+  order opened more than 24 hours ago.

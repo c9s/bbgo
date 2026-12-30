@@ -26,8 +26,13 @@ type Order struct {
 	Quantity         fixedpoint.Value `json:"quantity"`
 	QuantityFilled   fixedpoint.Value `json:"quantityFilled"`
 	QuoteAmount      fixedpoint.Value `json:"quoteAmount"`
-	BaseFee          fixedpoint.Value `json:"baseFee"`
-	QuoteFee         fixedpoint.Value `json:"quoteFee"`
+
+	// BaseFeeRate and QuoteFeeRate are the fee rates the order is charged at, not amounts: the
+	// spec describes the order's baseFee and quoteFee as the "fee rate that will be charged
+	// upon trade execution", and a live order reads 0.00005 on the side it pays in and 0 on
+	// the other. A rejected order reads -1. The fee amounts are on the trades.
+	BaseFeeRate  fixedpoint.Value `json:"baseFee"`
+	QuoteFeeRate fixedpoint.Value `json:"quoteFee"`
 
 	AllowBorrow   bool `json:"allowBorrow"`
 	IsLiquidation bool `json:"isLiquidation"`

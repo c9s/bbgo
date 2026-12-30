@@ -324,11 +324,154 @@ func TestClient_Integration(t *testing.T) {
 
 	require.NotNil(t, market, "the market of "+integrationSymbol)
 	testOrderCommands(ctx, t, c, recorder, accountID, market)
+
+	if os.Getenv("TEST_BULLISH_FILLS") != "1" {
+		t.Log("set TEST_BULLISH_FILLS=1 to trade: a market buy and an IOC sell of the minimum quantity")
+		return
+	}
+
+	testFills(ctx, t, c, recorder, accountID, market)
+}
+
+// testFills trades for real: a market buy of 1.1 times the minimum quantity, then a limit IOC
+// sell of the minimum quantity below the best bid. Each run costs the spread and the fees,
+// and leaves a tenth of the minimum quantity in the account. It reads the trades and the closed orders back.
+func testFills(
+	ctx context.Context, t *testing.T, c *RestClient, recorder *bodyRecorder, accountID string, market *Market,
+) {
+	qp := int(market.QuantityPrecision.Int64())
+	pp := int(market.PricePrecision.Int64())
+
+	baseAvailable := func() fixedpoint.Value {
+		assets, err := c.NewGetAssetAccountsRequest(accountID).Do(ctx)
+		require.NoError(t, err)
+		for _, a := range assets {
+			if a.AssetSymbol == market.BaseSymbol {
+				return a.AvailableQuantity
+			}
+		}
+
+		return fixedpoint.Zero
+	}
+
+	// waitClosed waits for the order to leave OPEN and returns it with its trades.
+	waitClosed := func(t *testing.T, clientOrderID string) (*Order, []Trade) {
+		var order *Order
+		require.Eventually(t, func() bool {
+			o, err := c.NewGetOrderByClientOrderIDRequest(accountID, clientOrderID).Do(ctx)
+			if err != nil {
+				return false
+			}
+
+			order = o
+			return o.Status != OrderStatusOpen
+		}, 15*time.Second, time.Second)
+
+		t.Logf("order: type=%s side=%s status=%s reason=%q code=%v qty=%s filled=%s avg=%s quote=%s baseFeeRate=%s quoteFeeRate=%s",
+			order.Type, order.Side, order.Status, order.StatusReason, order.StatusReasonCode, order.Quantity,
+			order.QuantityFilled, order.AverageFillPrice, order.QuoteAmount, order.BaseFeeRate, order.QuoteFeeRate)
+		checkUndeclared(t, recorder, "GET", "/trading-api/v2/orders/client-order-id/"+clientOrderID, order)
+
+		var trades []Trade
+		require.Eventually(t, func() bool {
+			page, err := c.NewGetTradesRequest(accountID).OrderID(order.OrderID).Do(ctx)
+			if err != nil {
+				return false
+			}
+
+			trades = page.Data
+			return len(trades) > 0
+		}, 15*time.Second, time.Second, "the trades of the order")
+
+		checkUndeclared(t, recorder, "GET", "/trading-api/v1/trades", &TradePage{})
+		filled := fixedpoint.Zero
+		for _, tr := range trades {
+			t.Logf("trade: id=%s side=%s taker=%v price=%s qty=%s quote=%s baseFee=%s quoteFee=%s rebate=%s %s client=%s at=%s",
+				tr.TradeID, tr.Side, tr.IsTaker, tr.Price, tr.Quantity, tr.QuoteAmount, tr.BaseFee, tr.QuoteFee,
+				tr.TradeRebateAmount, tr.TradeRebateAssetSymbol, tr.ClientOrderID, tr.CreatedAtTimestamp.Time())
+			assert.Equal(t, order.OrderID, tr.OrderID)
+			assert.Equal(t, clientOrderID, tr.ClientOrderID)
+			assert.Equal(t, order.Side, tr.Side)
+			filled = filled.Add(tr.Quantity)
+		}
+
+		assert.Equal(t, 0, filled.Compare(order.QuantityFilled), "the trades add up to the filled quantity")
+		return order, trades
+	}
+
+	before := baseAvailable()
+	buyQuantity := market.MinQuantityLimit.Mul(fixedpoint.NewFromFloat(1.1))
+	buyClientOrderID := strconv.FormatInt(time.Now().UnixMilli(), 10)
+
+	t.Run("MarketBuy", func(t *testing.T) {
+		resp, err := c.NewCreateOrderRequest(accountID).
+			Symbol(integrationSymbol).
+			OrderType(OrderTypeMarket).
+			Side(SideBuy).
+			Quantity(buyQuantity.FormatString(qp)).
+			TimeInForce(TimeInForceIOC).
+			ClientOrderID(buyClientOrderID).
+			Do(ctx)
+		require.NoError(t, err)
+		t.Logf("market buy: %+v", resp)
+
+		order, trades := waitClosed(t, buyClientOrderID)
+		assert.Equal(t, OrderTypeNameMarket, order.Type)
+		assert.Equal(t, OrderStatusClosed, order.Status)
+		assert.Equal(t, 0, order.QuantityFilled.Compare(buyQuantity), "a market buy quantity is in the base asset")
+		assert.True(t, trades[0].IsTaker)
+	})
+
+	t.Run("TradeHistory", func(t *testing.T) {
+		end := time.Now().Add(time.Minute)
+		require.Eventually(t, func() bool {
+			page, err := c.NewGetTradeHistoryRequest(accountID).Symbol(integrationSymbol).
+				TimeRange(end.Add(-time.Hour), end).Do(ctx)
+			return err == nil && len(page.Data) > 0
+		}, 30*time.Second, 2*time.Second, "the trade shows up in the history")
+	})
+
+	// A sell of the whole balance is rejected for insufficient balance (verified: 0.00011 and
+	// 0.00010989 out of 0.00011 BTC were, 0.0001 was not), so it sells the minimum quantity
+	// back and leaves the rest of the buy as dust.
+	sellQuantity := market.MinQuantityLimit
+	bought := baseAvailable().Sub(before)
+	t.Logf("bought %s (%s more available), sells %s", buyQuantity, bought, sellQuantity)
+	if bought.Compare(sellQuantity) <= 0 {
+		t.Logf("not enough was bought to sell %s back", sellQuantity)
+		return
+	}
+
+	t.Run("LimitIOCSell", func(t *testing.T) {
+		tick, err := c.NewGetTickRequest(integrationSymbol).Do(ctx)
+		require.NoError(t, err)
+
+		price := tick.BestBid.Mul(fixedpoint.NewFromFloat(0.99))
+		price = price.Div(market.TickSize).Floor().Mul(market.TickSize)
+		clientOrderID := strconv.FormatInt(time.Now().UnixMilli(), 10)
+
+		_, err = c.NewCreateOrderRequest(accountID).
+			Symbol(integrationSymbol).
+			OrderType(OrderTypeLimit).
+			Side(SideSell).
+			Price(price.FormatString(pp)).
+			Quantity(sellQuantity.FormatString(qp)).
+			TimeInForce(TimeInForceIOC).
+			ClientOrderID(clientOrderID).
+			Do(ctx)
+		require.NoError(t, err)
+
+		order, trades := waitClosed(t, clientOrderID)
+		assert.Equal(t, OrderStatusClosed, order.Status)
+		assert.True(t, trades[0].Price.Compare(price) >= 0, "an IOC sell fills at or above its limit")
+	})
 }
 
 // testOrderCommands creates a limit buy at half the best bid, reads it back by order id and
 // client order id, amends and cancels it, then cancels all orders of the market and of the
-// account. An unfunded account sees its order rejected, which still exercises every request.
+// account. On a funded account the order rests, and the amendment and the cancellation are
+// checked on the order itself. An unfunded account sees its order rejected, which still
+// exercises every request.
 func testOrderCommands(
 	ctx context.Context, t *testing.T, c *RestClient, recorder *bodyRecorder, accountID string, market *Market,
 ) {
@@ -416,29 +559,81 @@ func testOrderCommands(
 	})
 
 	open := order != nil && order.Status == OrderStatusOpen
+	t.Logf("the order rests: %v (an unfunded account gets it rejected)", open)
 
+	if open {
+		t.Run("GetOrdersRequest_Open", func(t *testing.T) {
+			page, err := c.NewGetOrdersRequest(accountID).Symbol(integrationSymbol).Status(OrderStatusOpen).Do(ctx)
+			require.NoError(t, err)
+			ids := make([]string, 0, len(page.Data))
+			for _, o := range page.Data {
+				ids = append(ids, o.OrderID)
+			}
+			assert.Contains(t, ids, orderID)
+		})
+
+		t.Run("GetAssetAccountsRequest_Locked", func(t *testing.T) {
+			assets, err := c.NewGetAssetAccountsRequest(accountID).Do(ctx)
+			require.NoError(t, err)
+			for _, a := range assets {
+				if a.AssetSymbol == market.QuoteSymbol {
+					t.Logf("%s available=%s locked=%s", a.AssetSymbol, a.AvailableQuantity, a.LockedQuantity)
+					assert.True(t, a.LockedQuantity.Sign() > 0, "the resting buy locks quote")
+				}
+			}
+		})
+	}
+
+	amendedPrice := price.Sub(market.TickSize)
 	t.Run("AmendOrderRequest", func(t *testing.T) {
-		newPrice := price.Sub(market.TickSize).FormatString(int(market.PricePrecision.Int64()))
 		resp, err := c.NewAmendOrderRequest(accountID, integrationSymbol).
 			OrderID(orderID).
-			Price(newPrice).
+			Price(amendedPrice.FormatString(int(market.PricePrecision.Int64()))).
 			Quantity(quantityStr).
 			OrderType(OrderTypeLimit).
 			Do(ctx)
-		if open {
-			require.NoError(t, err)
+		t.Logf("amend (order open=%v): %+v %v", open, resp, err)
+		if !open {
+			return
 		}
 
-		t.Logf("amend (order open=%v): %+v %v", open, resp, err)
+		require.NoError(t, err)
+
+		var amended *Order
+		require.Eventually(t, func() bool {
+			o, err := c.NewGetOrderRequest(accountID, orderID).Do(ctx)
+			if err != nil {
+				t.Logf("not yet: %v", err)
+				return false
+			}
+
+			amended = o
+			return o.Price.Compare(amendedPrice) == 0
+		}, 15*time.Second, time.Second, "the amended price")
+		t.Logf("amended: orderId=%s clientOrderId=%s status=%s price=%s", amended.OrderID, amended.ClientOrderID, amended.Status, amended.Price)
+		assert.Equal(t, OrderStatusOpen, amended.Status)
 	})
 
 	t.Run("CancelOrderRequest", func(t *testing.T) {
 		resp, err := c.NewCancelOrderRequest(accountID, integrationSymbol).OrderID(orderID).Do(ctx)
-		if open {
-			require.NoError(t, err)
+		t.Logf("cancel (order open=%v): %+v %v", open, resp, err)
+		if !open {
+			return
 		}
 
-		t.Logf("cancel (order open=%v): %+v %v", open, resp, err)
+		require.NoError(t, err)
+
+		var cancelled *Order
+		require.Eventually(t, func() bool {
+			o, err := c.NewGetOrderRequest(accountID, orderID).Do(ctx)
+			if err != nil {
+				return false
+			}
+
+			cancelled = o
+			return o.Status == OrderStatusCancelled
+		}, 15*time.Second, time.Second, "the cancelled status")
+		t.Logf("cancelled: status=%s reason=%q code=%v", cancelled.Status, cancelled.StatusReason, cancelled.StatusReasonCode)
 	})
 
 	t.Run("CancelAllOrdersByMarketRequest", func(t *testing.T) {
