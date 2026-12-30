@@ -41,6 +41,9 @@ func checkRecordedKLine(t *testing.T, k KLine) {
 	assert.True(t, k.Close.Sign() > 0)
 }
 
+// recordedResult counts the command responses, which have no event type.
+const recordedResult = "result"
+
 func TestParseWebSocketEvent_Recorded(t *testing.T) {
 	for _, tc := range []struct {
 		fixture string
@@ -48,14 +51,14 @@ func TestParseWebSocketEvent_Recorded(t *testing.T) {
 		counts  map[string]int
 	}{
 		{fixture: wsSpotFixture, counts: map[string]int{
-			"result": 1, EventTypeError: 1, EventTypeDepthUpdate: 15, EventTypePartialDepth: 15, EventTypeBookTicker: 15,
+			recordedResult: 1, EventTypeError: 1, EventTypeDepthUpdate: 15, EventTypePartialDepth: 15, EventTypeBookTicker: 15,
 			EventTypeTrade: 15, EventTypeAggTrade: 15, EventTypeKLine: 14, "kline/closed": 1,
 		}},
 		{fixture: wsFuturesPublicFixture, futures: true, counts: map[string]int{
-			"result": 1, EventTypeError: 1, EventTypeDepthUpdate: 15, EventTypeBookTicker: 15,
+			recordedResult: 1, EventTypeError: 1, EventTypeDepthUpdate: 15, EventTypeBookTicker: 15,
 		}},
 		{fixture: wsFuturesMarketFixture, futures: true, counts: map[string]int{
-			"result": 1, EventTypeError: 1, EventTypeAggTrade: 15, EventTypeKLine: 16, "kline/closed": 1,
+			recordedResult: 1, EventTypeError: 1, EventTypeAggTrade: 15, EventTypeKLine: 16, "kline/closed": 1,
 			"markPriceUpdate": 10, "indexPrice_kline": 15, "continuous_kline": 15,
 		}},
 	} {
@@ -68,7 +71,7 @@ func TestParseWebSocketEvent_Recorded(t *testing.T) {
 				var base EventBase
 				switch e := e.(type) {
 				case *ResultEvent:
-					counts["result"]++
+					counts[recordedResult]++
 					assert.Equal(t, 2, e.ID)
 					continue
 
