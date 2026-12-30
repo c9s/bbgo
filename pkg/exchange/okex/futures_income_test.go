@@ -19,6 +19,8 @@ import (
 	"github.com/c9s/bbgo/pkg/types"
 )
 
+const testSwapInstID = "BTC-USDT-SWAP"
+
 type testBill struct {
 	id   int64
 	time time.Time
@@ -32,9 +34,9 @@ func (b testBill) json() string {
 	}
 	// balChg differs from pnl on purpose, pnl is the funding payment
 	return fmt.Sprintf(
-		`{"billId":"%d","type":"8","subType":"%s","instType":"SWAP","instId":"BTC-USDT-SWAP","ccy":"USDT",`+
+		`{"billId":"%d","type":"8","subType":"%s","instType":"SWAP","instId":"%s","ccy":"USDT",`+
 			`"balChg":"0","posBalChg":"","pnl":"%s","fee":"","tradeId":"","notes":"note","ts":"%d"}`,
-		b.id, subType, b.pnl, b.time.UnixMilli())
+		b.id, subType, testSwapInstID, b.pnl, b.time.UnixMilli())
 }
 
 // newBillsTestExchange serves the given bills (the most recent first) with the OKX pagination and time filters.
@@ -101,7 +103,7 @@ func TestExchange_QueryFuturesIncomeHistory(t *testing.T) {
 		require.Len(t, *queries, 1)
 		assert.Equal(t, url.Values{
 			"instType": {"SWAP"},
-			"instId":   {"BTC-USDT-SWAP"},
+			"instId":   {testSwapInstID},
 			"type":     {"8"},
 			"begin":    {strconv.FormatInt(start.UnixMilli(), 10)},
 			"end":      {strconv.FormatInt(end.UnixMilli(), 10)},
