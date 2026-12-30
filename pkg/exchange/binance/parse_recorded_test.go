@@ -48,14 +48,14 @@ func TestParseWebSocketEvent_Recorded(t *testing.T) {
 		counts  map[string]int
 	}{
 		{fixture: wsSpotFixture, counts: map[string]int{
-			"result": 1, "error": 1, EventTypeDepthUpdate: 15, EventTypePartialDepth: 15, EventTypeBookTicker: 15,
+			"result": 1, EventTypeError: 1, EventTypeDepthUpdate: 15, EventTypePartialDepth: 15, EventTypeBookTicker: 15,
 			EventTypeTrade: 15, EventTypeAggTrade: 15, EventTypeKLine: 14, "kline/closed": 1,
 		}},
 		{fixture: wsFuturesPublicFixture, futures: true, counts: map[string]int{
-			"result": 1, "error": 1, EventTypeDepthUpdate: 15, EventTypeBookTicker: 15,
+			"result": 1, EventTypeError: 1, EventTypeDepthUpdate: 15, EventTypeBookTicker: 15,
 		}},
 		{fixture: wsFuturesMarketFixture, futures: true, counts: map[string]int{
-			"result": 1, "error": 1, EventTypeAggTrade: 15, EventTypeKLine: 16, "kline/closed": 1,
+			"result": 1, EventTypeError: 1, EventTypeAggTrade: 15, EventTypeKLine: 16, "kline/closed": 1,
 			"markPriceUpdate": 10, "indexPrice_kline": 15, "continuous_kline": 15,
 		}},
 	} {
@@ -73,7 +73,7 @@ func TestParseWebSocketEvent_Recorded(t *testing.T) {
 					continue
 
 				case *ErrorEvent:
-					counts["error"]++
+					counts[EventTypeError]++
 					assert.Equal(t, 3, e.Id)
 					require.NotNil(t, e.Error)
 					assert.Equal(t, 2, e.Error.Code)
