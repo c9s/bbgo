@@ -228,8 +228,26 @@ func (e *Exchange) SubmitOrder(ctx context.Context, order types.SubmitOrder) (cr
 		req.Amount(quantity.Neg().String())
 	}
 
-	if !order.Price.IsZero() {
-		req.Price(order.Price.String())
+	// For stop orders, "price" is the stop price and the limit price of a stop
+	// limit order goes to "price_aux_limit".
+	switch order.Type {
+	case types.OrderTypeStopLimit, types.OrderTypeStopMarket:
+		if order.StopPrice.Sign() <= 0 {
+			return nil, fmt.Errorf("stop price is required for %s order", order.Type)
+		}
+		req.Price(order.StopPrice.String())
+
+		if order.Type == types.OrderTypeStopLimit {
+			if order.Price.Sign() <= 0 {
+				return nil, fmt.Errorf("price is required for %s order", order.Type)
+			}
+			req.PriceAuxLimit(order.Price.String())
+		}
+
+	default:
+		if !order.Price.IsZero() {
+			req.Price(order.Price.String())
+		}
 	}
 
 	switch order.Type {
@@ -250,12 +268,6 @@ func (e *Exchange) SubmitOrder(ctx context.Context, order types.SubmitOrder) (cr
 		req.OrderType(bfxapi.OrderTypeExchangeStop)
 	default:
 		req.OrderType(bfxapi.OrderTypeExchangeLimit)
-	}
-
-	switch order.Type {
-	case types.OrderTypeStopLimit, types.OrderTypeStopMarket:
-		req.PriceAuxLimit(order.StopPrice.String())
-
 	}
 
 	// TODO: support this time in force feature
