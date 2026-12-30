@@ -27,8 +27,9 @@ const (
 //
 // Source mapping:
 //   - Binance /fapi/v1/income: income -> Income, tranId -> TxnID, time -> Time, info -> Info
-//   - OKX /api/v5/account/bills: balChg -> Income, billId -> TxnID, ts -> Time, ccy -> Asset, notes -> Info
-//     (funding fee bills are type 8 with subType 173 expense / 174 income)
+//   - OKX /api/v5/account/bills-archive: pnl -> Income, billId -> TxnID, ts -> Time, ccy -> Asset, notes -> Info
+//     (funding fee bills are type 8 with subType 173 expense / 174 income; OKX documents pnl as the
+//     funding payment, while balChg only covers the account level balance)
 type FuturesIncome struct {
 	Exchange ExchangeName `json:"exchange"`
 

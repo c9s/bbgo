@@ -1,6 +1,9 @@
 package okex
 
 import (
+	"fmt"
+	"strconv"
+
 	"github.com/c9s/bbgo/pkg/exchange/okex/okexapi"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
@@ -91,4 +94,29 @@ func toGlobalPositionRisk(positions []okexapi.Position) []types.PositionRisk {
 		}
 	}
 	return retPositions
+}
+
+// toGlobalFuturesIncome converts a funding fee bill.
+// The payment is read from pnl as OKX documents, balChg only covers the account level balance.
+func toGlobalFuturesIncome(bill okexapi.Bill) (types.FuturesIncome, error) {
+	if bill.Type != okexapi.BillTypeFundingFee {
+		return types.FuturesIncome{}, fmt.Errorf("unexpected bill type %q, bill id: %s", bill.Type, bill.BillId)
+	}
+
+	txnID, err := strconv.ParseInt(bill.BillId, 10, 64)
+	if err != nil {
+		return types.FuturesIncome{}, fmt.Errorf("failed to parse bill id %q: %w", bill.BillId, err)
+	}
+
+	return types.FuturesIncome{
+		Exchange:   types.ExchangeOKEx,
+		Symbol:     toGlobalSymbol(bill.InstrumentId),
+		IncomeType: types.FuturesIncomeFundingFee,
+		Income:     bill.Pnl,
+		Asset:      bill.Currency,
+		Info:       bill.Notes,
+		Time:       bill.Timestamp.Time(),
+		TxnID:      txnID,
+		TradeID:    bill.TradeId,
+	}, nil
 }
