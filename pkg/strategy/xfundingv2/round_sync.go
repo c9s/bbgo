@@ -19,14 +19,14 @@ func (r *ArbitrageRound) Initialize(ctx context.Context, s *Strategy) error {
 			r.syncState.FuturesExchangeName, s.futuresSession.Exchange.Name())
 	}
 	r.SetFuturesExchangeFeeRates(
-		s.costEstimator.GetSpotFeeRate(),
+		s.costEstimator.GetFuturesFeeRate(),
 	)
 	if s.spotSession.Exchange.Name() != r.syncState.SpotExchangeName {
 		return fmt.Errorf("[ArbitrageRound] spot exchange name mismatch: expected %s, got %s",
 			r.syncState.SpotExchangeName, s.spotSession.Exchange.Name())
 	}
 	r.SetSpotExchangeFeeRates(
-		s.costEstimator.GetFuturesFeeRate(),
+		s.costEstimator.GetSpotFeeRate(),
 	)
 	if r.hasStarted() {
 		// the round has been started before, restore the sessions used by rebalancing

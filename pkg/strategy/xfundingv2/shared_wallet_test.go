@@ -208,7 +208,7 @@ func (e *futuresServiceExchange) QueryTicker(ctx context.Context, symbol string)
 	return e.compositeExchange.QueryTicker(ctx, symbol)
 }
 
-func TestArbitrageRound_Initialize_SharedWallet(t *testing.T) {
+func TestArbitrageRound_Initialize(t *testing.T) {
 	r := newWalletTestRound(t, false, newWalletAccount(nil, fixedpoint.Zero))
 	r.syncState.SpotExchangeName = types.ExchangeBinance
 	r.syncState.FuturesExchangeName = types.ExchangeBinance
@@ -228,8 +228,14 @@ func TestArbitrageRound_Initialize_SharedWallet(t *testing.T) {
 	}
 	s.spotGeneralOrderExecutors = map[string]*bbgo.GeneralOrderExecutor{"BTCUSDT": r.spotExecutor}
 	s.futuresGeneralOrderExecutors = map[string]*bbgo.GeneralOrderExecutor{"BTCUSDT": r.futuresExecutor}
+	spotFee := types.ExchangeFee{MakerFeeRate: Number(0.0008), TakerFeeRate: Number(0.001)}
+	futuresFee := types.ExchangeFee{MakerFeeRate: Number(0.0002), TakerFeeRate: Number(0.0005)}
+	s.costEstimator.SetSpotFeeRate(spotFee).SetFuturesFeeRate(futuresFee)
+
 	require.NoError(t, r.Initialize(context.Background(), s))
 	assert.True(t, r.sharedWallet)
+	assert.Equal(t, spotFee, r.spotExchangeFeeRates[types.ExchangeBinance])
+	assert.Equal(t, futuresFee, r.futuresExchangeFeeRates[types.ExchangeBinance])
 }
 
 func TestStrategy_HandleClosedRound_Wallets(t *testing.T) {
