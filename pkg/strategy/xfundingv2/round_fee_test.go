@@ -135,6 +135,25 @@ func TestStrategy_AquireFeeAssetAndTransfer(t *testing.T) {
 		assert.False(t, mockService.transferCalled)
 	})
 
+	t.Run("shared wallet counts the balance once", func(t *testing.T) {
+		// both sessions report the same balance; spot needs 1.0 BNB and futures needs 1.0 BNB
+		for _, c := range []struct{ balance, buy float64 }{{1.0, 1.0}, {2.0, 0}} {
+			s, mockExchange, mockService := setup(Number(c.balance), Number(c.balance))
+			s.sharedWallet = true
+			bought := fixedpoint.Zero
+			mockExchange.EXPECT().
+				SubmitOrder(gomock.Any(), gomock.Any()).
+				DoAndReturn(func(ctx context.Context, order types.SubmitOrder) (*types.Order, error) {
+					bought = bought.Add(order.Quantity)
+					return &types.Order{}, nil
+				}).AnyTimes()
+
+			assert.NoError(t, s.acquireFeeAssetAndTransfer(context.Background(), makeRounds(Number(1.0), Number(1.0))))
+			assert.Equal(t, Number(c.buy), bought, "balance %v", c.balance)
+			assert.False(t, mockService.transferCalled)
+		}
+	})
+
 	t.Run("both accounts are in shortage of fee asset", func(t *testing.T) {
 		// Spot needs 1.0 BNB, has 0.2 BNB; Futures needs 0.8 BNB, has 0.1 BNB
 		// spotDeficit = 1.0 - 0.2 = 0.8, futuresDeficit = 0.8 - 0.1 = 0.7

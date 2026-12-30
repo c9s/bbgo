@@ -127,7 +127,13 @@ func (s *Strategy) acquireFeeAssetAndTransfer(ctx context.Context, rounds []*Arb
 	futuresDeficit := requiredFuturesFeeAmount.Sub(futuresFeeBalance.Available)
 	var buyQuantity, transferAmount fixedpoint.Value
 	var transferDirection types.TransferDirection
-	if spotDeficit.Add(futuresDeficit).Sign() >= 0 {
+	if s.sharedWallet {
+		// both legs pay from the same balance, count it only once
+		buyQuantity = fixedpoint.Max(
+			requiredSpotFeeAmount.Add(requiredFuturesFeeAmount).Sub(spotFeeBalance.Available),
+			fixedpoint.Zero,
+		)
+	} else if spotDeficit.Add(futuresDeficit).Sign() >= 0 {
 		// this case means the total fee asset balance is not sufficient
 		// need to buy and transfer in the fee asset to cover the deficit
 		buyQuantity = spotDeficit.Add(futuresDeficit) // must be positive or zero
