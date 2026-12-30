@@ -61,8 +61,11 @@ type BalanceDetail struct {
 }
 
 type Account struct {
-	TotalEquityInUSD      fixedpoint.Value           `json:"totalEq,omitempty"`
-	AdjustEquity          fixedpoint.Value           `json:"adjEq,omitempty"`
+	TotalEquityInUSD fixedpoint.Value `json:"totalEq,omitempty"`
+	AdjustEquity     fixedpoint.Value `json:"adjEq,omitempty"`
+	// AvailableEquity is the account level available equity in USD.
+	// It is only reported in the multi-currency margin and portfolio margin modes.
+	AvailableEquity       fixedpoint.Value           `json:"availEq,omitempty"`
 	UpdateTime            types.MillisecondTimestamp `json:"uTime,omitempty"`
 	MarginRatio           fixedpoint.Value           `json:"mgnRatio,omitempty"`
 	NotionalUsd           fixedpoint.Value           `json:"notionalUsd,omitempty"`

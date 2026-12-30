@@ -161,6 +161,25 @@ func (e *Exchange) QueryFuturesAdlRisk(ctx context.Context, symbol string) (map[
 	return adlRisks, nil
 }
 
+// TransferFuturesAccountAsset is a no-op: spot and swap trade from the same trading account on OKX,
+// so an asset bought on spot is already available to the swap positions, and the other way around.
+//
+// Do not implement this with POST /api/v5/asset/transfer. It moves assets between the funding account
+// and the trading account, so a transfer out would take the collateral away from the open positions.
+//
+// This only holds when the spot and the futures sessions use the same OKX account.
+func (e *Exchange) TransferFuturesAccountAsset(
+	ctx context.Context, asset string, amount fixedpoint.Value, io types.TransferDirection,
+) error {
+	switch io {
+	case types.TransferIn, types.TransferOut:
+		log.Debugf("no transfer needed for %s %s: spot and futures share the trading account", amount.String(), asset)
+		return nil
+	default:
+		return fmt.Errorf("unexpected transfer direction: %d given", io)
+	}
+}
+
 // QueryFuturesIncomeHistory queries the income history of the swap positions, the most recent first.
 // Only types.FuturesIncomeFundingFee is supported. An empty symbol queries all symbols.
 //
