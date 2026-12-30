@@ -3,7 +3,9 @@ package types
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
+	"io"
 	"sort"
 
 	"github.com/c9s/bbgo/pkg/fixedpoint"
@@ -229,37 +231,86 @@ func ParsePriceVolumeKvSliceJSON(b []byte) (PriceVolumeSlice, error) {
 //	[["9000", "10"], ["9900", "10"], ... ]
 //
 // if parse failed, then it will try to parse the JSON array of objects, function ParsePriceVolumeKvSliceJSON will be called.
+//
+// This is called for every depth message, so it reads the entries straight into the slice.
 func ParsePriceVolumeSliceJSON(b []byte) (slice PriceVolumeSlice, err error) {
-	var as [][]fixedpoint.Value
+	// fallback unmarshalling: if the prefix looks like an object array
+	if bytes.HasPrefix(b, []byte(`[{`)) {
+		return ParsePriceVolumeKvSliceJSON(b)
+	}
 
-	err = json.Unmarshal(b, &as)
-	if err != nil {
-		// fallback unmarshalling: if the prefix looks like an object array
-		if bytes.HasPrefix(b, []byte(`[{`)) {
-			return ParsePriceVolumeKvSliceJSON(b)
-		}
+	if bytes.Equal(b, []byte("null")) {
+		return nil, nil
+	}
 
+	dec := jsontext.NewDecoder(bytes.NewBuffer(b))
+	if err := readJSONDelim(dec, '['); err != nil {
 		return nil, err
 	}
 
-	for _, a := range as {
-		if len(a) < 2 {
-			return nil, fmt.Errorf("incorrect price volume entry length %d, expected at least 2", len(a))
+	for dec.PeekKind() != ']' {
+		if err := readJSONDelim(dec, '['); err != nil {
+			return nil, err
 		}
 
-		var pv PriceVolume
-		pv.Price = a[0]
-		pv.Volume = a[1]
+		var entry [2]fixedpoint.Value
+		n := 0
+		for ; dec.PeekKind() != ']'; n++ {
+			val, err := dec.ReadValue()
+			if err != nil {
+				return nil, err
+			}
+
+			// some exchanges send more than two elements
+			var v fixedpoint.Value
+			if err := v.UnmarshalJSON(val); err != nil {
+				return nil, err
+			}
+
+			if n < len(entry) {
+				entry[n] = v
+			}
+		}
+
+		if err := readJSONDelim(dec, ']'); err != nil {
+			return nil, err
+		}
+
+		if n < len(entry) {
+			return nil, fmt.Errorf("incorrect price volume entry length %d, expected at least 2", n)
+		}
 
 		// kucoin returns price in 0, we should skip
-		if pv.Price.Eq(fixedpoint.Zero) {
+		if entry[0].IsZero() {
 			continue
 		}
 
-		slice = append(slice, pv)
+		slice = append(slice, PriceVolume{Price: entry[0], Volume: entry[1]})
+	}
+
+	if err := readJSONDelim(dec, ']'); err != nil {
+		return nil, err
+	}
+
+	// nothing is allowed after the array
+	if _, err := dec.ReadToken(); err != io.EOF {
+		return nil, fmt.Errorf("unexpected data after the price volume array: %s", b)
 	}
 
 	return slice, nil
+}
+
+func readJSONDelim(dec *jsontext.Decoder, delim jsontext.Kind) error {
+	token, err := dec.ReadToken()
+	if err != nil {
+		return err
+	}
+
+	if token.Kind() != delim {
+		return fmt.Errorf("unexpected json %s, expecting %s", token.Kind(), delim)
+	}
+
+	return nil
 }
 
 // AverageDepthPriceByQuote calculates the average price by the required quote depth

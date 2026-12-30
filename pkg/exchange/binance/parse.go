@@ -1,7 +1,9 @@
 package binance
 
 import (
+	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"strconv"
@@ -11,7 +13,6 @@ import (
 	"github.com/slack-go/slack"
 
 	"github.com/adshao/go-binance/v2"
-	"github.com/valyala/fastjson"
 
 	"github.com/c9s/bbgo/pkg/exchange/binance/binanceapi"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
@@ -379,188 +380,251 @@ type ErrorEvent struct {
 	RateLimits []RateLimit `json:"rateLimits,omitempty"`
 }
 
-var parserPool fastjson.ParserPool
+// messageHeader holds what is needed to tell the type of a websocket message.
+type messageHeader struct {
+	// event is the event type, empty if the message has none.
+	event string
+
+	// wrappedEvent is the user data event wrapped by the websocket API
+	wrappedEvent []byte
+
+	// id is set in the response of a request
+	id int
+
+	// keys are the top-level keys of a message without an event type
+	keys map[string]struct{}
+}
+
+func (h *messageHeader) has(keys ...string) bool {
+	for _, key := range keys {
+		if _, ok := h.keys[key]; !ok {
+			return false
+		}
+	}
+
+	return true
+}
+
+// isBookTicker document ref :https://binance-docs.github.io/apidocs/spot/en/#individual-symbol-book-ticker-streams
+// use key recognition because there's no identification in the content.
+func (h *messageHeader) isBookTicker() bool {
+	return h.has("u", "s", "b", "B", "a", "A")
+}
+
+func (h *messageHeader) isPartialDepth() bool {
+	return h.has("lastUpdateId", "bids", "asks")
+}
+
+// parseMessageHeader scans the top-level keys of a message and stops at the
+// event type. Binance sends the event type first, so the (possibly long) rest of
+// the message is only read once, when it is unmarshalled into the event.
+func parseMessageHeader(message []byte) (header messageHeader, err error) {
+	dec := jsontext.NewDecoder(bytes.NewBuffer(message), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+	if kind := dec.PeekKind(); kind != '{' {
+		if _, err := dec.ReadToken(); err != nil {
+			return header, err
+		}
+		return header, fmt.Errorf("unexpected json kind %s, expecting an object", kind)
+	}
+
+	if _, err := dec.ReadToken(); err != nil {
+		return header, err
+	}
+
+	for dec.PeekKind() == '"' {
+		name, err := dec.ReadToken()
+		if err != nil {
+			return header, err
+		}
+
+		key := name.String()
+		value, err := dec.ReadValue()
+		if err != nil {
+			return header, err
+		}
+
+		switch key {
+		case "e":
+			if err := json.Unmarshal(value, &header.event); err != nil {
+				return header, err
+			}
+
+			if header.event != "" {
+				return header, nil
+			}
+
+		case "event":
+			header.wrappedEvent = bytes.Clone(value)
+
+		case "id":
+			if err := json.Unmarshal(value, &header.id); err != nil {
+				return header, err
+			}
+		}
+
+		if header.keys == nil {
+			header.keys = make(map[string]struct{}, 8)
+		}
+		header.keys[key] = struct{}{}
+	}
+
+	// the end of the object
+	_, err = dec.ReadToken()
+	return header, err
+}
+
+func unmarshalEvent[T any](message []byte) (interface{}, error) {
+	var event T
+	if err := json.Unmarshal(message, &event); err != nil {
+		return nil, err
+	}
+
+	return &event, nil
+}
 
 func parseWebSocketEvent(message []byte) (interface{}, error) {
-	parser := parserPool.Get()
-	val, err := parser.ParseBytes(message)
+	header, err := parseMessageHeader(message)
 	if err != nil {
 		return nil, err
 	}
 
-	eventType := string(val.GetStringBytes("e"))
-	if eventType == "" {
-		if isBookTicker(val) {
-			eventType = EventTypeBookTicker
-		} else if isPartialDepth(val) {
-			eventType = EventTypePartialDepth
-		} else if eventWrapper := val.Get("event"); eventWrapper != nil {
-			eventType = string(eventWrapper.GetStringBytes("e"))
-			message = val.Get("event").MarshalTo(nil)
-		} else if errVal := val.Get("error"); errVal != nil {
-			eventType = EventTypeError
+	if header.event == "" {
+		switch {
+		case header.isBookTicker():
+			return parseBookTickerEvent(message)
+
+		case header.isPartialDepth():
+			return parsePartialDepthEvent(message)
+
+		case header.wrappedEvent != nil:
+			message = header.wrappedEvent
+			header, err = parseMessageHeader(message)
+			if err != nil {
+				return nil, err
+			}
+
+		case header.has("error"):
+			return unmarshalEvent[ErrorEvent](message)
 		}
 	}
 
-	switch eventType {
-
-	case EventTypeError:
-		var event ErrorEvent
-		err = json.Unmarshal(message, &event)
-		return &event, err
-
+	switch header.event {
 	case EventTypeOutboundAccountPosition:
-		var event OutboundAccountPositionEvent
-		err = json.Unmarshal(message, &event)
-		return &event, err
+		return unmarshalEvent[OutboundAccountPositionEvent](message)
 
 	case EventTypeOutboundAccountInfo:
-		var event OutboundAccountInfoEvent
-		err = json.Unmarshal(message, &event)
-		return &event, err
+		return unmarshalEvent[OutboundAccountInfoEvent](message)
 
 	case EventTypeBalanceUpdate:
-		var event BalanceUpdateEvent
-		err = json.Unmarshal(message, &event)
-		return &event, err
+		return unmarshalEvent[BalanceUpdateEvent](message)
 
 	case EventTypeExecutionReport:
-		var event ExecutionReportEvent
-		err = json.Unmarshal(message, &event)
-		return &event, err
+		return unmarshalEvent[ExecutionReportEvent](message)
 
 	case EventTypeDepthUpdate:
-		return parseDepthEvent(val)
+		return unmarshalEvent[DepthEvent](message)
 
 	case EventTypeListStatus:
 		// TODO: handle OCO update
 
 	case EventTypeTrade:
-		var event MarketTradeEvent
-		err = json.Unmarshal(message, &event)
-		return &event, err
+		return unmarshalEvent[MarketTradeEvent](message)
 
 	case EventTypeBookTicker:
-		var event BookTickerEvent
-		err := json.Unmarshal(message, &event)
-		event.Event = eventType
-		return &event, err
-
-	case EventTypePartialDepth:
-		var depth binanceapi.Depth
-		err := json.Unmarshal(message, &depth)
-		return &PartialDepthEvent{
-			EventBase: EventBase{
-				Event: EventTypePartialDepth,
-				Time:  types.MillisecondTimestamp(time.Now()),
-			},
-			Depth: depth,
-		}, err
+		return parseBookTickerEvent(message)
 
 	case EventTypeKLine:
-		var event KLineEvent
-		err := json.Unmarshal(message, &event)
-		return &event, err
+		return unmarshalEvent[KLineEvent](message)
 
 	case EventTypeListenKeyExpired:
-		var event ListenKeyExpired
-		err = json.Unmarshal(message, &event)
-		return &event, err
+		return unmarshalEvent[ListenKeyExpired](message)
 
 	case EventTypeEventStreamTerminated:
-		var event EventStreamTerminated
-		err = json.Unmarshal(message, &event)
-		return &event, err
+		return unmarshalEvent[EventStreamTerminated](message)
 
 	case EventTypeAggTrade:
-		var event AggTradeEvent
-		err = json.Unmarshal(message, &event)
-		return &event, err
+		return unmarshalEvent[AggTradeEvent](message)
 
 	case EventTypeForceOrder:
-		var event ForceOrderEvent
-		err = json.Unmarshal(message, &event)
-		return &event, err
-	case EventTypeTwapUpdate:
-		var event TwapUpdateEvent
-		err = json.Unmarshal(message, &event)
-		return &event, err
-	case EventServerShutdown:
-		var event ServerShutdownEvent
-		err = json.Unmarshal(message, &event)
-		return &event, err
-	case EventTypeMarginLevelChange:
-		var event MarginLevelChangeEvent
-		err = json.Unmarshal(message, &event)
-		return &event, err
-	case EventTypeLiabilityChange:
-		var event LiabilityChangeEvent
-		err = json.Unmarshal(message, &event)
-		return &event, err
-	}
+		return unmarshalEvent[ForceOrderEvent](message)
 
-	// events for futures
-	switch eventType {
+	case EventTypeTwapUpdate:
+		return unmarshalEvent[TwapUpdateEvent](message)
+
+	case EventServerShutdown:
+		return unmarshalEvent[ServerShutdownEvent](message)
+
+	case EventTypeMarginLevelChange:
+		return unmarshalEvent[MarginLevelChangeEvent](message)
+
+	case EventTypeLiabilityChange:
+		return unmarshalEvent[LiabilityChangeEvent](message)
 
 	// futures market data stream
 	// ========================================================
 	case "continuous_kline":
-		var event ContinuousKLineEvent
-		err = json.Unmarshal([]byte(message), &event)
-		return &event, err
+		return unmarshalEvent[ContinuousKLineEvent](message)
 
 	case "markPriceUpdate":
-		var event MarkPriceUpdateEvent
-		err = json.Unmarshal([]byte(message), &event)
-		return &event, err
+		return unmarshalEvent[MarkPriceUpdateEvent](message)
 
 	case "indexPrice_kline":
-		var event IndexPriceKLineEvent
-		err = json.Unmarshal([]byte(message), &event)
-		return &event, err
+		return unmarshalEvent[IndexPriceKLineEvent](message)
 
 	// futures user data stream
 	// ========================================================
 	case "ORDER_TRADE_UPDATE":
-		var event OrderTradeUpdateEvent
-		err = json.Unmarshal([]byte(message), &event)
-		return &event, err
+		return unmarshalEvent[OrderTradeUpdateEvent](message)
 
 	case "TRADE_LITE":
-		var event OrderTradeLiteUpdateEvent
-		err = json.Unmarshal([]byte(message), &event)
-		return &event, err
+		return unmarshalEvent[OrderTradeLiteUpdateEvent](message)
 
 	// Event: Balance and Position Update
 	case "ACCOUNT_UPDATE":
-		var event AccountUpdateEvent
-		err = json.Unmarshal([]byte(message), &event)
-		return &event, err
+		return unmarshalEvent[AccountUpdateEvent](message)
 
 	// Event: Order Update
 	case "ACCOUNT_CONFIG_UPDATE":
-		var event AccountConfigUpdateEvent
-		err = json.Unmarshal([]byte(message), &event)
-		return &event, err
+		return unmarshalEvent[AccountConfigUpdateEvent](message)
 
 	case "MARGIN_CALL":
-		var event MarginCallEvent
-		err = json.Unmarshal([]byte(message), &event)
-		return &event, err
+		return unmarshalEvent[MarginCallEvent](message)
 
 	case "ALGO_UPDATE":
-		var event AlgoOrderUpdateEvent
-		err = json.Unmarshal([]byte(message), &event)
-		return &event, err
+		return unmarshalEvent[AlgoOrderUpdateEvent](message)
 
 	default:
-		id := val.GetInt("id")
-		if id > 0 {
-			return &ResultEvent{ID: id}, nil
+		if header.id > 0 {
+			return &ResultEvent{ID: header.id}, nil
 		}
 	}
 
 	return nil, fmt.Errorf("unsupported binance websocket message: %s", message)
+}
+
+func parseBookTickerEvent(message []byte) (interface{}, error) {
+	var event BookTickerEvent
+	if err := json.Unmarshal(message, &event); err != nil {
+		return nil, err
+	}
+
+	// the spot book ticker has no event type
+	event.Event = EventTypeBookTicker
+	return &event, nil
+}
+
+func parsePartialDepthEvent(message []byte) (interface{}, error) {
+	event := PartialDepthEvent{
+		EventBase: EventBase{
+			Event: EventTypePartialDepth,
+			Time:  types.MillisecondTimestamp(time.Now()),
+		},
+	}
+	if err := json.Unmarshal(message, &event.Depth); err != nil {
+		return nil, err
+	}
+
+	return &event, nil
 }
 
 //	{
@@ -621,19 +685,6 @@ type MarginLevelChangeEvent struct {
 	Status      string           `json:"s,case:strict"`
 }
 
-// isBookTicker document ref :https://binance-docs.github.io/apidocs/spot/en/#individual-symbol-book-ticker-streams
-// use key recognition because there's no identification in the content.
-func isBookTicker(val *fastjson.Value) bool {
-	return val.Exists("u") && val.Exists("s") &&
-		val.Exists("b") && val.Exists("B") &&
-		val.Exists("a") && val.Exists("A")
-}
-
-func isPartialDepth(val *fastjson.Value) bool {
-	return val.Exists("lastUpdateId") &&
-		val.Exists("bids") && val.Exists("bids")
-}
-
 type DepthEntry struct {
 	PriceLevel fixedpoint.Value
 	Quantity   fixedpoint.Value
@@ -680,67 +731,6 @@ func (e *DepthEvent) OrderBook() (book types.SliceOrderBook) {
 	book.Bids = e.Bids
 	book.Asks = e.Asks
 	return book
-}
-
-func parseDepthEntry(val *fastjson.Value) (pv types.PriceVolume, err error) {
-	arr, err := val.Array()
-	if err != nil {
-		return pv, err
-	}
-
-	if len(arr) < 2 {
-		err = errors.New("incorrect depth entry element length")
-		return pv, err
-	}
-
-	pv.Price, err = fixedpoint.NewFromString(string(arr[0].GetStringBytes()))
-	if err != nil {
-		return pv, err
-	}
-
-	pv.Volume, err = fixedpoint.NewFromString(string(arr[1].GetStringBytes()))
-	if err != nil {
-		return pv, err
-	}
-
-	return pv, err
-}
-
-func parseDepthEvent(val *fastjson.Value) (depth *DepthEvent, err error) {
-	depth = &DepthEvent{
-		EventBase: EventBase{
-			Event: string(val.GetStringBytes("e")),
-			Time:  types.NewMillisecondTimestampFromInt(val.GetInt64("E")),
-		},
-		Symbol:           string(val.GetStringBytes("s")),
-		FirstUpdateID:    val.GetInt64("U"),
-		FinalUpdateID:    val.GetInt64("u"),
-		PreviousUpdateID: val.GetInt64("pu"),
-		Bids:             make(types.PriceVolumeSlice, 0, 50),
-		Asks:             make(types.PriceVolumeSlice, 0, 50),
-	}
-
-	for _, ev := range val.GetArray("b") {
-		entry, err2 := parseDepthEntry(ev)
-		if err2 != nil {
-			err = err2
-			continue
-		}
-
-		depth.Bids = append(depth.Bids, entry)
-	}
-
-	for _, ev := range val.GetArray("a") {
-		entry, err2 := parseDepthEntry(ev)
-		if err2 != nil {
-			err = err2
-			continue
-		}
-
-		depth.Asks = append(depth.Asks, entry)
-	}
-
-	return depth, err
 }
 
 type ForceOrderEventInner struct {
