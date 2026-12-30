@@ -41,6 +41,9 @@ type fakeChain struct {
 	indexLag bool
 
 	logQueries []common.Hash
+
+	// maxRange is the most blocks a log query may span, 0 for no limit
+	maxRange uint64
 }
 
 func newFakeChain(n int) *fakeChain {
@@ -164,21 +167,29 @@ func (f *fakeChain) FilterLogs(ctx context.Context, query ethereum.FilterQuery) 
 		return append([]ethtypes.Log(nil), f.logs[*query.BlockHash]...), nil
 	}
 
-	// the stream only falls back to a single-block range query
-	if query.FromBlock == nil || query.ToBlock == nil || query.FromBlock.Cmp(query.ToBlock) != 0 {
+	if query.FromBlock == nil || query.ToBlock == nil {
 		return nil, errors.New("unexpected log query")
+	}
+
+	from, to := query.FromBlock.Uint64(), query.ToBlock.Uint64()
+	if f.maxRange > 0 && to-from+1 > f.maxRange {
+		return nil, errors.New("block range is too wide")
 	}
 
 	if f.indexLag {
 		return nil, errors.New("block range extends beyond current head block")
 	}
 
-	n := query.FromBlock.Uint64()
-	if n >= uint64(len(f.blocks)) {
+	if to >= uint64(len(f.blocks)) {
 		return nil, errors.New("block range extends beyond current head block")
 	}
 
-	return append([]ethtypes.Log(nil), f.logs[f.blocks[n].Hash]...), nil
+	var logs []ethtypes.Log
+	for n := from; n <= to; n++ {
+		logs = append(logs, f.logs[f.blocks[n].Hash]...)
+	}
+
+	return logs, nil
 }
 
 // recorder collects the stream events.
@@ -662,4 +673,110 @@ func TestStream_RunTwice(t *testing.T) {
 	}, 5*time.Second, 10*time.Millisecond)
 
 	assert.Error(t, s.Run(context.Background()))
+}
+
+// flakyReader records the concurrency and fails chosen reads once.
+type flakyReader struct {
+	*fakeChain
+
+	failBlock atomic.Uint64
+
+	inFlight, peak atomic.Int64
+	logCalls       atomic.Int64
+}
+
+func (r *flakyReader) BlockByNumber(ctx context.Context, number *big.Int, fullTx bool) (*evm.Block, error) {
+	n := r.inFlight.Add(1)
+	defer r.inFlight.Add(-1)
+
+	for {
+		peak := r.peak.Load()
+		if n <= peak || r.peak.CompareAndSwap(peak, n) {
+			break
+		}
+	}
+
+	time.Sleep(5 * time.Millisecond)
+
+	if number.Uint64() > 0 && r.failBlock.CompareAndSwap(number.Uint64(), 0) {
+		return nil, errors.New("temporary failure")
+	}
+
+	return r.fakeChain.BlockByNumber(ctx, number, fullTx)
+}
+
+func (r *flakyReader) FilterLogs(ctx context.Context, query ethereum.FilterQuery) ([]ethtypes.Log, error) {
+	r.logCalls.Add(1)
+	return r.fakeChain.FilterLogs(ctx, query)
+}
+
+func TestStream_ReadsAheadAndDeliversInOrder(t *testing.T) {
+	for name, c := range map[string]struct {
+		maxRange    uint64
+		maxLogCalls int64
+	}{
+		// 60 blocks, read again from block 20 on after the failure
+		"one range query per batch":   {0, 2},
+		"a provider refusing a range": {10, 60 + 41 + 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			chain := newFakeChain(61)
+			chain.maxRange = c.maxRange
+
+			reader := &flakyReader{fakeChain: chain}
+			reader.failBlock.Store(20)
+
+			s := New(reader, Config{FromBlock: 1, PollInterval: time.Second, Logs: &LogFilter{
+				Addresses: []common.Address{testToken},
+			}})
+			r := record(s)
+			stop := run(t, s)
+
+			// a read failing in the middle of a batch neither skips nor repeats a block
+			for i, b := range r.nextBlocks(t, 60) {
+				assert.Equal(t, uint64(i+1), b.Number())
+				require.Len(t, b.Logs, 1)
+				assert.Equal(t, b.Hash, b.Logs[0].BlockHash)
+			}
+
+			r.assertQuiet(t)
+			assert.ErrorIs(t, stop(), context.Canceled)
+			assert.Greater(t, reader.peak.Load(), int64(1))
+			assert.LessOrEqual(t, reader.peak.Load(), int64(maxConcurrentReads))
+			assert.LessOrEqual(t, reader.logCalls.Load(), c.maxLogCalls)
+		})
+	}
+}
+
+func TestMatchLogs(t *testing.T) {
+	block := newFakeChain(1).block(0)
+
+	logs, err := matchLogs(nil, block)
+	require.NoError(t, err)
+	assert.Empty(t, logs)
+
+	logs, err = matchLogs([]ethtypes.Log{{BlockHash: block.Hash}}, block)
+	require.NoError(t, err)
+	assert.Len(t, logs, 1)
+
+	_, err = matchLogs([]ethtypes.Log{{BlockHash: common.Hash{1}}}, block)
+	assert.ErrorContains(t, err, "another block")
+}
+
+func TestStream_ReadAheadStopsWhenACallbackCancels(t *testing.T) {
+	s := New(newFakeChain(30), Config{FromBlock: 1})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var delivered []uint64
+	s.OnBlock(func(b *Block) {
+		delivered = append(delivered, b.Number())
+		if b.Number() == 3 {
+			cancel()
+		}
+	})
+
+	assert.ErrorIs(t, s.Run(ctx), context.Canceled)
+	assert.Equal(t, []uint64{1, 2, 3}, delivered)
 }
