@@ -1,8 +1,9 @@
 /*
 The backtest process
 
-The backtest engine loads the klines from the database into a kline-channel,
-there are multiple matching engine that matches the order sent from the strategy.
+The backtest engine reads the klines of every exchange session through one
+pkg/marketdata merge, ordered by event time (see RunExchangeSources), and each
+exchange runs a matching engine that matches the orders sent from the strategy.
 
 for each kline, the backtest engine:
 
@@ -30,6 +31,7 @@ package backtest
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -41,6 +43,8 @@ import (
 	"github.com/c9s/bbgo/pkg/cache"
 
 	"github.com/c9s/bbgo/pkg/bbgo"
+	"github.com/c9s/bbgo/pkg/marketdata"
+	"github.com/c9s/bbgo/pkg/marketdata/sources/backtestdb"
 	"github.com/c9s/bbgo/pkg/service"
 	"github.com/c9s/bbgo/pkg/types"
 )
@@ -73,6 +77,9 @@ type Exchange struct {
 	matchingBooksMutex sync.Mutex
 
 	markets types.MarketMap
+
+	// marketDataSource is where the klines come from; see MarketDataSource.
+	marketDataSource marketdata.Source
 
 	Src *ExchangeDataSource
 }
@@ -369,31 +376,50 @@ func (e *Exchange) BindUserData(userDataStream types.StandardStreamEmitter) {
 	e.matchingBooksMutex.Unlock()
 }
 
-func (e *Exchange) SubscribeMarketData(
+// KLineRequest builds the market data request that feeds this exchange.
+//
+// It asks for the cross product of every subscribed symbol and every kline
+// interval: the intervals of the kline subscriptions, plus requiredInterval,
+// which drives the matching engine, plus extraIntervals. That is the same set
+// of klines the engine has always loaded, so a backtest over the same data sees
+// the same sequence. When nothing is subscribed, defaultSymbols are used.
+//
+// ok is false when there is still no symbol to load, in which case this
+// exchange gets no data.
+//
+// Only kline subscriptions are served. Book and trade subscriptions are logged
+// and dropped, as before; replaying them needs a matching engine that consumes
+// them, which this does not have yet.
+func (e *Exchange) KLineRequest(
 	startTime, endTime time.Time,
 	defaultSymbols []string,
 	requiredInterval types.Interval,
 	extraIntervals ...types.Interval,
-) (chan types.KLine, error) {
+) (req marketdata.Request, ok bool) {
 	log.Infof("collecting backtest configurations...")
 
-	loadedSymbols := map[string]struct{}{}
-	loadedIntervals := map[types.Interval]struct{}{
-		// 1m interval is required for the backtest matching engine
-		requiredInterval: {},
+	var symbols []string
+	// requiredInterval is required by the backtest matching engine
+	var intervals = []types.Interval{requiredInterval}
+	addInterval := func(interval types.Interval) {
+		if !slices.Contains(intervals, interval) {
+			intervals = append(intervals, interval)
+		}
 	}
 
 	for _, it := range extraIntervals {
-		loadedIntervals[it] = struct{}{}
+		addInterval(it)
 	}
 
 	// collect subscriptions
 	for _, sub := range e.MarketDataStream.GetSubscriptions() {
-		loadedSymbols[sub.Symbol] = struct{}{}
+		if !slices.Contains(symbols, sub.Symbol) {
+			symbols = append(symbols, sub.Symbol)
+		}
 
 		switch sub.Channel {
 		case types.KLineChannel:
-			loadedIntervals[sub.Options.Interval] = struct{}{}
+			addInterval(sub.Options.Interval)
 
 		default:
 			// todo support stream back test with csv tick source
@@ -402,48 +428,44 @@ func (e *Exchange) SubscribeMarketData(
 		}
 	}
 
-	var symbols []string
-	for symbol := range loadedSymbols {
-		symbols = append(symbols, symbol)
-	}
-
 	if len(symbols) == 0 {
 		symbols = defaultSymbols
 	}
 
-	var intervals []types.Interval
-	for interval := range loadedIntervals {
-		intervals = append(intervals, interval)
-	}
-
-	var isFutures bool
-	if futuresExchange, ok := e.publicExchange.(types.FuturesExchange); ok {
-		isFutures = futuresExchange.GetFuturesSettings().IsFutures
-	} else {
-		isFutures = false
-	}
-
-	if isFutures {
-		log.Infof("querying futures klines from database with exchange: %v symbols: %v and intervals: %v for back-testing", e.Name(), symbols, intervals)
-	} else {
-		log.Infof("querying klines from database with exchange: %v symbols: %v and intervals: %v for back-testing", e.Name(), symbols, intervals)
-	}
-
 	if len(symbols) == 0 {
-		log.Warnf("empty symbols, will not query kline data from the database, default symbols = %v", defaultSymbols)
-
-		c := make(chan types.KLine)
-		close(c)
-		return c, nil
+		log.Warnf("empty symbols, will not query kline data, default symbols = %v", defaultSymbols)
+		return req, false
 	}
 
-	klineC, errC := e.srv.QueryKLinesCh(startTime, endTime, e.publicExchange, symbols, intervals)
-	go func() {
-		if err := <-errC; err != nil {
-			log.WithError(err).Error("backtest data feed error")
+	log.Infof("querying klines with exchange: %v symbols: %v and intervals: %v for back-testing",
+		e.Name(), symbols, intervals)
+
+	req = marketdata.Request{Since: startTime, Until: endTime}
+	for _, symbol := range symbols {
+		for _, interval := range intervals {
+			req.Subscriptions = append(req.Subscriptions, types.Subscription{
+				Symbol:  symbol,
+				Channel: types.KLineChannel,
+				Options: types.SubscribeOptions{Interval: interval},
+			})
 		}
-	}()
-	return klineC, nil
+	}
+	return req, true
+}
+
+// SetMarketDataSource replaces the source this exchange's market data is read
+// from. By default it is the klines of the BackTestable the exchange was
+// created with.
+func (e *Exchange) SetMarketDataSource(src marketdata.Source) {
+	e.marketDataSource = src
+}
+
+// MarketDataSource returns the source this exchange's market data is read from.
+func (e *Exchange) MarketDataSource() marketdata.Source {
+	if e.marketDataSource == nil {
+		e.marketDataSource = backtestdb.New("", e.srv, e.publicExchange)
+	}
+	return e.marketDataSource
 }
 
 func (e *Exchange) ConsumeKLine(k types.KLine, requiredInterval types.Interval) {
