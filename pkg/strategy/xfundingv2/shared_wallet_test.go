@@ -19,6 +19,12 @@ import (
 	"github.com/c9s/bbgo/pkg/types/strint"
 )
 
+const (
+	walletTestSymbol = "BTCUSDT"
+	walletTestBase   = "BTC"
+	walletTestQuote  = "USDT"
+)
+
 func TestCheckOKXAccounts(t *testing.T) {
 	config := func(uid string, level int64) *okexapi.AccountConfig {
 		return &okexapi.AccountConfig{Uid: uid, AccountLevel: strint.Int64(level)}
@@ -138,8 +144,8 @@ func TestArbitrageRound_SharedWallet_Trades(t *testing.T) {
 
 func TestArbitrageRound_RebalanceOpening_Wallets(t *testing.T) {
 	balances := types.BalanceMap{
-		"BTC":  Balance("BTC", Number(5)),
-		"USDT": Balance("USDT", Number(1e6)),
+		walletTestBase:  Balance(walletTestBase, Number(5)),
+		walletTestQuote: Balance(walletTestQuote, Number(1e6)),
 	}
 	ctx := context.Background()
 	// 5 BTC to short at 76990 with 3x leverage needs about 128k of margin
@@ -168,8 +174,8 @@ func TestArbitrageRound_RebalanceOpening_Wallets(t *testing.T) {
 		assert.NoError(t, r.rebalanceOpening(ctx, r.orderBook))
 		transfers := r.service.Transfers()
 		require.Len(t, transfers, 2)
-		assert.Equal(t, "BTC", transfers[0].Asset)
-		assert.Equal(t, "USDT", transfers[1].Asset)
+		assert.Equal(t, walletTestBase, transfers[0].Asset)
+		assert.Equal(t, walletTestQuote, transfers[1].Asset)
 	})
 }
 
@@ -177,7 +183,7 @@ func TestArbitrageRound_RebalanceClosing_Wallets(t *testing.T) {
 	for _, shared := range []bool{true, false} {
 		t.Run(map[bool]string{true: "shared", false: "separate"}[shared], func(t *testing.T) {
 			r := newWalletTestRound(t, shared, newWalletAccount(types.BalanceMap{
-				"BTC": Balance("BTC", Number(8)),
+				walletTestBase: Balance(walletTestBase, Number(8)),
 			}, Number(1e6)))
 			r.fill(t, r.spotWorker, r.spotExecutor, 1, types.SideTypeBuy, Number(5), r.startTime)
 			r.syncFuturesPosition()
@@ -192,7 +198,7 @@ func TestArbitrageRound_RebalanceClosing_Wallets(t *testing.T) {
 			if shared {
 				assert.Empty(t, r.service.Transfers())
 			} else {
-				assert.Equal(t, []transferCall{{Asset: "BTC", Amount: Number(5), Direction: types.TransferOut}}, r.service.Transfers())
+				assert.Equal(t, []transferCall{{Asset: walletTestBase, Amount: Number(5), Direction: types.TransferOut}}, r.service.Transfers())
 			}
 		})
 	}
@@ -217,7 +223,7 @@ func TestArbitrageRound_Initialize(t *testing.T) {
 	s.sharedWallet = true
 	s.spotSession = r.spotSession
 	s.futuresSession = r.futuresSession
-	markets := types.MarketMap{"BTCUSDT": Market("BTCUSDT")}
+	markets := types.MarketMap{walletTestSymbol: Market(walletTestSymbol)}
 	s.spotSession.SetMarkets(markets)
 	s.futuresSession.SetMarkets(markets)
 	orderQuery := mocks.NewMockExchangeOrderQueryService(gomock.NewController(t))
@@ -226,8 +232,8 @@ func TestArbitrageRound_Initialize(t *testing.T) {
 		compositeExchange:  &compositeExchange{Exchange: r.futuresSession.Exchange, ExchangeOrderQueryService: orderQuery},
 		mockFuturesService: r.service,
 	}
-	s.spotGeneralOrderExecutors = map[string]*bbgo.GeneralOrderExecutor{"BTCUSDT": r.spotExecutor}
-	s.futuresGeneralOrderExecutors = map[string]*bbgo.GeneralOrderExecutor{"BTCUSDT": r.futuresExecutor}
+	s.spotGeneralOrderExecutors = map[string]*bbgo.GeneralOrderExecutor{walletTestSymbol: r.spotExecutor}
+	s.futuresGeneralOrderExecutors = map[string]*bbgo.GeneralOrderExecutor{walletTestSymbol: r.futuresExecutor}
 	spotFee := types.ExchangeFee{MakerFeeRate: Number(0.0008), TakerFeeRate: Number(0.001)}
 	futuresFee := types.ExchangeFee{MakerFeeRate: Number(0.0002), TakerFeeRate: Number(0.0005)}
 	s.costEstimator.SetSpotFeeRate(spotFee).SetFuturesFeeRate(futuresFee)
@@ -242,7 +248,7 @@ func TestStrategy_HandleClosedRound_Wallets(t *testing.T) {
 	for _, shared := range []bool{true, false} {
 		t.Run(map[bool]string{true: "shared", false: "separate"}[shared], func(t *testing.T) {
 			r := newWalletTestRound(t, shared, newWalletAccount(types.BalanceMap{
-				"BTC": Balance("BTC", Number(0.5)),
+				walletTestBase: Balance(walletTestBase, Number(0.5)),
 			}, Number(1e6)))
 			r.syncState.State = RoundClosed
 
@@ -251,10 +257,10 @@ func TestStrategy_HandleClosedRound_Wallets(t *testing.T) {
 			s.CriticalErrorConfig.Defaults()
 			s.futuresService = r.service
 			s.spotSession, s.futuresSession = r.spotSession, r.futuresSession
-			s.spotGeneralOrderExecutors = map[string]*bbgo.GeneralOrderExecutor{"BTCUSDT": r.spotExecutor}
-			s.futuresGeneralOrderExecutors = map[string]*bbgo.GeneralOrderExecutor{"BTCUSDT": r.futuresExecutor}
+			s.spotGeneralOrderExecutors = map[string]*bbgo.GeneralOrderExecutor{walletTestSymbol: r.spotExecutor}
+			s.futuresGeneralOrderExecutors = map[string]*bbgo.GeneralOrderExecutor{walletTestSymbol: r.futuresExecutor}
 			s.futuresOrderBooks = map[string]*types.StreamOrderBook{
-				"BTCUSDT": newStreamOrderBookWithData("BTCUSDT", r.orderBook.Bids, r.orderBook.Asks),
+				walletTestSymbol: newStreamOrderBookWithData(walletTestSymbol, r.orderBook.Bids, r.orderBook.Asks),
 			}
 
 			require.NoError(t, s.handleClosedRound(
@@ -262,7 +268,7 @@ func TestStrategy_HandleClosedRound_Wallets(t *testing.T) {
 			if shared {
 				assert.Empty(t, r.service.Transfers())
 			} else {
-				assert.Equal(t, []transferCall{{Asset: "BTC", Amount: Number(0.5), Direction: types.TransferOut}}, r.service.Transfers())
+				assert.Equal(t, []transferCall{{Asset: walletTestBase, Amount: Number(0.5), Direction: types.TransferOut}}, r.service.Transfers())
 			}
 		})
 	}
@@ -270,10 +276,10 @@ func TestStrategy_HandleClosedRound_Wallets(t *testing.T) {
 
 func TestStrategy_Rebalance_SharedWallet(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	markets := types.MarketMap{"BTCUSDT": Market("BTCUSDT")}
+	markets := types.MarketMap{walletTestSymbol: Market(walletTestSymbol)}
 	balances := types.BalanceMap{
-		"BTC":  Balance("BTC", Number(0.5)),
-		"USDT": Balance("USDT", Number(1000)),
+		walletTestBase:  Balance(walletTestBase, Number(0.5)),
+		walletTestQuote: Balance(walletTestQuote, Number(1000)),
 	}
 	exchange := mocks.NewMockExchange(ctrl)
 	exchange.EXPECT().Name().Return(types.ExchangeOKEx).AnyTimes()
@@ -288,16 +294,16 @@ func TestStrategy_Rebalance_SharedWallet(t *testing.T) {
 	s := newDefaultTestStrategy()
 	s.ctx = context.Background()
 	s.sharedWallet = true
-	s.QuoteCurrency = "USDT"
+	s.QuoteCurrency = walletTestQuote
 	s.futuresService = service
-	s.candidateSymbols = []string{"BTCUSDT"}
-	s.spotLastPrices = map[string]fixedpoint.Value{"BTCUSDT": Number(77000)}
+	s.candidateSymbols = []string{walletTestSymbol}
+	s.spotLastPrices = map[string]fixedpoint.Value{walletTestSymbol: Number(77000)}
 	s.spotSession = newTestSession(markets, balances)
 	s.spotSession.Exchange = exchange
 	s.futuresSession = newTestSession(markets, balances)
 	s.spotGeneralOrderExecutors = map[string]*bbgo.GeneralOrderExecutor{
-		"BTCUSDT": bbgo.NewGeneralOrderExecutor(
-			s.spotSession, "BTCUSDT", ID, "test", types.NewPositionFromMarket(markets["BTCUSDT"])),
+		walletTestSymbol: bbgo.NewGeneralOrderExecutor(
+			s.spotSession, walletTestSymbol, ID, "test", types.NewPositionFromMarket(markets[walletTestSymbol])),
 	}
 
 	begin := time.Now()

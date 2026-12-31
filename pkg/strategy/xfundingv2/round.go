@@ -1196,7 +1196,7 @@ func (r *ArbitrageRound) handleSpotTradeForOpen(trade types.Trade, spotAccount *
 		)
 		return
 	}
-	bbgo.Notify("➡️ Transfered %s %s from spot to futures",
+	bbgo.Notify("➡️ Transferred %s %s from spot to futures",
 		transferAmount.String(),
 		asset,
 		trade,
@@ -1311,7 +1311,7 @@ func (r *ArbitrageRound) handleFuturesTradeForClose(trade types.Trade, futuresAc
 		)
 		return
 	}
-	bbgo.Notify("⬅️ Transfered %s %s from futures to spot",
+	bbgo.Notify("⬅️ Transferred %s %s from futures to spot",
 		transferAmount.String(),
 		asset,
 		trade,
@@ -1775,7 +1775,7 @@ func (r *ArbitrageRound) rebalanceOpening(ctx context.Context, futuresOrderBook 
 				r.logger.WithError(err).Warnf("failed to transfer %s %s from spot to futures when rebalancing", baseAvailable.String(), baseAsset)
 			} else {
 				bbgo.Notify(
-					"➡️ Transfered %s %s from spot to futures to rebalance",
+					"➡️ Transferred %s %s from spot to futures to rebalance",
 					baseAvailable.String(),
 					baseAsset,
 				)
@@ -1939,7 +1939,7 @@ func (r *ArbitrageRound) transferForClosing(ctx context.Context) error {
 			r.logger.WithError(err).Warnf("failed to transfer %s %s from futures to spot", transferDiff, baseAsset)
 		} else {
 			bbgo.Notify(
-				"⬅️ Transfered %s %s from futures to spot to rebalance",
+				"⬅️ Transferred %s %s from futures to spot to rebalance",
 				transferDiff,
 				baseAsset,
 			)

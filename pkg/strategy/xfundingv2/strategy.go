@@ -496,7 +496,7 @@ func (s *Strategy) CrossRun(
 		return err
 	}
 	// extra setup for OKX exchange
-	if err := s.setupOKX(s.ctx); err != nil {
+	if err := s.setupOKX(ctx); err != nil {
 		return err
 	}
 	s.logger.Infof("fee symbol: %s, fee discount rate: spot=%s futures=%s",
