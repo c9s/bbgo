@@ -3,6 +3,7 @@ package okex
 import (
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/c9s/bbgo/pkg/exchange/okex/okexapi"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
@@ -136,4 +137,27 @@ func toGlobalPremiumIndex(fundingRate okexapi.FundingRate, markPrice okexapi.Mar
 		NextFundingTime: fundingRate.FundingTime.Time(),
 		Time:            markPrice.Timestamp.Time(),
 	}
+}
+
+// toGlobalFuturesFundingInfo derives the funding interval from the next two settlements, OKX has no field for it.
+// An interval that is not a positive number of whole hours is an error, because callers divide by it.
+func toGlobalFuturesFundingInfo(rate okexapi.FundingRate) (types.FuturesFundingInfo, error) {
+	fundingTime, nextFundingTime := rate.FundingTime.Time(), rate.NextFundingTime.Time()
+	if fundingTime.IsZero() || nextFundingTime.IsZero() {
+		return types.FuturesFundingInfo{}, fmt.Errorf("missing funding time of %s", rate.InstrumentID)
+	}
+
+	interval := nextFundingTime.Sub(fundingTime)
+	if interval <= 0 || interval%time.Hour != 0 {
+		return types.FuturesFundingInfo{}, fmt.Errorf("unexpected funding interval of %s: %s", rate.InstrumentID, interval)
+	}
+
+	return types.FuturesFundingInfo{
+		Exchange:             types.ExchangeOKEx,
+		Symbol:               toGlobalSymbol(rate.InstrumentID),
+		FundingRateCap:       rate.MaxFundingRate,
+		FundingRateFloor:     rate.MinFundingRate,
+		FundingIntervalHours: int(interval / time.Hour),
+		UpdateTime:           rate.Timestamp.Time(),
+	}, nil
 }

@@ -194,6 +194,41 @@ func (e *Exchange) QueryPremiumIndex(ctx context.Context, symbol string) (*types
 	return toGlobalPremiumIndex(fundingRates[0], markPrices[0]), nil
 }
 
+// QueryFuturesFundingInfo queries the funding interval and the funding rate limits of all swaps.
+// Swaps without a valid funding interval are left out.
+func (e *Exchange) QueryFuturesFundingInfo(ctx context.Context) ([]types.FuturesFundingInfo, error) {
+	if !e.IsFutures {
+		return nil, fmt.Errorf("not supported query futures funding info for non-futures exchange")
+	}
+
+	fundingRates, err := e.client.NewGetFundingRateRequest().InstrumentID(okexapi.InstrumentIDAny).Do(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query funding rates: %w", err)
+	}
+
+	infos := make([]types.FuturesFundingInfo, 0, len(fundingRates))
+	for _, rate := range fundingRates {
+		if rate.InstrumentType != okexapi.InstrumentTypeSwap {
+			continue
+		}
+
+		info, err := toGlobalFuturesFundingInfo(rate)
+		if err != nil {
+			log.WithError(err).Warnf("invalid funding info of %s, skipped", rate.InstrumentID)
+			continue
+		}
+
+		infos = append(infos, info)
+	}
+
+	// an empty result would look like a market without candidates
+	if len(infos) == 0 {
+		return nil, fmt.Errorf("no swap funding info found in %d funding rates", len(fundingRates))
+	}
+
+	return infos, nil
+}
+
 // TransferFuturesAccountAsset is a no-op: spot and swap trade from the same trading account on OKX,
 // so an asset bought on spot is already available to the swap positions, and the other way around.
 //
