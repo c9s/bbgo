@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/c9s/bbgo/pkg/exchange/binance/binanceapi"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
 	"github.com/sirupsen/logrus"
@@ -244,8 +243,8 @@ func queryFundingRates(ctx context.Context, service FuturesService, logger logru
 	return indices, nil
 }
 
-func queryFundingInfo(ctx context.Context, service FuturesService) (map[string]*binanceapi.FuturesFundingInfo, error) {
-	m := make(map[string]*binanceapi.FuturesFundingInfo)
+func queryFundingInfo(ctx context.Context, service FuturesService) (map[string]*types.FuturesFundingInfo, error) {
+	m := make(map[string]*types.FuturesFundingInfo)
 	fundingInfos, err := service.QueryFuturesFundingInfo(ctx)
 	if err != nil {
 		return nil, err

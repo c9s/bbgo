@@ -3,6 +3,7 @@ package binance
 import (
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/adshao/go-binance/v2/futures"
 	"github.com/c9s/bbgo/pkg/exchange/binance/binanceapi"
@@ -448,5 +449,35 @@ func toGlobalFuturesIncome(income binanceapi.FuturesIncome) types.FuturesIncome 
 		Time:       income.Time.Time(),
 		TxnID:      income.TranId,
 		TradeID:    income.TradeId,
+	}
+}
+
+func toGlobalFuturesFundingInfo(info binanceapi.FuturesFundingInfo) types.FuturesFundingInfo {
+	var updateTime time.Time
+	if info.UpdateTime != nil {
+		updateTime = info.UpdateTime.Time()
+	}
+
+	return types.FuturesFundingInfo{
+		Exchange:             types.ExchangeBinance,
+		Symbol:               info.Symbol,
+		FundingRateCap:       info.AdjustedFundingRateCap,
+		FundingRateFloor:     info.AdjustedFundingRateFloor,
+		FundingIntervalHours: info.FundingIntervalHours,
+		UpdateTime:           updateTime,
+	}
+}
+
+// toGlobalFuturesTakerBuySellVolume takes the symbol from the request, the response does not include it.
+func toGlobalFuturesTakerBuySellVolume(
+	symbol string, volume binanceapi.FuturesTakerBuySellVolume,
+) types.FuturesTakerBuySellVolume {
+	return types.FuturesTakerBuySellVolume{
+		Exchange:     types.ExchangeBinance,
+		Symbol:       symbol,
+		BuySellRatio: volume.BuySellRatio,
+		BuyVol:       volume.BuyVol,
+		SellVol:      volume.SellVol,
+		Time:         volume.Timestamp.Time(),
 	}
 }

@@ -15,7 +15,6 @@ import (
 
 	"github.com/c9s/bbgo/pkg/bbgo"
 	"github.com/c9s/bbgo/pkg/exchange/batch"
-	"github.com/c9s/bbgo/pkg/exchange/binance/binanceapi"
 	"github.com/c9s/bbgo/pkg/exchange/retry"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/slack/slackalert"
@@ -43,9 +42,9 @@ type FuturesService interface {
 	SetLeverage(ctx context.Context, symbol string, leverage int) error
 
 	// market selection related queries
-	QueryTakerBuySellVolumes(context.Context, string, types.Interval, types.TradeQueryOptions) ([]binanceapi.FuturesTakerBuySellVolume, error)
+	QueryTakerBuySellVolumes(context.Context, string, types.Interval, types.TradeQueryOptions) ([]types.FuturesTakerBuySellVolume, error)
 	QueryDepth(context.Context, string) (types.SliceOrderBook, int64, error)
-	QueryFuturesFundingInfo(context.Context) ([]binanceapi.FuturesFundingInfo, error)
+	QueryFuturesFundingInfo(context.Context) ([]types.FuturesFundingInfo, error)
 	QueryTicker(context.Context, string) (*types.Ticker, error)
 	QueryFuturesAdlRisk(ctx context.Context, symbol string) (map[string]*types.AdlRisk, error)
 }

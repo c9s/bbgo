@@ -33,6 +33,10 @@ func init() {
 	bbgo.RegisterStrategy(ID, &Strategy{})
 }
 
+// The futures service is looked up with a type assertion at startup,
+// so check here that Binance still implements it.
+var _ FuturesService = (*binance.Exchange)(nil)
+
 type CriticalErrorConfig struct {
 	MaxRemainingNotional fixedpoint.Value `json:"maxRemainingNotional"`
 	MaxFundingRateFlip   fixedpoint.Value `json:"maxFundingRateFlip"`

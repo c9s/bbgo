@@ -1798,7 +1798,7 @@ func (e *Exchange) QueryBnbBurnStatus(ctx context.Context) (bool, error) {
 }
 
 // QueryTakerBuySellVolumes queries the taker buy/sell volumes for a symbol and interval. It is only supported for futures.
-func (e *Exchange) QueryTakerBuySellVolumes(ctx context.Context, symbol string, period types.Interval, options types.TradeQueryOptions) ([]binanceapi.FuturesTakerBuySellVolume, error) {
+func (e *Exchange) QueryTakerBuySellVolumes(ctx context.Context, symbol string, period types.Interval, options types.TradeQueryOptions) ([]types.FuturesTakerBuySellVolume, error) {
 	req := e.futuresClient2.NewFuturesTakerBuySellVolumeRequest().
 		Symbol(symbol).
 		Period(period)
@@ -1812,11 +1812,16 @@ func (e *Exchange) QueryTakerBuySellVolumes(ctx context.Context, symbol string, 
 		req.Limit(uint64(options.Limit))
 	}
 
-	takerVol, err := req.Do(ctx)
+	rawVolumes, err := req.Do(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return takerVol, nil
+
+	volumes := make([]types.FuturesTakerBuySellVolume, 0, len(rawVolumes))
+	for _, volume := range rawVolumes {
+		volumes = append(volumes, toGlobalFuturesTakerBuySellVolume(symbol, volume))
+	}
+	return volumes, nil
 }
 
 // SessionOptionConfigurer
