@@ -160,23 +160,43 @@ func TestClient_GetFundingRateRequest(t *testing.T) {
 	transport.GET("/api/v5/public/funding-rate", func(req *http.Request) (*http.Response, error) {
 		assert.Equal(t, "BTC-USDT-SWAP", req.URL.Query().Get("instId"))
 		return okexResponse(`[{
-			"instType": "SWAP",
-			"instId": "BTC-USDT-SWAP",
+			"formulaType": "withRate",
 			"fundingRate": "0.0001",
-			"nextFundingRate": "0.00012",
-			"fundingTime": "1766059200000"
+			"fundingTime": "1798704000000",
+			"instId": "BTC-USDT-SWAP",
+			"instType": "SWAP",
+			"method": "current_period",
+			"nextFundingRate": "",
+			"nextFundingTime": "1798732800000",
+			"settFundingRate": "0.00004",
+			"settState": "settled",
+			"ts": "1798680620725"
 		}]`), nil
 	})
 
-	fundingRate, err := client.NewGetFundingRate().
+	fundingRates, err := client.NewGetFundingRateRequest().
 		InstrumentID("BTC-USDT-SWAP").
 		Do(context.Background())
 	require.NoError(t, err)
-	require.NotNil(t, fundingRate)
+	require.Len(t, fundingRates, 1)
+	fundingRate := fundingRates[0]
 	assert.Equal(t, "BTC-USDT-SWAP", fundingRate.InstrumentID)
 	assert.Equal(t, "0.0001", fundingRate.FundingRate.String())
-	assert.Equal(t, "0.00012", fundingRate.NextFundingRate.String())
-	assert.Equal(t, int64(1766059200000), fundingRate.FundingTime.Time().UnixMilli())
+	assert.True(t, fundingRate.NextFundingRate.IsZero())
+	assert.Equal(t, int64(1798704000000), fundingRate.FundingTime.Time().UnixMilli())
+	assert.Equal(t, int64(1798732800000), fundingRate.NextFundingTime.Time().UnixMilli())
+	assert.Equal(t, int64(1798680620725), fundingRate.Timestamp.Time().UnixMilli())
+}
+
+func TestClient_GetFundingRateRequest_UnknownInstrument(t *testing.T) {
+	client, transport := newPublicMockClient()
+	transport.GET("/api/v5/public/funding-rate", func(req *http.Request) (*http.Response, error) {
+		return httptesting.BuildResponseString(http.StatusOK,
+			`{"code":"51001","data":[],"msg":"Instrument ID doesn't exist."}`), nil
+	})
+
+	_, err := client.NewGetFundingRateRequest().InstrumentID("NOPE-USDT-SWAP").Do(context.Background())
+	assert.ErrorContains(t, err, "51001")
 }
 
 func TestClient_PlaceOrderRequest(t *testing.T) {
