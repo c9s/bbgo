@@ -179,7 +179,11 @@ func toLocalTimeInForce(tif types.TimeInForce) (bullishapi.TimeInForce, error) {
 
 // toGlobalOrderStatus maps the order status. Bullish has no partially filled status: such an
 // order is OPEN with a filled quantity.
-func toGlobalOrderStatus(status bullishapi.OrderStatus, filled fixedpoint.Value) types.OrderStatus {
+//
+// CLOSED does not mean filled. The order history (/v2/history/orders) reports a cancelled
+// order as CLOSED with statusReason "User cancelled", where /v2/orders says CANCELLED
+// (verified), so a CLOSED order short of its quantity is cancelled.
+func toGlobalOrderStatus(status bullishapi.OrderStatus, quantity, filled fixedpoint.Value) types.OrderStatus {
 	switch status {
 	case bullishapi.OrderStatusOpen:
 		if filled.Sign() > 0 {
@@ -188,6 +192,10 @@ func toGlobalOrderStatus(status bullishapi.OrderStatus, filled fixedpoint.Value)
 
 		return types.OrderStatusNew
 	case bullishapi.OrderStatusClosed:
+		if quantity.Sign() > 0 && filled.Compare(quantity) < 0 {
+			return types.OrderStatusCanceled
+		}
+
 		return types.OrderStatusFilled
 	case bullishapi.OrderStatusCancelled:
 		return types.OrderStatusCanceled
@@ -225,7 +233,7 @@ func toGlobalOrder(o bullishapi.Order) types.Order {
 		Exchange:         types.ExchangeBullish,
 		OrderID:          parseID(o.OrderID),
 		UUID:             o.OrderID,
-		Status:           toGlobalOrderStatus(o.Status, o.QuantityFilled),
+		Status:           toGlobalOrderStatus(o.Status, o.Quantity, o.QuantityFilled),
 		OriginalStatus:   string(o.Status),
 		ExecutedQuantity: o.QuantityFilled,
 		IsWorking:        o.Status == bullishapi.OrderStatusOpen,

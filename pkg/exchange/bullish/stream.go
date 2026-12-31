@@ -476,13 +476,27 @@ func (s *Stream) handleMarketTradesEvent(e MarketTradesEvent) {
 	}
 }
 
+// handleOrdersEvent emits order updates. The snapshot sent on subscription lists the recent
+// orders, closed ones included (verified); only its open orders are emitted, to seed the order
+// state, as the closed ones are history and not updates.
 func (s *Stream) handleOrdersEvent(e OrdersEvent) {
 	for _, o := range e.Orders {
+		if e.Snapshot && o.Status != bullishapi.OrderStatusOpen {
+			continue
+		}
+
 		s.EmitOrderUpdate(toGlobalOrder(o))
 	}
 }
 
+// handleTradesEvent emits the trades of the account. The snapshot sent on subscription replays
+// recent trades (verified), which are not new fills and are not emitted: emitting them would
+// feed old fills to the strategies on every connect. The trade history is synced over REST.
 func (s *Stream) handleTradesEvent(e TradesEvent) {
+	if e.Snapshot {
+		return
+	}
+
 	for _, t := range e.Trades {
 		market, ok := s.exchange.cachedMarket(t.Symbol)
 		if !ok {

@@ -592,12 +592,16 @@ func TestQueryTrades(t *testing.T) {
 }
 
 func TestToGlobalOrderStatus(t *testing.T) {
-	one := fixedpoint.One
-	assert.Equal(t, types.OrderStatusNew, toGlobalOrderStatus(bullishapi.OrderStatusOpen, fixedpoint.Zero))
-	assert.Equal(t, types.OrderStatusPartiallyFilled, toGlobalOrderStatus(bullishapi.OrderStatusOpen, one))
-	assert.Equal(t, types.OrderStatusFilled, toGlobalOrderStatus(bullishapi.OrderStatusClosed, one))
-	assert.Equal(t, types.OrderStatusCanceled, toGlobalOrderStatus(bullishapi.OrderStatusCancelled, one))
-	assert.Equal(t, types.OrderStatusRejected, toGlobalOrderStatus(bullishapi.OrderStatusRejected, fixedpoint.Zero))
+	zero, one, two := fixedpoint.Zero, fixedpoint.One, fixedpoint.NewFromInt(2)
+	assert.Equal(t, types.OrderStatusNew, toGlobalOrderStatus(bullishapi.OrderStatusOpen, two, zero))
+	assert.Equal(t, types.OrderStatusPartiallyFilled, toGlobalOrderStatus(bullishapi.OrderStatusOpen, two, one))
+	assert.Equal(t, types.OrderStatusFilled, toGlobalOrderStatus(bullishapi.OrderStatusClosed, two, two))
+	assert.Equal(t, types.OrderStatusCanceled, toGlobalOrderStatus(bullishapi.OrderStatusCancelled, two, one))
+	assert.Equal(t, types.OrderStatusRejected, toGlobalOrderStatus(bullishapi.OrderStatusRejected, two, zero))
+
+	// the order history reports a cancelled order as CLOSED
+	assert.Equal(t, types.OrderStatusCanceled, toGlobalOrderStatus(bullishapi.OrderStatusClosed, two, zero))
+	assert.Equal(t, types.OrderStatusCanceled, toGlobalOrderStatus(bullishapi.OrderStatusClosed, two, one), "a cancelled partial fill")
 }
 
 func TestPrecisionStep(t *testing.T) {

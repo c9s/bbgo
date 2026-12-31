@@ -110,7 +110,13 @@ func TestParseWebSocketEvent_Private(t *testing.T) {
 	orders, ok := parseTestData(t, "ws_orders_snapshot.json").(*OrdersEvent)
 	require.True(t, ok)
 	assert.True(t, orders.Snapshot)
-	require.Len(t, orders.Orders, 1)
+	require.Len(t, orders.Orders, 2)
+	assert.Equal(t, bullishapi.OrderStatusClosed, orders.Orders[1].Status)
+
+	trades, ok := parseTestData(t, "ws_trades_private_snapshot.json").(*TradesEvent)
+	require.True(t, ok)
+	assert.True(t, trades.Snapshot)
+	require.Len(t, trades.Trades, 1)
 
 	orders, ok = parseTestData(t, "ws_orders_update.json").(*OrdersEvent)
 	require.True(t, ok)
@@ -118,8 +124,9 @@ func TestParseWebSocketEvent_Private(t *testing.T) {
 	require.Len(t, orders.Orders, 1)
 	assert.Equal(t, "1798190000000001", orders.Orders[0].ClientOrderID, "from handle")
 
-	trades, ok := parseTestData(t, "ws_trades_private_update.json").(*TradesEvent)
+	trades, ok = parseTestData(t, "ws_trades_private_update.json").(*TradesEvent)
 	require.True(t, ok)
+	assert.False(t, trades.Snapshot)
 	require.Len(t, trades.Trades, 1)
 
 	accounts, ok := parseTestData(t, "ws_asset_accounts_snapshot.json").(*AssetAccountsEvent)
@@ -247,7 +254,8 @@ func TestStream_PrivateEvents(t *testing.T) {
 
 	for _, name := range []string{
 		"ws_asset_accounts_snapshot.json", "ws_asset_accounts_update.json",
-		"ws_orders_snapshot.json", "ws_trades_private_update.json", "ws_orders_update.json",
+		"ws_orders_snapshot.json", "ws_trades_private_snapshot.json", "ws_trades_private_update.json",
+		"ws_orders_update.json",
 	} {
 		s.dispatchEvent(parseTestData(t, name))
 	}
@@ -261,12 +269,13 @@ func TestStream_PrivateEvents(t *testing.T) {
 	assert.Equal(t, fixedpoint.MustNewFromString("6"), updates[0]["BTC"].Available)
 	assert.NotContains(t, updates[0], "USDC", "an update carries the changed asset only")
 
+	// the closed order of the snapshot is history, its open order seeds the state
 	require.Len(t, orders, 2)
 	assert.Equal(t, types.OrderStatusNew, orders[0].Status)
 	assert.Equal(t, types.OrderStatusFilled, orders[1].Status)
 	assert.Equal(t, uint64(392883006043848705), orders[1].OrderID)
 
-	require.Len(t, trades, 1)
+	require.Len(t, trades, 1, "the trade snapshot replays old fills and is not emitted")
 	assert.Equal(t, uint64(100014000000000118), trades[0].ID)
 	assert.Equal(t, uint64(392883006043848705), trades[0].OrderID)
 	assert.Equal(t, fixedpoint.MustNewFromString("66.8582"), trades[0].Fee)
