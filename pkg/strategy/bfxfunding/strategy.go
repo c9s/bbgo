@@ -96,6 +96,9 @@ type Strategy struct {
 	// so the dry run works without the API credentials when the amount is set.
 	DryRun bool `json:"dryRun"`
 
+	// Backtest runs the strategy on the stored funding trades and writes a report instead of trading
+	Backtest *BacktestConfig `json:"backtest"`
+
 	// publicOnly is true when the session has no credentials
 	publicOnly bool
 
@@ -191,6 +194,10 @@ func (s *Strategy) Defaults() error {
 		s.Channel.PeriodRateTolerance = 0.1
 	}
 
+	if s.Backtest != nil {
+		s.Backtest.setDefaults(s.Channel.Window)
+	}
+
 	return nil
 }
 
@@ -247,12 +254,24 @@ func (s *Strategy) Validate() error {
 		return fmt.Errorf("highRate.levels must be greater than 0")
 	}
 
+	if s.Backtest != nil {
+		if s.Amount.IsZero() {
+			return fmt.Errorf("amount is required for the backtest")
+		}
+
+		return s.Backtest.validate(s.Lookback)
+	}
+
 	return nil
 }
 
 func (s *Strategy) Initialize() error {
 	s.logger = logrus.WithFields(logrus.Fields{"strategy": s.InstanceID(), "currency": s.Currency})
 	s.tracker = newOfferTracker()
+	if s.Backtest != nil {
+		pendingBacktests.Add(1)
+	}
+
 	return nil
 }
 
@@ -302,6 +321,17 @@ func (s *Strategy) Run(ctx context.Context, _ bbgo.OrderExecutor, session *bbgo.
 	} else {
 		s.logger.Warnf("database is not configured, the %s of funding trade history will be fetched on every start",
 			s.Lookback.Duration())
+	}
+
+	if s.Backtest != nil {
+		// returns before anything that reads the account or touches the offers is set up
+		if s.tradeService == nil {
+			return fmt.Errorf("the backtest needs a database with the funding trades")
+		}
+
+		s.logParameters()
+		go s.runBacktest(ctx)
+		return nil
 	}
 
 	s.stream.OnFundingOfferSnapshotEvent(s.handleFundingOfferSnapshot)
@@ -479,7 +509,7 @@ func (s *Strategy) rebalance(ctx context.Context) error {
 			s.tracker.Add(o.ID, tracked)
 		}
 
-		if reason := s.driftReason(o, tracked, zone, channel); reason != "" {
+		if reason := s.driftReason(o.Rate.Float64(), int(o.Period.Float64()), tracked, zone, channel); reason != "" {
 			s.logger.Infof("canceling %s funding offer %d (%s @ %s for %sd): %s",
 				tracked.Tier, o.ID, o.Amount, o.Rate, o.Period, reason)
 			if err := s.cancelOffer(ctx, o.ID); err != nil {
@@ -593,7 +623,7 @@ func (s *Strategy) logAccountState(
 			}
 
 			action = fmt.Sprintf("keep as %s tier", tracked.Tier)
-			if reason := s.driftReason(o, tracked, zone, channel); reason != "" {
+			if reason := s.driftReason(o.Rate.Float64(), int(o.Period.Float64()), tracked, zone, channel); reason != "" {
 				action = fmt.Sprintf("cancel as %s tier: %s", tracked.Tier, reason)
 				cancel = true
 			} else if tracked.Tier == TierHighRate {
@@ -626,8 +656,9 @@ func (s *Strategy) planOffers(idle, highAmount float64, zone HighRateZone, chann
 }
 
 // driftReason returns why the offer should be re-placed, or an empty string if it should be kept
-func (s *Strategy) driftReason(o bfxapi.FundingOffer, tracked trackedOffer, zone HighRateZone, channel RateChannel) string {
-	rate := o.Rate.Float64()
+func (s *Strategy) driftReason(
+	rate float64, period int, tracked trackedOffer, zone HighRateZone, channel RateChannel,
+) string {
 	if rate < s.MinRate.Float64() {
 		return fmt.Sprintf("rate is below the min rate %s", s.MinRate)
 	}
@@ -644,7 +675,7 @@ func (s *Strategy) driftReason(o bfxapi.FundingOffer, tracked trackedOffer, zone
 			return fmt.Sprintf("rate drifted from the channel edge %s", formatRate(edge))
 		}
 
-		if int(o.Period.Float64()) != channel.Period {
+		if period != channel.Period {
 			return fmt.Sprintf("period changed to %dd", channel.Period)
 		}
 	}

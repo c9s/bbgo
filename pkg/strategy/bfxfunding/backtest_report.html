@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Currency}} funding backtest</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --grid: #e7e7e7;
+  --series-1: #257de0; --series-2: #f47230;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030;
+    --series-1: #338ced; --series-2: #e76624;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 24px; margin: 0; }
+h2 { font-size: 16px; margin: 0 0 4px; }
+p { margin: 4px 0; max-width: 75ch; }
+.muted { color: var(--ink-2); }
+section { background: var(--surface); border-radius: 8px; padding: 16px; margin-top: 16px; }
+.controls { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 24px; }
+select { font: inherit; padding: 4px 8px; margin-left: 4px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+.stats b { display: block; font-size: 22px; font-weight: 600; }
+.stats .hero b { font-size: 48px; line-height: 1.1; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap: 16px; margin-top: 16px; }
+.charts section { margin: 0; min-width: 0; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--ink-2); font-weight: 500; white-space: normal; vertical-align: bottom; }
+th:first-child, td:first-child, .params td { text-align: left; }
+tr.current td { font-weight: 600; }
+.legend { display: flex; gap: 16px; color: var(--ink-2); font-size: 12px; min-height: 18px; }
+.key { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 6px; }
+.plot { position: relative; }
+.plot svg { display: block; width: 100%; height: 220px; overflow: visible; }
+.plot svg:focus-visible { outline: 2px solid var(--series-1); }
+.plot text { fill: var(--ink-2); font-size: 11px; }
+.tip { position: absolute; top: 0; pointer-events: none; background: var(--surface); border: 1px solid var(--grid);
+  border-radius: 6px; padding: 6px 10px; font-size: 12px; white-space: nowrap; display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"></h1>
+  <p class="muted" id="subtitle"></p>
+
+  <div class="controls">
+    <label>Channel window <select id="window"></select></label>
+    <label>Loans are kept for <select id="hold"></select></label>
+  </div>
+
+  <section class="stats" id="stats"></section>
+
+  <div class="charts">
+    <section><h2>Net APR by month</h2><div id="monthly"></div></section>
+    <section><h2>Cumulative net interest</h2><div id="cumulative"></div></section>
+    <section><h2>Capital lent</h2><div id="utilization"></div></section>
+    <section><h2>Rates the strategy aims at, before the fee</h2><div id="rates"></div></section>
+  </div>
+
+  <section>
+    <h2>All scenarios</h2>
+    <p class="muted">The public trades don't tell when a borrower returns a loan, so the result depends on this assumption.
+      Compare the rows of a window to see how much it matters. A loan can also be returned within hours, which is worse than all of them.</p>
+    <div class="scroll"><table id="scenarios"></table></div>
+  </section>
+
+  <section>
+    <h2>Tiers</h2>
+    <div class="scroll"><table id="tiers"></table></div>
+  </section>
+
+  <section>
+    <h2>Months</h2>
+    <div class="scroll"><table id="months"></table></div>
+  </section>
+
+  <section>
+    <h2>Parameters</h2>
+    <div class="scroll"><table class="params" id="params"></table></div>
+  </section>
+
+  <section>
+    <h2>How the result is computed</h2>
+    <p>Every recompute interval, the strategy analyzes the trades known at that time and re-places its offers with the same code as the live mode.</p>
+    <p>An offer is filled only by later trades in which a borrower took a resting offer of the same period, at the offered rate or a higher one, and only by the configured share of their volume.</p>
+    <p>The APRs are simple annual rates on the whole capital including its idle part. The interest is not reinvested.</p>
+    <p>The market average is the volume-weighted average rate of all the trades after the fee, as if the whole capital were lent all the time.</p>
+    <p>Not modeled: the effect of our offers on the market, the queue at the same rate, and the delay of the API calls.</p>
+  </section>
+</main>
+
+<script type="application/json" id="data">{{.}}</script>
+<script>
+const report = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const pct = (v, d = 2) => (v * 100).toFixed(d) + '%';
+const num = (v, d) => v.toLocaleString('en-US', {maximumFractionDigits: d ?? (Math.abs(v) >= 100 ? 0 : 4)});
+const hold = d => d === 0 ? 'the full period' : `at most ${d} day${d > 1 ? 's' : ''}`;
+const unit = report.currency.slice(1);
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+function table(id, head, rows, current) {
+  const t = $(id);
+  t.replaceChildren();
+  if (head) {
+    const tr = t.createTHead().insertRow();
+    head.forEach(h => tr.append(el('th', h)));
+  }
+  const body = t.createTBody();
+  rows.forEach((r, i) => {
+    const tr = body.insertRow();
+    if (i === current) tr.className = 'current';
+    r.forEach(c => tr.append(el('td', c)));
+  });
+}
+
+function svg(tag, attrs, parent, text) {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  if (parent) parent.append(e);
+  return e;
+}
+
+function ticksOf(max) {
+  const raw = max / 4, base = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * base).find(s => s >= raw);
+  const ticks = [];
+  for (let v = 0; v < max + step * 0.999; v += step) ticks.push(v);
+  return ticks;
+}
+
+// series: [{name, color, values}], all of them on one axis that starts from zero.
+// With clip, the axis ends near the 99th percentile, so that a few spikes don't flatten the rest.
+function lineChart(id, dates, series, format, axis, clip) {
+  const root = $(id);
+  root.replaceChildren();
+  const legend = el('div', undefined, 'legend');
+  if (series.length > 1) series.forEach(s => {
+    const item = el('span'), key = el('span', undefined, 'key');
+    key.style.background = s.color;
+    item.append(key, s.name);
+    legend.append(item);
+  });
+
+  const plot = el('div', undefined, 'plot'), tip = el('div', undefined, 'tip');
+  root.append(legend, plot);
+  const W = Math.max(plot.clientWidth, 280), H = 220, L = 48, R = 8, T = 8, B = 24;
+  const all = series.flatMap(s => s.values).sort((a, b) => a - b);
+  const ticks = ticksOf(Math.max(all[clip ? Math.floor(all.length * 0.99) : all.length - 1], 1e-9)), top = ticks[ticks.length - 1];
+  if (clip && all[all.length - 1] > top) legend.append(el('span', `Peaks up to ${format(all[all.length - 1])} are cut off`));
+  const x = i => L + (W - L - R) * (dates.length > 1 ? i / (dates.length - 1) : 0.5);
+  const y = v => H - B - (H - T - B) * Math.min(v, top) / top;
+  const g = svg('svg', {viewBox: `0 0 ${W} ${H}`, tabindex: 0, role: 'img', 'aria-label': series.map(s => s.name).join(', ')}, plot);
+  ticks.forEach(v => {
+    svg('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--grid)'}, g);
+    svg('text', {x: L - 6, y: y(v) + 4, 'text-anchor': 'end'}, g, axis(v));
+  });
+  const labels = Math.min(5, dates.length);
+  for (let k = 0; k < labels; k++) {
+    const i = labels > 1 ? Math.round(k * (dates.length - 1) / (labels - 1)) : 0;
+    svg('text', {x: x(i), y: H - 6, 'text-anchor': k === 0 ? 'start' : k === labels - 1 ? 'end' : 'middle'}, g, dates[i].slice(0, 7));
+  }
+  series.forEach(s => svg('path', {
+    d: s.values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(''),
+    fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'}, g));
+
+  const cross = svg('line', {y1: T, y2: H - B, stroke: 'var(--ink-2)', visibility: 'hidden'}, g);
+  plot.append(tip);
+  let at = dates.length - 1;
+  const show = i => {
+    at = Math.max(0, Math.min(dates.length - 1, i));
+    cross.setAttribute('x1', x(at));
+    cross.setAttribute('x2', x(at));
+    cross.setAttribute('visibility', 'visible');
+    tip.replaceChildren(el('div', dates[at], 'muted'));
+    series.forEach(s => {
+      const row = el('div'), key = el('span', undefined, 'key');
+      key.style.background = s.color;
+      row.append(key, el('b', format(s.values[at])), ' ' + s.name);
+      tip.append(row);
+    });
+    tip.style.display = 'block';
+    const px = x(at) * plot.clientWidth / W;
+    tip.style.left = (px > plot.clientWidth / 2 ? px - tip.offsetWidth - 12 : px + 12) + 'px';
+  };
+  const hide = () => { tip.style.display = 'none'; cross.setAttribute('visibility', 'hidden'); };
+  g.addEventListener('pointermove', e => {
+    const box = g.getBoundingClientRect();
+    show(Math.round(((e.clientX - box.left) * W / box.width - L) / (W - L - R) * (dates.length - 1)));
+  });
+  g.addEventListener('pointerleave', hide);
+  g.addEventListener('focus', () => show(at));
+  g.addEventListener('blur', hide);
+  g.addEventListener('keydown', e => {
+    const step = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+    if (step) { e.preventDefault(); show(at + step); }
+  });
+}
+
+function render() {
+  const i = report.scenarios.findIndex(s => s.channelWindow === $('window').value && s.holdDays === +$('hold').value);
+  const s = report.scenarios[i];
+
+  $('stats').replaceChildren(...[
+    ['Net APR', pct(s.netAPR), 'hero'],
+    ['Market average, net', pct(report.marketAPR)],
+    ['Net interest', `${num(s.netInterest)} ${unit}`],
+    ['Capital lent on average', pct(s.utilization, 1)],
+    ['Average rate of the loans', pct(s.lentAPR)],
+    ['Average time to a fill', `${s.avgFillHours.toFixed(1)} hours`],
+    ['Loans', num(s.loans)],
+  ].map(([name, value, cls]) => {
+    const d = el('div', undefined, cls);
+    d.append(el('span', name, 'muted'), el('b', value));
+    return d;
+  }));
+
+  const days = s.daily.map(d => d.date), short = v => +(v * 100).toFixed(2) + '%';
+  let sum = 0;
+  lineChart('monthly', s.months.map(m => m.date), [
+    {name: 'Strategy', color: 'var(--series-1)', values: s.months.map(m => m.netAPR)},
+    {name: 'Market average', color: 'var(--series-2)', values: s.months.map(m => m.marketAPR)},
+  ], pct, short);
+  lineChart('cumulative', days, [
+    {name: unit, color: 'var(--series-1)', values: s.daily.map(d => sum += d.netInterest)},
+  ], v => num(v), v => num(v));
+  lineChart('utilization', days, [
+    {name: 'of the capital', color: 'var(--series-1)', values: s.daily.map(d => d.utilization)},
+  ], v => pct(v, 1), short);
+  lineChart('rates', days, [
+    {name: 'Channel offer', color: 'var(--series-1)', values: s.daily.map(d => d.channelAPR || 0)},
+    {name: 'High rate zone floor', color: 'var(--series-2)', values: s.daily.map(d => d.highRateAPR || 0)},
+  ], pct, short, true);
+
+  table('scenarios', ['Channel window', 'Loans are kept for', 'Net APR', 'Capital lent', 'Average rate', 'Net interest', 'Loans', 'Loan days', 'Hours to a fill', 'Offers', 'Canceled'],
+    report.scenarios.map(c => [c.channelWindow, hold(c.holdDays), pct(c.netAPR), pct(c.utilization, 1), pct(c.lentAPR), num(c.netInterest),
+      num(c.loans), c.avgLoanDays.toFixed(1), c.avgFillHours.toFixed(1), num(c.offers), num(c.canceled)]), i);
+  table('tiers', ['Tier', 'Share of the capital', 'Share of the interest', 'Average rate', 'Loans', 'Loan days'],
+    s.tiers.map(t => [t.tier === 'high' ? 'High rate' : 'Channel', pct(t.capitalShare, 1), pct(t.interestShare, 1), pct(t.lentAPR), num(t.loans), t.avgLoanDays.toFixed(1)]));
+  table('months', ['Month', 'Net interest', 'Net APR', 'Market average, net', 'Capital lent', 'Average rate'],
+    s.months.map(m => [m.date, num(m.netInterest), pct(m.netAPR), pct(m.marketAPR), pct(m.utilization, 1), pct(m.lentAPR)]));
+}
+
+$('title').textContent = `${report.currency} funding backtest`;
+$('subtitle').textContent = `${report.start.slice(0, 10)} to ${report.end.slice(0, 10)}, ${Math.round(report.days)} days, ` +
+  `${num(report.capital)} ${unit} of capital, ${num(report.trades)} public funding trades`;
+new Set(report.scenarios.map(s => s.channelWindow)).forEach(w => $('window').append(new Option(w, w)));
+new Set(report.scenarios.map(s => s.holdDays)).forEach(d => $('hold').append(new Option(hold(d), d)));
+table('params', null, report.parameters.map(p => [p.name, p.value]));
+$('window').addEventListener('change', render);
+$('hold').addEventListener('change', render);
+addEventListener('resize', render);
+render();
+</script>
+</body>
+</html>
