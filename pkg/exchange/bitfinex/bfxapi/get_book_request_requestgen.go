@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"sync"
 )
 
 /*
@@ -56,7 +57,7 @@ func (g *GetBookRequest) GetQueryParameters() (url.Values, error) {
 // GetParameters builds and checks the parameters and return the result in a map object
 func (g *GetBookRequest) GetParameters() (map[string]interface{}, error) {
 	var params = map[string]interface{}{}
-	// check length field -> json key length
+	// check length field -> json key len
 	length := g.length
 
 	// TEMPLATE check-required
@@ -67,7 +68,7 @@ func (g *GetBookRequest) GetParameters() (map[string]interface{}, error) {
 	// END TEMPLATE check-required
 
 	// assign parameter of length
-	params["length"] = length
+	params["len"] = length
 
 	return params, nil
 }
@@ -133,9 +134,19 @@ func (g *GetBookRequest) GetSlugParameters() (map[string]interface{}, error) {
 	return params, nil
 }
 
+var GetBookRequestSlugReCache sync.Map
+
 func (g *GetBookRequest) applySlugsToUrl(url string, slugs map[string]string) string {
 	for _k, _v := range slugs {
-		needleRE := regexp.MustCompile(":" + _k + "\\b")
+		var needleRE *regexp.Regexp
+
+		if cached, ok := GetBookRequestSlugReCache.Load(_k); ok {
+			needleRE = cached.(*regexp.Regexp)
+		} else {
+			needleRE = regexp.MustCompile(":" + _k + "\\b")
+			GetBookRequestSlugReCache.Store(_k, needleRE)
+		}
+
 		url = needleRE.ReplaceAllString(url, _v)
 	}
 

@@ -1,6 +1,8 @@
 package bfxapi
 
 import (
+	"time"
+
 	"github.com/c9s/requestgen"
 )
 
@@ -12,6 +14,11 @@ type GetFundingTradeHistoryRequest struct {
 	client requestgen.AuthenticatedAPIClient
 
 	symbol string `param:"symbol,slug"` // The symbol for which to retrieve funding trade history, e.g., "fUSD" for USD funding trades.
+
+	start *time.Time `param:"start,milliseconds"`
+	end   *time.Time `param:"end,milliseconds"`
+	limit *int       `param:"limit"` // 25 by default, max 10000
+	sort  *int       `param:"sort"`  // 1 for ascending, -1 for descending (default)
 }
 
 // NewGetFundingTradeHistoryRequest creates a new GetFundingTradeHistoryRequest.

@@ -24,7 +24,7 @@ type AutoRenewFundingRequest struct {
 	// status - 1 to activate, 0 to deactivate
 	status int32 `param:"status,required" json:"status"`
 
-	// currency is required, Defaults to USD
+	// currency is required, without the "f" prefix, e.g. USD, UST
 	currency string `param:"currency,required" json:"currency"`
 
 	// amount is the amount to be auto-renewed (Minimum 50 USD equivalent). Defaultst to the amount currently provided if omitted.
@@ -71,7 +71,7 @@ type RenewedFundingOffer struct {
 	Rate fixedpoint.Value
 
 	// Threshold is the max amount to be auto-renewed
-	Threshold int
+	Threshold fixedpoint.Value
 }
 
 // UnmarshalJSON parses the JSON array into the FundingOfferArray struct fields.

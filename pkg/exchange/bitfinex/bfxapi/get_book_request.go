@@ -20,7 +20,7 @@ type GetBookRequest struct {
 
 	precision string `param:"precision,slug" default:"P0"`
 
-	length int `param:"length,number" default:"100"` // number of entries to return, default is 25
+	length int `param:"len" default:"100"` // number of entries per side to return: 1, 25, 100 or 250
 }
 
 // NewGetBookRequest creates a new GetBookRequest.

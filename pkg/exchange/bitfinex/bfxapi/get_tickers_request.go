@@ -9,6 +9,9 @@ import (
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 )
 
+// fundingTickerFields is the number of the FundingTicker fields without the symbol
+const fundingTickerFields = 16
+
 // FundingTicker for funding tickers (symbol starts with 'f')
 type FundingTicker struct {
 	Symbol              string

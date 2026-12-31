@@ -18,7 +18,7 @@ type SubmitFundingOfferRequest struct {
 	rate      string           `param:"rate,required"`   // daily rate
 	period    int              `param:"period,required"` // period in days
 	offerType FundingOfferType `param:"type,required"`   // e.g. LIMIT
-	flags     *int64           `param:"flags,omitempty"`
+	flags     *int64           `param:"flags,omitempty"` // e.g. FundingOfferFlagHidden
 	autoRenew *bool            `param:"renew,omitempty"`
 	hidden    *bool            `param:"hidden,omitempty"`
 	notify    *bool            `param:"notify,omitempty"`

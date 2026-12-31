@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"sync"
 )
 
 /*
@@ -20,7 +21,7 @@ func (a *AutoRenewFundingRequest) Status(status int32) *AutoRenewFundingRequest 
 }
 
 /*
- * Currency sets currency is required, Defaults to USD
+ * Currency sets currency is required, without the "f" prefix, e.g. USD, UST
  */
 func (a *AutoRenewFundingRequest) Currency(currency string) *AutoRenewFundingRequest {
 	a.currency = currency
@@ -178,9 +179,19 @@ func (a *AutoRenewFundingRequest) GetSlugParameters() (map[string]interface{}, e
 	return params, nil
 }
 
+var AutoRenewFundingRequestSlugReCache sync.Map
+
 func (a *AutoRenewFundingRequest) applySlugsToUrl(url string, slugs map[string]string) string {
 	for _k, _v := range slugs {
-		needleRE := regexp.MustCompile(":" + _k + "\\b")
+		var needleRE *regexp.Regexp
+
+		if cached, ok := AutoRenewFundingRequestSlugReCache.Load(_k); ok {
+			needleRE = cached.(*regexp.Regexp)
+		} else {
+			needleRE = regexp.MustCompile(":" + _k + "\\b")
+			AutoRenewFundingRequestSlugReCache.Store(_k, needleRE)
+		}
+
 		url = needleRE.ReplaceAllString(url, _v)
 	}
 

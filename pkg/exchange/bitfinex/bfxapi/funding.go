@@ -2,6 +2,7 @@ package bfxapi
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
@@ -74,7 +75,18 @@ type FundingOfferStatus string
 const (
 	FundingOfferStatusActive          FundingOfferStatus = "ACTIVE"
 	FundingOfferStatusPartiallyFilled FundingOfferStatus = "PARTIALLY FILLED"
+	FundingOfferStatusExecuted        FundingOfferStatus = "EXECUTED"
+	FundingOfferStatusCanceled        FundingOfferStatus = "CANCELED"
 )
+
+// Is returns true if the status is the given one. The exchange appends the details to the status
+// of the filled offers, e.g. "EXECUTED at 0.0368% (57.9)".
+func (s FundingOfferStatus) Is(status FundingOfferStatus) bool {
+	return s == status || strings.HasPrefix(string(s), string(status)+" ")
+}
+
+// FundingOfferFlagHidden hides the offer from the funding book
+const FundingOfferFlagHidden int64 = 64
 
 // String returns the string representation of the FundingOfferStatus.
 func (s FundingOfferStatus) String() string {
@@ -126,7 +138,7 @@ const (
 // fundingLoanFields is the number of the fields that the loans and the credits have in common
 const fundingLoanFields = 21
 
-// FundingLoan is an entry of the funding loans or the funding credits. Both have the same fields,
+// FundingLoan is an entry of the funding loans or the funding credits, active or closed. Both have the same fields,
 // except that a credit ends with the pair of the position that uses the funding, which is not parsed.
 type FundingLoan struct {
 	ID        int64
@@ -136,14 +148,14 @@ type FundingLoan struct {
 	UpdatedAt types.MillisecondTimestamp
 	Amount    fixedpoint.Value
 	Flags     any
-	Status    string
-	RateType  string // FIXED or VAR
+	Status    string // ACTIVE, or CLOSED in the history, e.g. "CLOSED (expired)"
+	RateType  string // FIXED or VAR, could be empty in the history
 	_         any
 	_         any
 	Rate      fixedpoint.Value // daily rate
 	Period    int              // period in days
 
-	OpenedAt     types.MillisecondTimestamp
+	OpenedAt     *types.MillisecondTimestamp
 	LastPayoutAt *types.MillisecondTimestamp
 	Notify       *boolint.Value
 	Hidden       *boolint.Value
