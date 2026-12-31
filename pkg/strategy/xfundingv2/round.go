@@ -74,6 +74,10 @@ type ArbitrageRound struct {
 
 	spotSession, futuresSession *bbgo.ExchangeSession
 
+	// sharedWallet is true when spot and futures trade from the same wallet, so no transfer is needed.
+	// Not persisted; re-supplied on construction and restore.
+	sharedWallet bool
+
 	// metrics
 	fundingRateMetric                               prometheus.Gauge
 	annualizedFundingRateMetric                     prometheus.Gauge
@@ -1147,6 +1151,12 @@ func (r *ArbitrageRound) HandleSpotTrade(trade types.Trade, spotAccount *types.A
 // After each spot fill, the futures position is synced to keep delta-neutral and the collateral asset is
 // transferred to futures so the futures leg can use it as collateral for its offsetting trade.
 func (r *ArbitrageRound) handleSpotTradeForOpen(trade types.Trade, spotAccount *types.Account, currentTime time.Time) {
+	if r.sharedWallet {
+		// the collateral is already available to the futures leg
+		r.syncFuturesPosition()
+		return
+	}
+
 	// move the collateral asset received from the spot fill onto the futures
 	// account so the futures leg can use it as margin.
 	transferAmount := r.syncState.DirectionPolicy.TransferAmountFromSpotTrade(trade)
@@ -1186,7 +1196,7 @@ func (r *ArbitrageRound) handleSpotTradeForOpen(trade types.Trade, spotAccount *
 		)
 		return
 	}
-	bbgo.Notify("➡️ Transfered %s %s from spot to futures",
+	bbgo.Notify("➡️ Transferred %s %s from spot to futures",
 		transferAmount.String(),
 		asset,
 		trade,
@@ -1251,6 +1261,12 @@ func handleOrderUpdate(twapWorker *TWAPWorker, update types.Order) {
 // the freed collateral asset is transferred back to spot and the spot worker's
 // target is advanced so it can execute its offsetting trade with that asset.
 func (r *ArbitrageRound) handleFuturesTradeForClose(trade types.Trade, futuresAccount *types.Account, currentTime time.Time) {
+	if r.sharedWallet {
+		// the collateral is already available to the spot leg
+		r.syncSpotPosition()
+		return
+	}
+
 	if !bbgo.IsBackTesting {
 		// simple hack: wait for 5 seconds to let the futures account update its balance if it's not a backtesting environment.
 		// this would make the available withdraw amount to reflect the trade fill
@@ -1295,7 +1311,7 @@ func (r *ArbitrageRound) handleFuturesTradeForClose(trade types.Trade, futuresAc
 		)
 		return
 	}
-	bbgo.Notify("⬅️ Transfered %s %s from futures to spot",
+	bbgo.Notify("⬅️ Transferred %s %s from futures to spot",
 		transferAmount.String(),
 		asset,
 		trade,
@@ -1400,6 +1416,11 @@ func (r *ArbitrageRound) FuturesWorker() *TWAPWorker {
 func (r *ArbitrageRound) SetTWAPConfigs(leader, follower TWAPWorkerConfig) {
 	r.leaderTWAPConfig = leader
 	r.followerTWAPConfig = follower
+}
+
+// SetSharedWallet sets whether spot and futures trade from the same wallet.
+func (r *ArbitrageRound) SetSharedWallet(shared bool) {
+	r.sharedWallet = shared
 }
 
 func (r *ArbitrageRound) FuturesMarket() types.Market {
@@ -1748,13 +1769,13 @@ func (r *ArbitrageRound) rebalanceOpening(ctx context.Context, futuresOrderBook 
 		}
 		baseAsset := r.CollateralAsset()
 		baseAvailable := spotAccount.Balances()[baseAsset].Available
-		if baseAvailable.Sign() > 0 {
+		if !r.sharedWallet && baseAvailable.Sign() > 0 {
 			// transfer the available collateral asset from spot to futures
 			if err := r.futuresService.TransferFuturesAccountAsset(timedCtx, baseAsset, baseAvailable, types.TransferIn); err != nil {
 				r.logger.WithError(err).Warnf("failed to transfer %s %s from spot to futures when rebalancing", baseAvailable.String(), baseAsset)
 			} else {
 				bbgo.Notify(
-					"➡️ Transfered %s %s from spot to futures to rebalance",
+					"➡️ Transferred %s %s from spot to futures to rebalance",
 					baseAvailable.String(),
 					baseAsset,
 				)
@@ -1801,6 +1822,11 @@ func (r *ArbitrageRound) rebalanceOpening(ctx context.Context, futuresOrderBook 
 			r.logger.Warnf("detected insufficient available balance on futures account to open %s position: required %s, available %s",
 				r.FuturesSymbol(), requiredMargin, futuresAvailable,
 			)
+			if r.sharedWallet {
+				// there is no other wallet to transfer the margin from
+				return fmt.Errorf("insufficient margin on the shared wallet (%s, need %s) to rebalance round: %s",
+					futuresAvailable, requiredMargin, r.String())
+			}
 			// add 10% buffer
 			transferAmount := requiredMargin.Sub(futuresAvailable).Mul(fixedpoint.NewFromFloat(1.1))
 			market := r.spotWorker.Market()
@@ -1833,66 +1859,14 @@ func (r *ArbitrageRound) rebalanceClosing(ctx context.Context) error {
 
 	shortFutures := r.syncState.TriggeredSpotTargetPosition.Sign() > 0
 	if shortFutures {
-		spotAccount, err := r.spotSession.UpdateAccount(timedCtx)
-		if err != nil {
-			return fmt.Errorf("failed to update spot account: %w", err)
-		}
-		futuresAccount, err := r.futuresSession.UpdateAccount(timedCtx)
-		if err != nil {
-			return fmt.Errorf("failed to update futures account: %w", err)
-		}
-		// rebalance the short futures leg for negative unrealized PnL
-		// negative unrealized PnL will lock available collateral on futures account and prevent us to transfer out the asset back to spot account.
-		// Overtime, it may cause an unexpected position risk on overall positions, both spot and futures.
-		// We check the net balance of the quote asset on futures account and transfer from spot account to futures account if it's negative.
-		baseAsset := r.CollateralAsset()
-		futuresMarket := r.futuresWorker.Market()
-		quoteAsset := futuresMarket.QuoteCurrency
-		r.logger.Debugf("base asset: %s, quote asset: %s", baseAsset, quoteAsset)
-		if b, ok := futuresAccount.Balance(quoteAsset); ok && b.Net().Sign() < 0 {
-			// rebalance the short futures leg for negative net quote asset balance
-			spotMarket := r.spotWorker.Market()
-			// transfer 105% of the unrealized PnL from spot to futures to cover the loss
-			transferAmount := b.Net().Abs().Mul(fixedpoint.NewFromFloat(1.05))
-			transferAmount = spotMarket.TruncateQuantity(transferAmount)
-			spotBalance := spotAccount.Balances()[quoteAsset]
-			spotAvailable := spotBalance.Available
-			if transferAmount.Compare(spotAvailable) > 0 {
-				return fmt.Errorf("insufficient %s balance on spot account (%s) to rebalance round: %s", quoteAsset, spotAvailable, r.String())
-			}
-			// transfer quote asset from spot to futures
-			if err := r.futuresService.TransferFuturesAccountAsset(timedCtx, quoteAsset, transferAmount, types.TransferIn); err != nil {
-				return fmt.Errorf("failed to transfer %s %s from spot to futures: %w", transferAmount.String(), quoteAsset, err)
+		if !r.sharedWallet {
+			if err := r.transferForClosing(timedCtx); err != nil {
+				return err
 			}
 		}
-		// 2. transfer the base asset from futures to spot
-		// check the difference between the filled position and the collateral on the future balance
-		// if the difference is positive, transfer the difference back to spot
-		// NOTE: need to check the max withdraw
-		// update futures account info for the latest max withdraw amount
-		futuresBalance := futuresAccount.Balances()[baseAsset]
+
+		// check the target position of the spot worker
 		futuresFilledPosition := r.futuresWorker.FilledPosition()
-		transferDiff := futuresBalance.Available.Sub(futuresFilledPosition.Abs())
-
-		maxWithdraw := futuresBalance.MaxWithdrawAmount
-		if maxWithdraw != nil && maxWithdraw.Sign() > 0 {
-			transferDiff = fixedpoint.Min(transferDiff, *maxWithdraw)
-		}
-
-		// 3. transfer the base asset from futures to spot
-		if transferDiff.Sign() > 0 {
-			if err := r.futuresService.TransferFuturesAccountAsset(timedCtx, baseAsset, transferDiff, types.TransferOut); err != nil {
-				r.logger.WithError(err).Warnf("failed to transfer %s %s from futures to spot", transferDiff, baseAsset)
-			} else {
-				bbgo.Notify(
-					"⬅️ Transfered %s %s from futures to spot to rebalance",
-					transferDiff,
-					baseAsset,
-				)
-			}
-		}
-
-		// 4. check the target position of the spot worker
 		currnetSpotTargetPosition := r.spotWorker.TargetPosition()
 		if !futuresFilledPosition.Add(currnetSpotTargetPosition).IsZero() {
 			newTarget := futuresFilledPosition.Neg()
@@ -1907,6 +1881,71 @@ func (r *ArbitrageRound) rebalanceClosing(ctx context.Context) error {
 	} else {
 		// TODO: rebalance the long futures leg when closing
 	}
+	return nil
+}
+
+// transferForClosing covers a negative quote balance on the futures account and moves the freed collateral
+// back to the spot account. It is only needed when spot and futures have separate wallets.
+func (r *ArbitrageRound) transferForClosing(ctx context.Context) error {
+	spotAccount, err := r.spotSession.UpdateAccount(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to update spot account: %w", err)
+	}
+	futuresAccount, err := r.futuresSession.UpdateAccount(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to update futures account: %w", err)
+	}
+	// rebalance the short futures leg for negative unrealized PnL
+	// negative unrealized PnL will lock available collateral on futures account and prevent us to transfer out the asset back to spot account.
+	// Overtime, it may cause an unexpected position risk on overall positions, both spot and futures.
+	// We check the net balance of the quote asset on futures account and transfer from spot account to futures account if it's negative.
+	baseAsset := r.CollateralAsset()
+	futuresMarket := r.futuresWorker.Market()
+	quoteAsset := futuresMarket.QuoteCurrency
+	r.logger.Debugf("base asset: %s, quote asset: %s", baseAsset, quoteAsset)
+	if b, ok := futuresAccount.Balance(quoteAsset); ok && b.Net().Sign() < 0 {
+		// rebalance the short futures leg for negative net quote asset balance
+		spotMarket := r.spotWorker.Market()
+		// transfer 105% of the unrealized PnL from spot to futures to cover the loss
+		transferAmount := b.Net().Abs().Mul(fixedpoint.NewFromFloat(1.05))
+		transferAmount = spotMarket.TruncateQuantity(transferAmount)
+		spotBalance := spotAccount.Balances()[quoteAsset]
+		spotAvailable := spotBalance.Available
+		if transferAmount.Compare(spotAvailable) > 0 {
+			return fmt.Errorf("insufficient %s balance on spot account (%s) to rebalance round: %s", quoteAsset, spotAvailable, r.String())
+		}
+		// transfer quote asset from spot to futures
+		if err := r.futuresService.TransferFuturesAccountAsset(ctx, quoteAsset, transferAmount, types.TransferIn); err != nil {
+			return fmt.Errorf("failed to transfer %s %s from spot to futures: %w", transferAmount.String(), quoteAsset, err)
+		}
+	}
+	// 2. transfer the base asset from futures to spot
+	// check the difference between the filled position and the collateral on the future balance
+	// if the difference is positive, transfer the difference back to spot
+	// NOTE: need to check the max withdraw
+	// update futures account info for the latest max withdraw amount
+	futuresBalance := futuresAccount.Balances()[baseAsset]
+	futuresFilledPosition := r.futuresWorker.FilledPosition()
+	transferDiff := futuresBalance.Available.Sub(futuresFilledPosition.Abs())
+
+	maxWithdraw := futuresBalance.MaxWithdrawAmount
+	if maxWithdraw != nil && maxWithdraw.Sign() > 0 {
+		transferDiff = fixedpoint.Min(transferDiff, *maxWithdraw)
+	}
+
+	// 3. transfer the base asset from futures to spot
+	if transferDiff.Sign() > 0 {
+		if err := r.futuresService.TransferFuturesAccountAsset(ctx, baseAsset, transferDiff, types.TransferOut); err != nil {
+			r.logger.WithError(err).Warnf("failed to transfer %s %s from futures to spot", transferDiff, baseAsset)
+		} else {
+			bbgo.Notify(
+				"⬅️ Transferred %s %s from futures to spot to rebalance",
+				transferDiff,
+				baseAsset,
+			)
+		}
+	}
+
 	return nil
 }
 

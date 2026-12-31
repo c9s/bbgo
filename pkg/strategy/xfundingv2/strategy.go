@@ -13,6 +13,8 @@ import (
 	"github.com/c9s/bbgo/pkg/datasource/coinmarketcap"
 	"github.com/c9s/bbgo/pkg/exchange/binance"
 	"github.com/c9s/bbgo/pkg/exchange/binance/binanceapi"
+	"github.com/c9s/bbgo/pkg/exchange/okex"
+	"github.com/c9s/bbgo/pkg/exchange/okex/okexapi"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/interact"
 	"github.com/c9s/bbgo/pkg/profile/timeprofile"
@@ -138,6 +140,9 @@ type Strategy struct {
 
 	spotSession, futuresSession *bbgo.ExchangeSession
 	futuresService              FuturesService
+
+	// sharedWallet is true when spot and futures trade from the same wallet, so no transfer is needed
+	sharedWallet bool
 
 	// stream order books to keep track of the latest order book for the candidate symbols
 	futuresOrderBooks, spotOrderBooks map[string]*types.StreamOrderBook
@@ -488,6 +493,10 @@ func (s *Strategy) CrossRun(
 		return err
 	}
 	if err := s.setupBinance(s.ctx, s.spotSession); err != nil {
+		return err
+	}
+	// extra setup for OKX exchange
+	if err := s.setupOKX(ctx); err != nil {
 		return err
 	}
 	s.logger.Infof("fee symbol: %s, fee discount rate: spot=%s futures=%s",
@@ -1519,6 +1528,7 @@ func (s *Strategy) checkOpenNewRound(ctx context.Context, currentTime time.Time)
 		round.SetLogger(s.logger)
 		// provide the leader/follower configs so the round can flip roles when closing
 		round.SetTWAPConfigs(s.TWAPWorkerConfig, s.followerTWAPWorkerConfig)
+		round.SetSharedWallet(s.sharedWallet)
 		round.SetSpotExchangeFeeRates(
 			s.costEstimator.GetSpotFeeRate(),
 		)
@@ -1881,7 +1891,10 @@ func (s *Strategy) handleClosedRound(ctx context.Context, task *CloseRoundTask, 
 
 	// transfer any residual collateral back to the spot account.
 	asset := round.CollateralAsset()
-	if round.TriggeredTargetPosition().Sign() > 0 {
+	if s.sharedWallet {
+		// the collateral is already available on spot
+		s.logger.Debugf("[handleClosedRound] shared wallet, no %s to transfer back to spot", asset)
+	} else if round.TriggeredTargetPosition().Sign() > 0 {
 		// short futures: the net balance of the collateral asset on the futures account should be zero
 		account, err := s.futuresSession.UpdateAccount(ctx)
 		if err != nil {
@@ -2118,6 +2131,51 @@ func (s *Strategy) setupBinance(ctx context.Context, session *bbgo.ExchangeSessi
 	return nil
 }
 
+// setupOKX does the setup that is specific to OKX.
+//
+// Spot and swap trade from the same trading account on OKX, so the wallet is shared and the strategy skips the
+// transfers between spot and futures. The strategy is expected to run on a dedicated sub-account: all the balances
+// of the account are considered to belong to the strategy.
+func (s *Strategy) setupOKX(ctx context.Context) error {
+	spotEx, spotOk := s.spotSession.Exchange.(*okex.Exchange)
+	futuresEx, futuresOk := s.futuresSession.Exchange.(*okex.Exchange)
+	if !spotOk || !futuresOk {
+		s.logger.Infof("[setupOKX] sessions %s and %s are not okex exchanges, skipping", s.spotSession.Name, s.futuresSession.Name)
+		return nil
+	}
+
+	spotConfig, err := spotEx.QueryAccountConfig(ctx)
+	if err != nil {
+		return fmt.Errorf("[setupOKX] failed to query account config for %s: %w", s.spotSession.Name, err)
+	}
+	futuresConfig, err := futuresEx.QueryAccountConfig(ctx)
+	if err != nil {
+		return fmt.Errorf("[setupOKX] failed to query account config for %s: %w", s.futuresSession.Name, err)
+	}
+	if err := checkOKXAccounts(spotConfig, futuresConfig); err != nil {
+		return fmt.Errorf("[setupOKX] %w", err)
+	}
+
+	s.sharedWallet = true
+	s.logger.Infof("[setupOKX] spot and futures share the wallet of account %s", spotConfig.Uid)
+	return nil
+}
+
+// checkOKXAccounts checks that the spot and futures sessions share one wallet that can be used as the margin.
+func checkOKXAccounts(spot, futures *okexapi.AccountConfig) error {
+	if spot.Uid != futures.Uid {
+		return fmt.Errorf("spot and futures sessions must use the same okex account: spot uid=%s, futures uid=%s",
+			spot.Uid, futures.Uid)
+	}
+	// the margin is only calculated on the whole account in multi-currency margin (3) and portfolio margin (4),
+	// which is required to use the spot asset as the collateral of the swap position.
+	if futures.AccountLevel < 3 {
+		return fmt.Errorf("okex account must be in multi-currency margin or portfolio margin mode (acctLv >= 3), got acctLv=%d",
+			int64(futures.AccountLevel))
+	}
+	return nil
+}
+
 func (s *Strategy) checkAndFixMarginMode(ctx context.Context) error {
 	binanceFutures, ok := s.futuresSession.Exchange.(*binance.Exchange)
 	if !ok {
@@ -2329,7 +2387,7 @@ func (s *Strategy) rebalance(currentTime time.Time) {
 		// short futures
 		futuresBalances := s.futuresSession.GetAccount().Balances()
 
-		if len(s.ActiveRounds) == 0 {
+		if !s.sharedWallet && len(s.ActiveRounds) == 0 {
 			// 1. check if there is quote asset on futures account when there are no active rounds
 			// transfer them back to the spot account if any
 			quoteBalance := futuresBalances[s.QuoteCurrency]
@@ -2358,7 +2416,7 @@ func (s *Strategy) rebalance(currentTime time.Time) {
 			}
 			baseBalanceFutures := futuresBalances[futuresMarket.BaseCurrency]
 			transferred := false
-			if baseBalanceFutures.Available.Sign() > 0 {
+			if !s.sharedWallet && baseBalanceFutures.Available.Sign() > 0 {
 				s.logger.Infof("detected positive base currency on futures account: %s %s", baseBalanceFutures.Available.String(), futuresMarket.BaseCurrency)
 				if err := s.futuresService.TransferFuturesAccountAsset(s.ctx, futuresMarket.BaseCurrency, baseBalanceFutures.Available, types.TransferOut); err != nil {
 					s.logger.WithError(err).Warnf("failed to transfer base currency to the spot account for symbol %s: %s", symbol, baseBalanceFutures.Available.String())

@@ -257,6 +257,21 @@ func (e *Exchange) PlatformFeeCurrency() string {
 	return PlatformToken
 }
 
+// QueryAccountConfig queries the configuration of the account that owns the API key,
+// such as the account id (uid) and the account mode (acctLv).
+func (e *Exchange) QueryAccountConfig(ctx context.Context) (*okexapi.AccountConfig, error) {
+	configs, err := e.client.NewGetAccountConfigRequest().Do(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("unable to query the okex account config: %w", err)
+	}
+
+	if len(configs) == 0 {
+		return nil, fmt.Errorf("okex account config is empty")
+	}
+
+	return &configs[0], nil
+}
+
 // EnsureAutoLoanEnabled verifies that this session is a loan-enabled margin
 // session: a multi-currency margin account (acctLv >= 3) with auto loan
 // enabled, which OKX requires for a margin (cross) hedge session that sells

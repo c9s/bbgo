@@ -19,6 +19,7 @@ func toGlobalFuturesAccountInfo(account *okexapi.Account, positions []okexapi.Po
 		TotalUnrealizedProfit:       account.UnrealizedPnl,
 		TotalWalletBalance:          account.TotalEquityInUSD,
 		TotalOpenOrderInitialMargin: account.TotalOpenOrderInitialMargin,
+		AvailableBalance:            account.AvailableEquity,
 	}
 }
 
