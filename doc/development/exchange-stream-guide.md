@@ -291,8 +291,9 @@ Rules:
 - Copy envelope fields (symbol, channel, action) into the event, since the dispatcher
   only sees the event.
 - Coinbase's variant discriminates on a `type` string
-  (`pkg/exchange/coinbase/parse.go`); binance's uses `fastjson` on `"e"` plus structural
-  sniffing for events Binance ships without a type field (`isBookTicker`, `isPartialDepth`).
+  (`pkg/exchange/coinbase/parse.go`); binance's scans the top-level
+  keys with `jsontext` for `"e"`, plus structural sniffing for events Binance ships without
+  a type field (`isBookTicker`, `isPartialDepth`).
 - Use `types.MillisecondTimestamp` for ms timestamps and `fixedpoint.Value` for all numbers.
 
 ### 4.3 `dispatcher` — typed event to native callback
