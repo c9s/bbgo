@@ -309,6 +309,9 @@ type Strategy struct {
 	Position    *types.Position `json:"position,omitempty" persistence:"position"`
 	ProfitStats *ProfitStats    `json:"profitStats,omitempty" persistence:"profit_stats"`
 
+	// InitialFund is the quote balance of the first run, for the equity curve
+	InitialFund *report.InitialFund `json:"initialFund,omitempty" persistence:"initial_fund"`
+
 	tradingCtx    context.Context
 	cancelTrading context.CancelFunc
 
@@ -404,6 +407,9 @@ type Strategy struct {
 
 	// pnlHistory is nil when profitReport is not configured
 	pnlHistory *report.PnLHistory
+
+	// equityCurve is nil when profitReport.equityCurve is not configured
+	equityCurve *report.EquityCurve
 
 	cooldownAt time.Time
 }
@@ -2600,6 +2606,10 @@ func (s *Strategy) Defaults() error {
 		s.MinMarginLevel = fixedpoint.NewFromFloat(2.0)
 	}
 
+	if s.ProfitReport != nil {
+		s.ProfitReport.Defaults()
+	}
+
 	// circuitBreakerAlertLimiter is for CircuitBreaker alerts
 	s.circuitBreakerAlertLimiter = rate.NewLimiter(rate.Every(3*time.Minute), 2)
 	s.reportProfitStatsRateLimiter = rate.NewLimiter(rate.Every(3*time.Minute), 1)
@@ -2801,8 +2811,17 @@ func (s *Strategy) updateHedgeAccounts(ctx context.Context) {
 // The hedge markets must be initialized before calling this.
 func (s *Strategy) collectHedgeAccountSessions() []*bbgo.ExchangeSession {
 	sessions := []*bbgo.ExchangeSession{s.hedgeSession}
+	for _, m := range s.enabledHedgeMarkets() {
+		if m.session.Margin && !slices.Contains(sessions, m.session) {
+			sessions = append(sessions, m.session)
+		}
+	}
 
-	var hedgeMarkets []*HedgeMarket
+	return sessions
+}
+
+// enabledHedgeMarkets returns the hedge markets of the split hedge or the synthetic hedge
+func (s *Strategy) enabledHedgeMarkets() (hedgeMarkets []*HedgeMarket) {
 	if s.SplitHedge != nil && s.SplitHedge.Enabled {
 		for _, m := range s.SplitHedge.hedgeMarketInstances {
 			hedgeMarkets = append(hedgeMarkets, m)
@@ -2814,13 +2833,7 @@ func (s *Strategy) collectHedgeAccountSessions() []*bbgo.ExchangeSession {
 		}
 	}
 
-	for _, m := range hedgeMarkets {
-		if m.session.Margin && !slices.Contains(sessions, m.session) {
-			sessions = append(sessions, m.session)
-		}
-	}
-
-	return sessions
+	return hedgeMarkets
 }
 
 func (s *Strategy) houseCleanWorker(ctx context.Context) {
@@ -3467,6 +3480,8 @@ func (s *Strategy) CrossRun(
 		}
 	}
 
+	s.initEquityCurve(ctx)
+
 	s.sourceUserDataConnectivity = s.hedgeSession.UserDataConnectivity
 	s.sourceMarketDataConnectivity = s.hedgeSession.MarketDataConnectivity
 
@@ -3515,6 +3530,10 @@ func (s *Strategy) CrossRun(
 		go s.hedgeWorker(s.tradingCtx)
 		go s.quoteWorker(s.tradingCtx)
 		go s.houseCleanWorker(s.tradingCtx)
+
+		if s.equityCurve != nil {
+			go s.equityCurveWorker(s.tradingCtx) //nolint:contextcheck // tradingCtx is derived from ctx
+		}
 
 		if s.RecoverTrade {
 			go s.tradeRecover(s.tradingCtx)
@@ -3683,6 +3702,12 @@ func (s *Strategy) fixProfit(ctx context.Context, sessions ...*bbgo.ExchangeSess
 
 	if s.StrategyProfitFixer.ProfitFixerConfig.Apply {
 		s.Position = position
+		if s.InitialFund != nil {
+			// the fixer rewrites the accumulated profit, keep the equity where it was
+			s.InitialFund.AccumulatedNetProfit = s.InitialFund.AccumulatedNetProfit.
+				Add(profitStats.AccumulatedNetProfit).
+				Sub(s.ProfitStats.AccumulatedNetProfit)
+		}
 		s.ProfitStats.ProfitStats = profitStats
 		s.Position.UpdateMetrics(nil)
 	}

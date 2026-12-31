@@ -18,6 +18,14 @@ const profitBackfillTimeout = 30 * time.Second
 type ProfitReportConfig struct {
 	// Windows are the rolling windows to report, e.g. [1h, 3h, 24h, 7d]
 	Windows []types.Duration `json:"windows"`
+
+	EquityCurve *EquityCurveConfig `json:"equityCurve,omitempty"`
+}
+
+func (c *ProfitReportConfig) Defaults() {
+	if c.EquityCurve != nil {
+		c.EquityCurve.Defaults()
+	}
 }
 
 func (c *ProfitReportConfig) Validate() error {
@@ -26,6 +34,9 @@ func (c *ProfitReportConfig) Validate() error {
 			return fmt.Errorf("profitReport.windows must be positive, got %s", w.Duration())
 		}
 	}
+	if c.EquityCurve != nil {
+		return c.EquityCurve.Validate()
+	}
 	return nil
 }
 
@@ -33,7 +44,7 @@ func (c *ProfitReportConfig) Validate() error {
 // It must be called after the profit fixer, which rewrites the profit records, and
 // before the trade collector starts, so that no profit is added twice.
 func (s *Strategy) initPnLHistory(ctx context.Context) {
-	if s.ProfitReport == nil || len(s.ProfitReport.Windows) == 0 {
+	if s.ProfitReport == nil || (len(s.ProfitReport.Windows) == 0 && s.ProfitReport.EquityCurve == nil) {
 		return
 	}
 
@@ -61,7 +72,7 @@ func (s *Strategy) initPnLHistory(ctx context.Context) {
 }
 
 func (s *Strategy) notifyProfitStats() {
-	if s.pnlHistory == nil {
+	if s.pnlHistory == nil || len(s.ProfitReport.Windows) == 0 {
 		bbgo.Notify(s.ProfitStats)
 		return
 	}
