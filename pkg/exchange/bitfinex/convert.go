@@ -123,11 +123,14 @@ func toGlobalOrder(o bfxapi.Order) *types.Order {
 		tif = types.TimeInForceFOK
 	}
 
+	price, stopPrice := convertOrderPrices(o.OrderType, o.Price, o.PriceAuxLimit)
+
 	// map bfxapi.Order to types.Order using struct literal
 	order := &types.Order{
 		SubmitOrder: types.SubmitOrder{
 			Symbol:       toGlobalSymbol(o.Symbol),
-			Price:        o.Price,
+			Price:        price,
+			StopPrice:    stopPrice,
 			Quantity:     o.AmountOrig.Abs(),
 			Side:         toGlobalSide(o.AmountOrig),
 			Type:         toGlobalOrderType(o.OrderType),
@@ -152,6 +155,20 @@ func toGlobalOrder(o bfxapi.Order) *types.Order {
 	// set IsWorking based on status
 	order.IsWorking = order.Status == types.OrderStatusNew || order.Status == types.OrderStatusPartiallyFilled
 	return order
+}
+
+// convertOrderPrices returns the limit price and the stop price of an order.
+// Bitfinex keeps the stop price of a stop order in PRICE, and the limit price of
+// a stop limit order in PRICE_AUX_LIMIT.
+func convertOrderPrices(orderType bfxapi.OrderType, price, priceAuxLimit fixedpoint.Value) (limitPrice, stopPrice fixedpoint.Value) {
+	switch orderType {
+	case bfxapi.OrderTypeStopLimit, bfxapi.OrderTypeExchangeStopLimit:
+		return priceAuxLimit, price
+	case bfxapi.OrderTypeStop, bfxapi.OrderTypeExchangeStop:
+		return fixedpoint.Zero, price
+	}
+
+	return price, fixedpoint.Zero
 }
 
 // toGlobalOrderStatus maps bfxapi.OrderStatus to types.OrderStatus.

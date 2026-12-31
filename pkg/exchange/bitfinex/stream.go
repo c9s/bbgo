@@ -419,13 +419,16 @@ func convertWallets(ws ...bfxapi.Wallet) types.BalanceMap {
 // convertWsUserOrder converts a Bitfinex websocket UserOrder to a types.Order.
 // It maps fields from *bfxapi.UserOrder to types.Order.
 func convertWsUserOrder(uo *bfxapi.UserOrder) *types.Order {
+	price, stopPrice := convertOrderPrices(uo.OrderType, uo.Price, uo.PriceAuxLimit)
+
 	return &types.Order{
 		SubmitOrder: types.SubmitOrder{
-			Symbol:   toGlobalSymbol(uo.Symbol),
-			Type:     toGlobalOrderType(uo.OrderType),
-			Side:     toGlobalSide(uo.AmountOrig),
-			Price:    uo.Price,
-			Quantity: uo.AmountOrig.Abs(),
+			Symbol:    toGlobalSymbol(uo.Symbol),
+			Type:      toGlobalOrderType(uo.OrderType),
+			Side:      toGlobalSide(uo.AmountOrig),
+			Price:     price,
+			StopPrice: stopPrice,
+			Quantity:  uo.AmountOrig.Abs(),
 			ClientOrderID: func() string {
 				if uo.CID != nil {
 					return strconv.FormatInt(*uo.CID, 10)
