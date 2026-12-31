@@ -165,7 +165,9 @@ func TestClient_GetFundingRateRequest(t *testing.T) {
 			"fundingTime": "1798704000000",
 			"instId": "BTC-USDT-SWAP",
 			"instType": "SWAP",
+			"maxFundingRate": "0.00375",
 			"method": "current_period",
+			"minFundingRate": "-0.0025",
 			"nextFundingRate": "",
 			"nextFundingTime": "1798732800000",
 			"settFundingRate": "0.00004",
@@ -183,6 +185,8 @@ func TestClient_GetFundingRateRequest(t *testing.T) {
 	assert.Equal(t, "BTC-USDT-SWAP", fundingRate.InstrumentID)
 	assert.Equal(t, "0.0001", fundingRate.FundingRate.String())
 	assert.True(t, fundingRate.NextFundingRate.IsZero())
+	assert.Equal(t, "0.00375", fundingRate.MaxFundingRate.String())
+	assert.Equal(t, "-0.0025", fundingRate.MinFundingRate.String())
 	assert.Equal(t, int64(1798704000000), fundingRate.FundingTime.Time().UnixMilli())
 	assert.Equal(t, int64(1798732800000), fundingRate.NextFundingTime.Time().UnixMilli())
 	assert.Equal(t, int64(1798680620725), fundingRate.Timestamp.Time().UnixMilli())

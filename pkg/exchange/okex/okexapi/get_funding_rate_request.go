@@ -10,15 +10,23 @@ import (
 //go:generate -command GetRequest requestgen -method GET -responseType .APIResponse -responseDataField Data
 //go:generate -command PostRequest requestgen -method POST -responseType .APIResponse -responseDataField Data
 
+// InstrumentIDAny queries the funding rates of all perpetuals at once.
+// The result has the SWAP instruments and also the X-Perps, which are FUTURES instruments.
+const InstrumentIDAny = "ANY"
+
 type FundingRate struct {
-	InstrumentType string `json:"instType"`
-	InstrumentID   string `json:"instId"`
+	InstrumentType InstrumentType `json:"instType"`
+	InstrumentID   string         `json:"instId"`
 
 	// FundingRate is the predicted rate of the upcoming settlement at FundingTime
 	FundingRate fixedpoint.Value `json:"fundingRate"`
 
 	// NextFundingRate is empty in the current_period method, the only one OKX still supports
 	NextFundingRate fixedpoint.Value `json:"nextFundingRate"`
+
+	// MaxFundingRate and MinFundingRate are the limits of the funding rate
+	MaxFundingRate fixedpoint.Value `json:"maxFundingRate"`
+	MinFundingRate fixedpoint.Value `json:"minFundingRate"`
 
 	// FundingTime is the time of the upcoming settlement
 	FundingTime types.MillisecondTimestamp `json:"fundingTime"`
