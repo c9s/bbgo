@@ -49,6 +49,7 @@ func newPremiumIndexTestExchange(fundingRateBody, markPriceBody string) (*Exchan
 	return ex, queries
 }
 
+//nolint:goconst // repeated literals keep the test cases readable
 func TestExchange_QueryPremiumIndex(t *testing.T) {
 	ctx := context.Background()
 
