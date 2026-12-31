@@ -568,16 +568,14 @@ func (e *Exchange) Withdraw(
 		return err
 	}
 
-	var whitelistAddress v3.WithdrawalAddress
-	for _, a := range addresses {
-		if a.Address == address {
-			whitelistAddress = a
-			break
-		}
+	var network string
+	if options != nil {
+		network = options.Network
 	}
 
-	if whitelistAddress.Address != address {
-		return fmt.Errorf("address %s is not in the whitelist", address)
+	whitelistAddress, err := selectWithdrawalAddress(addresses, address, network)
+	if err != nil {
+		return err
 	}
 
 	if whitelistAddress.UUID == "" {
