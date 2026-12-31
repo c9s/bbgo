@@ -798,13 +798,18 @@ func (e *Exchange) QueryPremiumIndices(ctx context.Context) ([]types.PremiumInde
 	return indices, nil
 }
 
-func (e *Exchange) QueryFuturesFundingInfo(ctx context.Context) ([]binanceapi.FuturesFundingInfo, error) {
+func (e *Exchange) QueryFuturesFundingInfo(ctx context.Context) ([]types.FuturesFundingInfo, error) {
 	req := e.futuresClient2.NewFuturesFundingInfoRequest()
-	fundingInfo, err := req.Do(ctx)
+	rawInfos, err := req.Do(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return fundingInfo, nil
+
+	fundingInfos := make([]types.FuturesFundingInfo, 0, len(rawInfos))
+	for _, info := range rawInfos {
+		fundingInfos = append(fundingInfos, toGlobalFuturesFundingInfo(info))
+	}
+	return fundingInfos, nil
 }
 
 func (e *Exchange) QueryFuturesAdlRisk(ctx context.Context, symbol string) (map[string]*types.AdlRisk, error) {

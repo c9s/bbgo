@@ -13,7 +13,6 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/c9s/bbgo/pkg/bbgo"
-	"github.com/c9s/bbgo/pkg/exchange/binance/binanceapi"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
 	"github.com/c9s/bbgo/pkg/types/mocks"
@@ -102,7 +101,7 @@ func (m *mockFuturesService) SetLeverage(ctx context.Context, symbol string, lev
 
 func (m *mockFuturesService) QueryTakerBuySellVolumes(
 	ctx context.Context, symbol string, interval types.Interval, options types.TradeQueryOptions,
-) ([]binanceapi.FuturesTakerBuySellVolume, error) {
+) ([]types.FuturesTakerBuySellVolume, error) {
 	return nil, nil
 }
 
@@ -110,7 +109,7 @@ func (m *mockFuturesService) QueryDepth(ctx context.Context, symbol string) (typ
 	return types.SliceOrderBook{}, 0, nil
 }
 
-func (m *mockFuturesService) QueryFuturesFundingInfo(ctx context.Context) ([]binanceapi.FuturesFundingInfo, error) {
+func (m *mockFuturesService) QueryFuturesFundingInfo(ctx context.Context) ([]types.FuturesFundingInfo, error) {
 	return nil, nil
 }
 
