@@ -830,7 +830,11 @@ func (s *Strategy) syncFuturesPosition(ctx context.Context) {
 	orderQuantity = fixedpoint.Max(diffQuantity, s.minQuantity)
 	orderQuantity = s.futuresMarket.AdjustQuantityByMinNotional(orderQuantity, orderPrice)
 
-	if s.futuresMarket.IsDustQuantity(orderQuantity, orderPrice) {
+	// skip a smaller difference that was raised to exactly the min quantity: a short larger than the spot position
+	// ends the opening too early. A difference raised further, by the min notional or a larger spot min quantity,
+	// is still ordered.
+	raised := diffQuantity.Compare(s.minQuantity) < 0 && orderQuantity.Compare(s.futuresMarket.MinQuantity) <= 0
+	if raised || s.futuresMarket.IsDustQuantity(orderQuantity, orderPrice) {
 		log.Warnf("unexpected dust quantity, skip futures order with dust quantity %s, market = %+v", orderQuantity.String(), s.futuresMarket)
 		return
 	}
@@ -986,7 +990,10 @@ func (s *Strategy) increaseSpotPosition(ctx context.Context) {
 	orderQuantity = fixedpoint.Max(orderQuantity, s.minQuantity)
 	orderQuantity = s.spotMarket.AdjustQuantityByMinNotional(orderQuantity, orderPrice)
 
-	if s.spotMarket.IsDustQuantity(orderQuantity, orderPrice) {
+	// skip a quantity that was raised to exactly the min quantity above the left quota. A quantity raised further, by
+	// the min notional or a larger futures min quantity, is still ordered.
+	raised := leftQuota.Div(orderPrice).Compare(s.minQuantity) < 0 && orderQuantity.Compare(s.spotMarket.MinQuantity) <= 0
+	if raised || s.spotMarket.IsDustQuantity(orderQuantity, orderPrice) {
 		return
 	}
 

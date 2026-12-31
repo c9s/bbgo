@@ -516,7 +516,7 @@ func (s *Strategy) getCanBuySell(buyQuantity, bidPrice, sellQuantity, askPrice, 
 				canSell = false
 				log.Infof("askPrice %v is less than minProfitPrice %v. skip sell", askPrice, minProfitPrice)
 			}
-		} else if s.Position.IsShort() && s.Position.IsDust(bidPrice) {
+		} else if s.Position.IsShort() && !s.Position.IsDust(bidPrice) {
 			minProfitPrice := s.Position.AverageCost.Mul(fixedpoint.One.Sub(s.MinProfitSpread))
 			if bidPrice.Compare(minProfitPrice) > 0 {
 				canBuy = false

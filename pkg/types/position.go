@@ -861,6 +861,10 @@ func (p *Position) addTradeExcludeFeeFromCost(td Trade) (pnL fixedpoint.Value, n
 			}
 			p.AccumulatedProfit = p.AccumulatedProfit.Add(pnL)
 		} else {
+			// opening from flat or from a dust position
+			if p.IsDust(td.Price) {
+				p.OpenedAt = td.Time.Time()
+			}
 			divisor := p.Base.Add(quantity)
 			p.AverageCost = p.AverageCost.Mul(p.Base).Add(quoteQuantity).Div(divisor)
 		}
@@ -881,14 +885,15 @@ func (p *Position) addTradeExcludeFeeFromCost(td Trade) (pnL fixedpoint.Value, n
 			}
 			p.AccumulatedProfit = p.AccumulatedProfit.Add(pnL)
 		} else {
+			// opening from flat or from a dust position
+			if p.IsDust(td.Price) {
+				p.OpenedAt = td.Time.Time()
+			}
 			divisor := quantity.Sub(p.Base)
 			p.AverageCost = p.AverageCost.Mul(p.Base.Neg()).Add(quoteQuantity).Div(divisor)
 		}
 		p.Base = p.Base.Sub(quantity)
 		p.Quote = p.Quote.Add(quoteQuantity)
-	}
-	if p.IsDust(td.Price) {
-		p.OpenedAt = td.Time.Time()
 	}
 	return pnL, netPnL, !pnL.IsZero() || !netPnL.IsZero()
 }

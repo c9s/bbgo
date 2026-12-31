@@ -1,7 +1,9 @@
 package types
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
@@ -603,4 +605,58 @@ func TestPosition_ExcludeFeeFromCostMode(t *testing.T) {
 		assert.InDelta(t, 0.04, pos.Base.Float64(), Delta, "base")
 		assert.InDelta(t, -70.0, pos.Quote.Float64(), Delta, "quote")
 	})
+}
+
+func TestPosition_OpenedAt(t *testing.T) {
+	market := Market{
+		Symbol:        "BTCUSDT",
+		BaseCurrency:  "BTC",
+		QuoteCurrency: "USDT",
+		MinQuantity:   fixedpoint.NewFromFloat(0.001),
+		MinNotional:   fixedpoint.NewFromFloat(10.0),
+	}
+	price := fixedpoint.NewFromInt(50000)
+	hour := func(h int) time.Time { return time.Date(2026, 1, 1, h, 0, 0, 0, time.UTC) }
+
+	type step struct {
+		quantity float64 // negative trades against the opening side
+		openedAt int     // the hour of the trade that opened the position
+	}
+
+	// the trade of step n is at hour n
+	for _, tc := range []struct {
+		name  string
+		steps []step
+	}{
+		{"exactly the minimum quantity", []step{{0.001, 0}, {0.001, 0}, {-0.002, 0}}},
+		{"above the minimum quantity", []step{{0.002, 0}, {0.002, 0}, {-0.004, 0}}},
+		{"reopening after a close", []step{{0.001, 0}, {-0.001, 0}, {0.001, 2}}},
+		{"reopening from dust", []step{{0.002, 0}, {-0.0015, 0}, {0.002, 2}}},
+		{"flip to the minimum quantity", []step{{0.002, 0}, {-0.003, 1}}},
+		{"flip to dust", []step{{0.002, 0}, {-0.0025, 1}}},
+	} {
+		for _, side := range []SideType{SideTypeBuy, SideTypeSell} {
+			for _, excludeFee := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%s/excludeFee=%t", tc.name, side, excludeFee), func(t *testing.T) {
+					pos := NewPositionFromMarket(market)
+					if excludeFee {
+						pos.UseExcludeFeeFromCostMode()
+					}
+
+					for n, st := range tc.steps {
+						tradeSide, quantity := side, fixedpoint.NewFromFloat(st.quantity)
+						if quantity.Sign() < 0 {
+							tradeSide, quantity = side.Reverse(), quantity.Neg()
+						}
+						pos.AddTrade(Trade{
+							ID: uint64(n + 1), Symbol: market.Symbol, Side: tradeSide,
+							Price: price, Quantity: quantity, QuoteQuantity: price.Mul(quantity),
+							Time: Time(hour(n)),
+						})
+						assert.Equal(t, hour(st.openedAt), pos.OpenedAt, "after trade %d", n)
+					}
+				})
+			}
+		}
+	}
 }
