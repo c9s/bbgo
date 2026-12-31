@@ -199,6 +199,31 @@ func TestClient_GetFundingRateRequest_UnknownInstrument(t *testing.T) {
 	assert.ErrorContains(t, err, "51001")
 }
 
+func TestClient_GetMarkPriceRequest(t *testing.T) {
+	client, transport := newPublicMockClient()
+	transport.GET("/api/v5/public/mark-price", func(req *http.Request) (*http.Response, error) {
+		assert.Equal(t, "SWAP", req.URL.Query().Get("instType"))
+		assert.Equal(t, "BTC-USDT-SWAP", req.URL.Query().Get("instId"))
+		return okexResponse(`[{
+			"instId": "BTC-USDT-SWAP",
+			"instType": "SWAP",
+			"markPx": "51347.8",
+			"ts": "1798680643432"
+		}]`), nil
+	})
+
+	markPrices, err := client.NewGetMarkPriceRequest().
+		InstrumentType(InstrumentTypeSwap).
+		InstrumentID("BTC-USDT-SWAP").
+		Do(context.Background())
+	require.NoError(t, err)
+	require.Len(t, markPrices, 1)
+	assert.Equal(t, InstrumentTypeSwap, markPrices[0].InstrumentType)
+	assert.Equal(t, "BTC-USDT-SWAP", markPrices[0].InstrumentID)
+	assert.Equal(t, "51347.8", markPrices[0].MarkPrice.String())
+	assert.Equal(t, int64(1798680643432), markPrices[0].Timestamp.Time().UnixMilli())
+}
+
 func TestClient_PlaceOrderRequest(t *testing.T) {
 	client := getTestClientOrSkip(t)
 	ctx := context.Background()
