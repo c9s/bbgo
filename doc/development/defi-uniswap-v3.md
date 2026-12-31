@@ -128,6 +128,10 @@ after, so the caller tracks the previous one; swaps have to be read in order and
 without gaps. The fee is derived too, and can be a few base units off what a
 collect pays.
 
+`pkg/strategy/pancakelp` puts this together: it opens a position, follows the
+pool with the block stream and reports the position's own fills. See
+`config/pancakelp.yaml`.
+
 ## CLI
 
 ```bash

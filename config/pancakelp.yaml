@@ -1,0 +1,50 @@
+---
+# Provides liquidity to one PancakeSwap v3 pool and reports the trades of its
+# own position. The position stays open when bbgo stops, and is picked up again
+# on the next start. Withdraw it with:
+#
+#   bbgo uniswap withdraw --session bsctest --id <token id> --confirm
+#
+# This runs on the BSC testnet. The deposit has to be in the wallet as WBNB, not
+# BNB: see `bbgo chain wrap`.
+persistence:
+  json:
+    directory: var/data
+
+chainSessions:
+  bsctest:
+    chain: bsc-testnet
+    # the name of the variable holding the key, never the key itself
+    privateKeyVar: BSCTEST_PRIVATE_KEY
+    rpcEndpoints:
+    - https://bsc-testnet-rpc.publicnode.com
+    tx:
+      fee:
+        maxFeePerGasGwei: 5
+
+crossExchangeStrategies:
+- pancakelp:
+    chainSession: bsctest
+    base: WBNB
+    quote: USDT
+    fee: 500                # 0.05%
+
+    # the most to deposit, the pool takes the two in the ratio of its price
+    baseAmount: 0.05
+    quoteAmount: 0.5
+
+    # ±10% around the price at the time of the mint, or set lowerPrice and
+    # upperPrice in quote per base
+    rangePercent: 10
+    slippageBps: 100
+
+    # take over this position instead of looking for one
+    # tokenId: 123
+
+    # only print the deposit
+    # dryRun: true
+
+    # how many blocks to stay behind the head, and the longest gap to read again
+    # after a restart
+    confirmations: 3
+    maxBackfillBlocks: 5000
