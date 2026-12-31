@@ -9,7 +9,34 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"strconv"
+	"sync"
+	"time"
 )
+
+/*
+ * Start sets
+ */
+func (g *GetFundingOfferHistoryRequest) Start(start time.Time) *GetFundingOfferHistoryRequest {
+	g.start = &start
+	return g
+}
+
+/*
+ * End sets
+ */
+func (g *GetFundingOfferHistoryRequest) End(end time.Time) *GetFundingOfferHistoryRequest {
+	g.end = &end
+	return g
+}
+
+/*
+ * Limit sets
+ */
+func (g *GetFundingOfferHistoryRequest) Limit(limit int) *GetFundingOfferHistoryRequest {
+	g.limit = &limit
+	return g
+}
 
 // GetQueryParameters builds and checks the query parameters and returns url.Values
 func (g *GetFundingOfferHistoryRequest) GetQueryParameters() (url.Values, error) {
@@ -32,6 +59,50 @@ func (g *GetFundingOfferHistoryRequest) GetQueryParameters() (url.Values, error)
 // GetParameters builds and checks the parameters and return the result in a map object
 func (g *GetFundingOfferHistoryRequest) GetParameters() (map[string]interface{}, error) {
 	var params = map[string]interface{}{}
+	// check start field -> json key start
+	if g.start != nil {
+		start := *g.start
+
+		// TEMPLATE check-required
+
+		if start.IsZero() {
+		}
+		// END TEMPLATE check-required
+
+		// assign parameter of start
+		// convert time.Time to milliseconds time stamp
+		params["start"] = strconv.FormatInt(start.UnixNano()/int64(time.Millisecond), 10)
+	} else {
+	}
+	// check end field -> json key end
+	if g.end != nil {
+		end := *g.end
+
+		// TEMPLATE check-required
+
+		if end.IsZero() {
+		}
+		// END TEMPLATE check-required
+
+		// assign parameter of end
+		// convert time.Time to milliseconds time stamp
+		params["end"] = strconv.FormatInt(end.UnixNano()/int64(time.Millisecond), 10)
+	} else {
+	}
+	// check limit field -> json key limit
+	if g.limit != nil {
+		limit := *g.limit
+
+		// TEMPLATE check-required
+
+		if limit == 0 {
+		}
+		// END TEMPLATE check-required
+
+		// assign parameter of limit
+		params["limit"] = limit
+	} else {
+	}
 
 	return params, nil
 }
@@ -75,9 +146,19 @@ func (g *GetFundingOfferHistoryRequest) GetSlugParameters() (map[string]interfac
 	return params, nil
 }
 
+var GetFundingOfferHistoryRequestSlugReCache sync.Map
+
 func (g *GetFundingOfferHistoryRequest) applySlugsToUrl(url string, slugs map[string]string) string {
 	for _k, _v := range slugs {
-		needleRE := regexp.MustCompile(":" + _k + "\\b")
+		var needleRE *regexp.Regexp
+
+		if cached, ok := GetFundingOfferHistoryRequestSlugReCache.Load(_k); ok {
+			needleRE = cached.(*regexp.Regexp)
+		} else {
+			needleRE = regexp.MustCompile(":" + _k + "\\b")
+			GetFundingOfferHistoryRequestSlugReCache.Store(_k, needleRE)
+		}
+
 		url = needleRE.ReplaceAllString(url, _v)
 	}
 
@@ -123,8 +204,10 @@ func (g *GetFundingOfferHistoryRequest) GetPath() string {
 // Do generates the request object and send the request object to the API endpoint
 func (g *GetFundingOfferHistoryRequest) Do(ctx context.Context) ([]FundingOffer, error) {
 
-	// no body params
-	var params interface{}
+	params, err := g.GetParameters()
+	if err != nil {
+		return nil, err
+	}
 	query := url.Values{}
 
 	var apiURL string
