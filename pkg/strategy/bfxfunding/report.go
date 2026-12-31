@@ -73,7 +73,10 @@ type allocation struct {
 	Capital    float64
 	Idle       float64
 	HighTarget float64
-	KeptHigh   float64
+
+	// LentHigh is the lent amount in the high rate zone, KeptHigh is the amount of the high rate offers kept
+	LentHigh float64
+	KeptHigh float64
 }
 
 // logPlan logs the capital allocation and the planned offers with their estimated yield if all get filled
@@ -92,8 +95,8 @@ func (s *Strategy) logPlan(zone HighRateZone, alloc allocation, specs []OfferSpe
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "%sallocation: capital %.8f, idle %.8f\n", prefix, alloc.Capital, alloc.Idle)
-	fmt.Fprintf(&b, "  high rate target %.8f = min(capital * maxRatio = %.8f, dailyVolume * volumeShare = %.8f), bound by %s, kept %.8f\n",
-		alloc.HighTarget, byRatio, byVolume, bound, alloc.KeptHigh)
+	fmt.Fprintf(&b, "  high rate target %.8f = min(capital * maxRatio = %.8f, dailyVolume * volumeShare = %.8f), bound by %s, lent %.8f, kept %.8f\n",
+		alloc.HighTarget, byRatio, byVolume, bound, alloc.LentHigh, alloc.KeptHigh)
 
 	var tierAmounts = map[Tier]float64{}
 	var total, weightedRate float64

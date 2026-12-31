@@ -21,6 +21,8 @@ import (
 	"github.com/c9s/bbgo/pkg/types"
 )
 
+const testSymbol = "fUST"
+
 // mockAccount is a Bitfinex account with a funding wallet of 1000 UST and its active funding offers
 type mockAccount struct {
 	mu     sync.Mutex
@@ -29,6 +31,12 @@ type mockAccount struct {
 
 	// lent is the amount of the offers filled so far
 	lent float64
+
+	// loans and credits are the entries of the funding lent, history is the public funding trades
+	loans, credits, history [][]any
+
+	// offered is the total amount of the offers accepted at each rate
+	offered map[string]float64
 
 	// submitted is the number of the offers accepted by the exchange
 	submitted int
@@ -46,7 +54,7 @@ type mockAccount struct {
 func (a *mockAccount) row(id int64) []any {
 	ms := time.Now().UnixMilli()
 	return []any{
-		id, "fUST", ms, ms, a.offers[id], a.offers[id], "LIMIT", nil, nil, 0, "ACTIVE",
+		id, testSymbol, ms, ms, a.offers[id], a.offers[id], "LIMIT", nil, nil, 0, "ACTIVE",
 		nil, nil, nil, 0.0002, 2, 0, 0, nil, 0, nil,
 	}
 }
@@ -72,6 +80,10 @@ func (a *mockAccount) transport() http.RoundTripper {
 	transport.GET("/v2/trades/fUST/hist", func(req *http.Request) (*http.Response, error) {
 		if a.historyDown {
 			return nil, errors.New("connection reset")
+		}
+
+		if a.history != nil {
+			return reply(a.history)
 		}
 
 		now := time.Now()
@@ -103,9 +115,16 @@ func (a *mockAccount) transport() http.RoundTripper {
 		return reply(rows)
 	})
 
+	for path, entries := range map[string]*[][]any{"loans": &a.loans, "credits": &a.credits} {
+		transport.POST("/v2/auth/r/funding/"+path+"/fUST", func(req *http.Request) (*http.Response, error) {
+			return reply(append([][]any{}, *entries...))
+		})
+	}
+
 	transport.POST("/v2/auth/w/funding/offer/submit", func(req *http.Request) (*http.Response, error) {
 		var body struct {
 			Amount fixedpoint.Value `json:"amount"`
+			Rate   fixedpoint.Value `json:"rate"`
 		}
 		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
 			return nil, err
@@ -116,6 +135,10 @@ func (a *mockAccount) transport() http.RoundTripper {
 		id := a.nextID
 		a.offers[id] = body.Amount.Float64()
 		a.submitted++
+		if a.offered == nil {
+			a.offered = map[string]float64{}
+		}
+		a.offered[body.Rate.String()] += body.Amount.Float64()
 		row := a.row(id)
 		a.mu.Unlock()
 
@@ -281,4 +304,43 @@ func TestStrategy_restartCountsFilledOffers(t *testing.T) {
 	assert.Eventually(t, func() bool { return offered() > 0 && offered() >= 1000-lent-0.001 }, 5*time.Second, time.Millisecond)
 	time.Sleep(100 * time.Millisecond)
 	assert.InDelta(t, 1000-lent, offered(), 0.001)
+}
+
+func loanRow(id int64, side int, amount, rate float64, period int) []any {
+	ms := time.Now().UnixMilli()
+	return []any{id, testSymbol, side, ms, ms, amount, nil, "ACTIVE", "FIXED", nil, nil, rate, period, ms, nil, 0, 0, nil, 0, nil, 0}
+}
+
+func TestStrategy_lentCountsInHighRateTier(t *testing.T) {
+	now := time.Now()
+	account := &mockAccount{
+		offers: map[int64]float64{},
+		history: [][]any{
+			{1, now.Add(-2 * time.Hour).UnixMilli(), 1e6, 0.0002, 2},
+			{2, now.Add(-time.Hour).UnixMilli(), 60000.0, 0.001, 120},
+		},
+		lent: 300,
+		loans: [][]any{
+			loanRow(1, 1, 150, 0.001, 120),
+			loanRow(2, 1, 100, 0.0002, 2),   // the channel tier
+			loanRow(3, -1, 500, 0.001, 120), // borrowed, not lent
+		},
+		credits: [][]any{append(loanRow(4, 0, 50, 0.001, 120), "tBTCUST")},
+	}
+
+	shutdown := account.start(t)
+	defer shutdown()
+
+	// the high rate tier holds 1000 * 0.4 = 400 at most, 200 of it is lent. The rest of the 700 idle goes to the channel.
+	total := func() float64 {
+		account.mu.Lock()
+		defer account.mu.Unlock()
+		return account.offered["0.001"] + account.offered["0.0002"]
+	}
+	require.Eventually(t, func() bool { return total() > 699.9 }, 5*time.Second, time.Millisecond)
+
+	account.mu.Lock()
+	defer account.mu.Unlock()
+	assert.InDelta(t, 200, account.offered["0.001"], 1e-6)
+	assert.InDelta(t, 500, account.offered["0.0002"], 1e-6)
 }

@@ -26,7 +26,7 @@ func borrow(after time.Duration, amount, rate float64, period int) rawTrade {
 func newBacktestStrategy(t *testing.T, backtest *BacktestConfig) *Strategy {
 	backtest.StartTime = types.LooseFormatTime(btStart)
 	backtest.OutputDir = t.TempDir()
-	s := &Strategy{Currency: "fUST", Amount: fixedpoint.NewFromInt(1000), Backtest: backtest}
+	s := &Strategy{Currency: testSymbol, Amount: fixedpoint.NewFromInt(1000), Backtest: backtest}
 
 	// the high rate tier is too small to be placed, so that only the channel offer is left
 	s.HighRate.MaxRatio = 0.0001
@@ -163,4 +163,38 @@ func TestBacktestConfig(t *testing.T) {
 
 	s.Amount = fixedpoint.Zero
 	assert.ErrorContains(t, s.Validate(), "amount is required")
+}
+
+func TestSimulate_lentCountsInHighRateTier(t *testing.T) {
+	s := newBacktestStrategy(t, &BacktestConfig{FillShare: 1})
+	s.HighRate.MaxRatio = 0.4
+
+	var raws []rawTrade
+	for d := -1; d < 4; d++ {
+		for _, tr := range []rawTrade{
+			borrow(time.Duration(d)*day+23*time.Hour, 1e6, 0.0002, 2),
+			borrow(time.Duration(d)*day+23*time.Hour, 60000, 0.001, 120),
+		} {
+			tr.taken = false
+			raws = append(raws, tr)
+		}
+
+		if d == 0 || d == 3 {
+			raws = append(raws, borrow(time.Duration(d)*day+23*time.Hour+time.Minute, 1000, 0.001, 120))
+		}
+
+		if d == 0 {
+			// returned on the day 2, before the second high rate borrower comes
+			raws = append(raws, borrow(23*time.Hour+2*time.Minute, 600, 0.0002, 2))
+		}
+	}
+
+	sim, _ := s.testSimulate(raws, 5*day, 0)
+	amounts := map[Tier]float64{}
+	for _, l := range sim.Loans {
+		amounts[l.Tier] += l.Amount
+	}
+
+	assert.InDelta(t, 400, amounts[TierHighRate], 1e-6)
+	assert.InDelta(t, 600, amounts[TierChannel], 1e-6)
 }

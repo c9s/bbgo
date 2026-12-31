@@ -92,6 +92,11 @@ type HighRateZone struct {
 	Levels []RateLevel
 }
 
+// contains returns true if an offer or a loan at the rate counts as a part of the high rate tier
+func (z HighRateZone) contains(rate float64) bool {
+	return rate >= z.Floor
+}
+
 func (z HighRateZone) String() string {
 	return fmt.Sprintf("HighRateZone{floor: %s, ceil: %s, period: %dd, dailyVolume: %.2f, levels: %d}",
 		formatRate(z.Floor), formatRate(z.Ceil), z.Period, z.DailyVolume, len(z.Levels))

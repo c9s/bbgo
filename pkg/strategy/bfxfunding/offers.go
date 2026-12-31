@@ -103,6 +103,31 @@ func (s *Strategy) queryActiveOffers(ctx context.Context) ([]bfxapi.FundingOffer
 	return offers, nil
 }
 
+// queryLentHigh returns the lent amount that belongs to the high rate tier.
+// The exchange doesn't tell which offer a loan came from, so the loans are classified by the current zone.
+func (s *Strategy) queryLentHigh(ctx context.Context, zone HighRateZone) (float64, error) {
+	// a loan becomes a credit when the borrower uses it in a position. Querying the loans first could count
+	// the one that moves in between twice, but never misses it.
+	loans, err := s.client.Funding().NewGetFundingLoansRequest().Symbol(s.Currency).Do(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("unable to query funding loans: %w", err)
+	}
+
+	credits, err := s.client.Funding().NewGetFundingCreditsRequest().Symbol(s.Currency).Do(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("unable to query funding credits: %w", err)
+	}
+
+	var lent float64
+	for _, l := range append(loans, credits...) {
+		if l.Side != bfxapi.FundingSideBorrower && zone.contains(l.Rate.Float64()) {
+			lent += l.Amount.Abs().Float64()
+		}
+	}
+
+	return lent, nil
+}
+
 func (s *Strategy) submitOffer(ctx context.Context, spec OfferSpec, floor float64) (*bfxapi.FundingOffer, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

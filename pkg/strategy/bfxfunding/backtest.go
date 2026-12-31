@@ -258,8 +258,12 @@ func activeLoans(loans []*simLoan, now time.Time) []*simLoan {
 // simRebalance is rebalance on the simulated account
 func (s *Strategy) simRebalance(sim *simulation, m market, offers []*simOffer, capital float64, loans []*simLoan) []*simOffer {
 	idle := capital
+	var lentHigh float64
 	for _, l := range loans {
 		idle -= l.Amount
+		if m.zone.contains(l.Rate) {
+			lentHigh += l.Amount
+		}
 	}
 
 	var kept []*simOffer
@@ -282,7 +286,7 @@ func (s *Strategy) simRebalance(sim *simulation, m market, offers []*simOffer, c
 	}
 
 	highTarget := HighRateTarget(capital, m.zone, s.HighRate)
-	for _, spec := range s.planOffers(math.Max(idle, 0), math.Max(highTarget-keptHigh, 0), m.zone, m.channel) {
+	for _, spec := range s.planOffers(math.Max(idle, 0), math.Max(highTarget-lentHigh-keptHigh, 0), m.zone, m.channel) {
 		sim.Offers++
 		kept = append(kept, &simOffer{
 			trackedOffer: trackedOffer{Tier: spec.Tier, Floor: m.zone.Floor},

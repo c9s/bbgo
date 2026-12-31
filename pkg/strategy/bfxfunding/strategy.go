@@ -508,6 +508,12 @@ func (s *Strategy) rebalance(ctx context.Context) error {
 		return err
 	}
 
+	// after the offers, so that an offer filled in between is counted twice for one round instead of missed
+	lentHigh, err := s.queryLentHigh(ctx, zone)
+	if err != nil {
+		return err
+	}
+
 	active := make(map[int64]struct{}, len(offers))
 	for _, o := range offers {
 		active[o.ID] = struct{}{}
@@ -521,7 +527,7 @@ func (s *Strategy) rebalance(ctx context.Context) error {
 		if !ok {
 			// the offers not placed by this process are classified by the current zone
 			tracked = trackedOffer{Tier: TierChannel}
-			if o.Rate.Float64() >= zone.Floor {
+			if zone.contains(o.Rate.Float64()) {
 				tracked = trackedOffer{Tier: TierHighRate, Floor: zone.Floor}
 			}
 
@@ -552,9 +558,9 @@ func (s *Strategy) rebalance(ctx context.Context) error {
 	capital, idle := s.capitalOf(wallet, 0)
 
 	highTarget := HighRateTarget(capital, zone, s.HighRate)
-	specs := s.planOffers(idle, math.Max(highTarget-keptHigh, 0), zone, channel)
+	specs := s.planOffers(idle, math.Max(highTarget-lentHigh-keptHigh, 0), zone, channel)
 
-	s.logPlan(zone, allocation{Capital: capital, Idle: idle, HighTarget: highTarget, KeptHigh: keptHigh}, specs)
+	s.logPlan(zone, allocation{Capital: capital, Idle: idle, HighTarget: highTarget, LentHigh: lentHigh, KeptHigh: keptHigh}, specs)
 
 	for _, spec := range specs {
 		if err := ctx.Err(); err != nil {
@@ -578,11 +584,16 @@ func (s *Strategy) rebalance(ctx context.Context) error {
 // otherwise the configured amount is treated as idle capital.
 func (s *Strategy) dryRunPlan(ctx context.Context, zone HighRateZone, channel RateChannel) error {
 	capital, idle := s.Amount.Float64(), s.Amount.Float64()
-	var keptHigh float64
+	var lentHigh, keptHigh float64
 	if !s.publicOnly {
 		if wallet, freed, kept := s.logAccountState(ctx, zone, channel); wallet != nil {
 			capital, idle = s.capitalOf(wallet, freed)
 			keptHigh = kept
+
+			var err error
+			if lentHigh, err = s.queryLentHigh(ctx, zone); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -591,8 +602,8 @@ func (s *Strategy) dryRunPlan(ctx context.Context, zone HighRateZone, channel Ra
 	}
 
 	highTarget := HighRateTarget(capital, zone, s.HighRate)
-	specs := s.planOffers(idle, math.Max(highTarget-keptHigh, 0), zone, channel)
-	s.logPlan(zone, allocation{Capital: capital, Idle: idle, HighTarget: highTarget, KeptHigh: keptHigh}, specs)
+	specs := s.planOffers(idle, math.Max(highTarget-lentHigh-keptHigh, 0), zone, channel)
+	s.logPlan(zone, allocation{Capital: capital, Idle: idle, HighTarget: highTarget, LentHigh: lentHigh, KeptHigh: keptHigh}, specs)
 	return nil
 }
 
@@ -641,7 +652,7 @@ func (s *Strategy) logAccountState(
 		if s.KeepOffersOnStart {
 			cancel = false
 			tracked := trackedOffer{Tier: TierChannel}
-			if o.Rate.Float64() >= zone.Floor {
+			if zone.contains(o.Rate.Float64()) {
 				tracked = trackedOffer{Tier: TierHighRate, Floor: zone.Floor}
 			}
 
