@@ -2,9 +2,11 @@ package bfxfunding
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/c9s/bbgo/pkg/exchange/bitfinex/bfxapi"
 	"github.com/c9s/bbgo/pkg/fixedpoint"
@@ -15,6 +17,12 @@ const (
 
 	// Bitfinex accepts up to 8 decimals for the funding rate and amount
 	offerPrecision = 8
+
+	// offerRequestTimeout bounds the requests that change the offers, they are not aborted by a shutdown
+	offerRequestTimeout = 10 * time.Second
+
+	minCancelRetryDelay = time.Second
+	maxCancelRetryDelay = time.Minute
 )
 
 // trackedOffer is the strategy side state of an active funding offer
@@ -96,6 +104,14 @@ func (s *Strategy) queryActiveOffers(ctx context.Context) ([]bfxapi.FundingOffer
 }
 
 func (s *Strategy) submitOffer(ctx context.Context, spec OfferSpec, floor float64) (*bfxapi.FundingOffer, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	// an aborted request could still place the offer, so let it finish once it's sent
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), offerRequestTimeout)
+	defer cancel()
+
 	amount := fixedpoint.NewFromFloat(spec.Amount).Round(offerPrecision, fixedpoint.Down)
 	rate := fixedpoint.NewFromFloat(spec.Rate).Round(offerPrecision, fixedpoint.HalfUp)
 
@@ -123,6 +139,9 @@ func (s *Strategy) submitOffer(ctx context.Context, spec OfferSpec, floor float6
 }
 
 func (s *Strategy) cancelOffer(ctx context.Context, id int64) error {
+	ctx, cancel := context.WithTimeout(ctx, offerRequestTimeout)
+	defer cancel()
+
 	resp, err := s.client.Funding().NewCancelFundingOfferRequest().Id(id).Do(ctx)
 	if err != nil {
 		return fmt.Errorf("unable to cancel funding offer %d: %w", id, err)
@@ -141,15 +160,37 @@ func (s *Strategy) cancelOffer(ctx context.Context, id int64) error {
 	return nil
 }
 
+// cancelAllOffers cancels the active offers and retries until the exchange reports none, or ctx is done.
 func (s *Strategy) cancelAllOffers(ctx context.Context) error {
+	for delay := minCancelRetryDelay; ; delay = min(delay*2, maxCancelRetryDelay) {
+		remaining, err := s.cancelActiveOffers(ctx)
+		if err == nil && remaining == 0 {
+			return nil
+		}
+
+		if err != nil {
+			s.logger.WithError(err).Errorf("unable to cancel all the funding offers, retrying in %s", delay)
+		}
+
+		select {
+		case <-ctx.Done():
+			return errors.Join(ctx.Err(), err)
+		case <-time.After(delay):
+		}
+	}
+}
+
+// cancelActiveOffers cancels the active offers once and returns the number of the offers still active after that.
+func (s *Strategy) cancelActiveOffers(ctx context.Context) (remaining int, err error) {
 	offers, err := s.queryActiveOffers(ctx)
-	if err != nil {
-		return err
+	if err != nil || len(offers) == 0 {
+		return 0, err
 	}
 
 	var errs []error
 	for _, o := range offers {
 		if err := s.cancelOffer(ctx, o.ID); err != nil {
+			// it fails as well when the offer was just filled, the query below tells
 			errs = append(errs, err)
 			continue
 		}
@@ -157,9 +198,14 @@ func (s *Strategy) cancelAllOffers(ctx context.Context) error {
 		s.logger.Infof("canceled funding offer %d: %s @ %s for %sd", o.ID, o.Amount, o.Rate, o.Period)
 	}
 
-	if len(errs) > 0 {
-		return fmt.Errorf("unable to cancel %d funding offers: %v", len(errs), errs)
+	offers, err = s.queryActiveOffers(ctx)
+	if err != nil {
+		return 0, errors.Join(append(errs, err)...)
 	}
 
-	return nil
+	if len(offers) == 0 {
+		return 0, nil
+	}
+
+	return len(offers), errors.Join(errs...)
 }

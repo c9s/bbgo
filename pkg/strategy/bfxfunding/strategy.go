@@ -339,8 +339,20 @@ func (s *Strategy) Run(ctx context.Context, _ bbgo.OrderExecutor, session *bbgo.
 
 	s.logParameters()
 
+	// ctx is only canceled after the shutdown handlers, so the handler stops the loop by itself
+	runCtx, stop := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+
 	bbgo.OnShutdown(ctx, func(ctx context.Context, wg *sync.WaitGroup) {
 		defer wg.Done()
+
+		// the loop could place new offers after the cancellation, wait for it to finish first
+		stop()
+		select {
+		case <-stopped:
+		case <-ctx.Done():
+			s.logger.Error("the rebalance is still running at the end of the shutdown period")
+		}
 
 		if s.CancelOffersOnShutdown && !s.DryRun {
 			if err := s.cancelAllOffers(ctx); err != nil {
@@ -349,14 +361,20 @@ func (s *Strategy) Run(ctx context.Context, _ bbgo.OrderExecutor, session *bbgo.
 		}
 	})
 
-	go s.run(ctx)
+	go func() {
+		defer close(stopped)
+		s.run(runCtx)
+	}()
+
 	return nil
 }
 
 func (s *Strategy) run(ctx context.Context) {
 	if !s.KeepOffersOnStart && !s.DryRun {
+		// no offer is placed until the leftovers of the previous run are gone
 		if err := s.cancelAllOffers(ctx); err != nil {
-			s.logger.WithError(err).Error("unable to cancel the active funding offers on start")
+			s.logger.WithError(err).Warn("stopped before the active funding offers are canceled")
+			return
 		}
 	}
 
@@ -364,11 +382,12 @@ func (s *Strategy) run(ctx context.Context) {
 	defer ticker.Stop()
 
 	for {
+		// the rates of an incomplete history could be far off, keep the offers as they are until the next sync
 		if err := s.syncTrades(ctx); err != nil {
-			s.logger.WithError(err).Error("unable to sync the funding trades")
-		}
-
-		if err := s.rebalance(ctx); err != nil {
+			if ctx.Err() == nil {
+				s.logger.WithError(err).Error("unable to sync the funding trades, skipping the rebalance")
+			}
+		} else if err := s.rebalance(ctx); err != nil && ctx.Err() == nil {
 			s.logger.WithError(err).Error("unable to rebalance the funding offers")
 		}
 
@@ -538,6 +557,10 @@ func (s *Strategy) rebalance(ctx context.Context) error {
 	s.logPlan(zone, allocation{Capital: capital, Idle: idle, HighTarget: highTarget, KeptHigh: keptHigh}, specs)
 
 	for _, spec := range specs {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
 		offer, err := s.submitOffer(ctx, spec, zone.Floor)
 		if err != nil {
 			s.logger.WithError(err).Error("unable to submit the funding offer")
