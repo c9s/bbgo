@@ -3,6 +3,7 @@ package xfundingv2
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -26,6 +27,7 @@ type mockFuturesService struct {
 
 	incomeHistory []types.FuturesIncome
 	incomeErr     error
+	incomeQueries int
 	transferErr   error
 	transfers     []transferCall
 }
@@ -42,6 +44,12 @@ func (m *mockFuturesService) Transfers() []transferCall {
 	out := make([]transferCall, len(m.transfers))
 	copy(out, m.transfers)
 	return out
+}
+
+func (m *mockFuturesService) IncomeQueries() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.incomeQueries
 }
 
 func (m *mockFuturesService) ResetIncomeError() {
@@ -64,6 +72,7 @@ func (m *mockFuturesService) QueryFuturesIncomeHistory(
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	m.incomeQueries++
 	return m.incomeHistory, m.incomeErr
 }
 
@@ -387,6 +396,40 @@ func TestArbitrageRound_TotalFundingIncome(t *testing.T) {
 		err := round.SyncFundingFeeRecords(ctx, currentTime)
 		assert.Error(t, err)
 	})
+}
+
+func TestArbitrageRound_SyncFundingFeeRecords_Throttle(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	for _, tc := range []struct {
+		fundingIntervalHours int
+		throttle             time.Duration
+	}{
+		{1, 30 * time.Minute},
+		{3, 90 * time.Minute},
+		{4, 2 * time.Hour},
+		{8, 4 * time.Hour},
+	} {
+		t.Run(fmt.Sprintf("%dh", tc.fundingIntervalHours), func(t *testing.T) {
+			startAt := time.Date(2024, 1, 1, 8, 0, 0, 0, time.UTC)
+			round, mockService := newTestArbitrageRound(t, ctrl, tc.fundingIntervalHours, 3, startAt)
+			round.syncState.StartAt = startAt
+
+			// synced reports whether a sync at the given time queries the income history
+			firstSync := startAt.Add(time.Minute)
+			synced := func(sinceFirstSync time.Duration) bool {
+				before := mockService.IncomeQueries()
+				assert.NoError(t, round.SyncFundingFeeRecords(context.Background(), firstSync.Add(sinceFirstSync)))
+				return mockService.IncomeQueries() > before
+			}
+
+			assert.True(t, synced(0), "the first sync")
+			assert.False(t, synced(time.Minute), "the next tick")
+			assert.False(t, synced(tc.throttle), "at the end of the throttle window")
+			assert.True(t, synced(tc.throttle+time.Minute), "after the throttle window")
+		})
+	}
 }
 
 // arbSpotTrade builds a spot trade for arb-round tests, populating QuoteQuantity

@@ -1019,7 +1019,7 @@ func (r *ArbitrageRound) syncFundingFeeRecords(ctx context.Context, currentTime 
 		)
 	}
 
-	syncDuration := time.Duration(r.syncState.FundingIntervalHours/2) * time.Hour
+	syncDuration := time.Duration(r.syncState.FundingIntervalHours) * time.Hour / 2
 	if !r.lastFundingIncomeSyncTime.IsZero() && currentTime.Sub(r.lastFundingIncomeSyncTime) <= syncDuration {
 		return nil
 	}
