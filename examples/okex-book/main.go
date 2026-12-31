@@ -56,11 +56,11 @@ var rootCmd = &cobra.Command{
 
 		log.Infof("instruments: %+v", instruments)
 
-		fundingRate, err := client.NewGetFundingRate().InstrumentID("BTC-USDT-SWAP").Do(ctx)
+		fundingRates, err := client.NewGetFundingRateRequest().InstrumentID("BTC-USDT-SWAP").Do(ctx)
 		if err != nil {
 			return err
 		}
-		log.Infof("funding rate: %+v", fundingRate)
+		log.Infof("funding rates: %+v", fundingRates)
 
 		log.Infof("ACCOUNT BALANCES:")
 		account, err := client.NewGetAccountBalanceRequest().Do(ctx)

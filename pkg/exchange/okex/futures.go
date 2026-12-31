@@ -161,6 +161,39 @@ func (e *Exchange) QueryFuturesAdlRisk(ctx context.Context, symbol string) (map[
 	return adlRisks, nil
 }
 
+// QueryPremiumIndex queries the mark price and the funding rate of the upcoming settlement of a swap.
+// OKX has no single endpoint for both, so two requests are sent.
+func (e *Exchange) QueryPremiumIndex(ctx context.Context, symbol string) (*types.PremiumIndex, error) {
+	if !e.IsFutures {
+		return nil, fmt.Errorf("not supported query premium index for non-futures exchange")
+	}
+
+	instID := toLocalSymbol(symbol, okexapi.InstrumentTypeSwap)
+
+	fundingRates, err := e.client.NewGetFundingRateRequest().InstrumentID(instID).Do(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query funding rate of %s: %w", instID, err)
+	}
+
+	if len(fundingRates) != 1 || fundingRates[0].InstrumentID != instID {
+		return nil, fmt.Errorf("unexpected funding rate response of %s: %+v", instID, fundingRates)
+	}
+
+	markPrices, err := e.client.NewGetMarkPriceRequest().
+		InstrumentType(okexapi.InstrumentTypeSwap).
+		InstrumentID(instID).
+		Do(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query mark price of %s: %w", instID, err)
+	}
+
+	if len(markPrices) != 1 || markPrices[0].InstrumentID != instID || markPrices[0].MarkPrice.Sign() <= 0 {
+		return nil, fmt.Errorf("unexpected mark price response of %s: %+v", instID, markPrices)
+	}
+
+	return toGlobalPremiumIndex(fundingRates[0], markPrices[0]), nil
+}
+
 // TransferFuturesAccountAsset is a no-op: spot and swap trade from the same trading account on OKX,
 // so an asset bought on spot is already available to the swap positions, and the other way around.
 //

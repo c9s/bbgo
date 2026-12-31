@@ -121,3 +121,19 @@ func toGlobalFuturesIncome(bill okexapi.Bill) (types.FuturesIncome, error) {
 		TradeID:    bill.TradeId,
 	}, nil
 }
+
+// toGlobalPremiumIndex merges the funding rate and the mark price of the same instrument.
+//
+// Two OKX fields have misleading names:
+//   - fundingTime is the upcoming settlement, nextFundingTime is the one after it
+//   - fundingRate is the predicted rate of the upcoming settlement, which is what Binance reports as
+//     lastFundingRate. settFundingRate is the rate that is already settled.
+func toGlobalPremiumIndex(fundingRate okexapi.FundingRate, markPrice okexapi.MarkPrice) *types.PremiumIndex {
+	return &types.PremiumIndex{
+		Symbol:          toGlobalSymbol(fundingRate.InstrumentID),
+		MarkPrice:       markPrice.MarkPrice,
+		LastFundingRate: fundingRate.FundingRate,
+		NextFundingTime: fundingRate.FundingTime.Time(),
+		Time:            markPrice.Timestamp.Time(),
+	}
+}
