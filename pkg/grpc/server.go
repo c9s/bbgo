@@ -227,6 +227,9 @@ func (s *MarketDataService) Subscribe(request *pb.SubscribeRequest, server pb.Ma
 		exchangeSubscriptions[session.Name] = append(exchangeSubscriptions[session.Name], ss)
 	}
 
+	sender := newMarketDataSender(server.Context(), marketDataBufferSize)
+	defer sender.stop(nil)
+
 	streamPool := map[string]types.Stream{}
 	for sessionName, subs := range exchangeSubscriptions {
 		session, ok := s.Environ.Session(sessionName)
@@ -243,33 +246,27 @@ func (s *MarketDataService) Subscribe(request *pb.SubscribeRequest, server pb.Ma
 		}
 
 		stream.OnMarketTrade(func(trade types.Trade) {
-			if err := server.Send(TransMarketTrade(session, trade)); err != nil {
-				log.WithError(err).Error("grpc stream send error")
-			}
+			sender.push(TransMarketTrade(session, trade))
 		})
-
 		stream.OnBookSnapshot(func(book types.SliceOrderBook) {
-			if err := server.Send(TransBook(session, book, pb.Event_SNAPSHOT)); err != nil {
-				log.WithError(err).Error("grpc stream send error")
-			}
+			sender.push(TransBook(session, book, pb.Event_SNAPSHOT))
 		})
-
 		stream.OnBookUpdate(func(book types.SliceOrderBook) {
-			if err := server.Send(TransBook(session, book, pb.Event_UPDATE)); err != nil {
-				log.WithError(err).Error("grpc stream send error")
-			}
+			sender.push(TransBook(session, book, pb.Event_UPDATE))
 		})
 		stream.OnKLineClosed(func(kline types.KLine) {
-			err := server.Send(TransKLineResponse(session, kline))
-			if err != nil {
-				log.WithError(err).Error("grpc stream send error")
-			}
+			sender.push(TransKLineResponse(session, kline))
 		})
 		streamPool[sessionName] = stream
 	}
 
-	for _, stream := range streamPool {
-		go stream.Connect(server.Context())
+	for sessionName, stream := range streamPool {
+		go func() {
+			// only the first connection is reported, the stream reconnects by itself after that
+			if err := stream.Connect(sender.ctx); err != nil {
+				sender.stop(status.Errorf(codes.Unavailable, "session %s: unable to connect to the market data stream: %v", sessionName, err))
+			}
+		}()
 	}
 
 	defer func() {
@@ -280,9 +277,12 @@ func (s *MarketDataService) Subscribe(request *pb.SubscribeRequest, server pb.Ma
 		}
 	}()
 
-	ctx := server.Context()
-	<-ctx.Done()
-	return ctx.Err()
+	// Send blocks while the client is not reading, and only returns once this
+	// handler does, so it can not run in the handler's goroutine.
+	go sender.run(server.Send)
+
+	<-sender.ctx.Done()
+	return context.Cause(sender.ctx)
 }
 
 func (s *MarketDataService) QueryKLines(ctx context.Context, request *pb.QueryKLinesRequest) (*pb.QueryKLinesResponse, error) {
