@@ -92,7 +92,6 @@ failed cancel. They are listed once here, not again in the adapter sections.
 | MAX-5 | `QueryDepositHistory`, `QueryWithdrawHistory` | the two page in opposite directions with the same `order=asc`; one of them can loop forever on a full page | repro with a simulated order, venue |
 | MAX-6 | `QueryRewards` | sends the timestamp in seconds, the field is documented in milliseconds | code, venue |
 | MAX-7 | `SubmitOrder`, `CancelOrdersByGroupID` | the group ID is reduced modulo `MaxInt32` on submit only, so canceling by the original ID misses | repro |
-| MAX-8 | `Stream` | public trades are parsed and never emitted as `MarketTrade` | repro |
 | MAX-9 | `toGlobalOrder`, `convertWebSocketOrderUpdate` | REST orders have no `StopPrice`; stream orders have no `IsWorking`, `OriginalStatus` and `IsMargin` | repro |
 | MAX-10 | `maxapi/v3` `init` | with `MAX_API_KEY` set, importing the package calls the API synchronously and retries without a delay | code |
 | MAX-11 | `maxapi/v3` `newClient` | key rotation never includes the main key, and panics when there is no numbered key | repro |

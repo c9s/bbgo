@@ -278,6 +278,45 @@ func toGlobalDepositStatus(a v3.DepositState) types.DepositStatus {
 	return types.DepositStatus(a)
 }
 
+// toGlobalMarketTrade converts a public trade of the websocket. MAX sends no
+// trade ID on this channel, so the ID is zero.
+//
+// The trend is the direction of the taker: "up" trades execute at the best ask
+// and "down" trades at the best bid. The "side" of the same trade in the REST
+// API is the opposite, it is the side of the maker.
+func toGlobalMarketTrade(market string, t max.TradeEntry) (types.Trade, error) {
+	var side types.SideType
+	switch t.Trend {
+	case "up":
+		side = types.SideTypeBuy
+	case "down":
+		side = types.SideTypeSell
+	default:
+		return types.Trade{}, fmt.Errorf("unexpected trade trend: %q", t.Trend)
+	}
+
+	price, err := fixedpoint.NewFromString(t.Price)
+	if err != nil {
+		return types.Trade{}, fmt.Errorf("unexpected trade price %q: %w", t.Price, err)
+	}
+
+	quantity, err := fixedpoint.NewFromString(t.Volume)
+	if err != nil {
+		return types.Trade{}, fmt.Errorf("unexpected trade volume %q: %w", t.Volume, err)
+	}
+
+	return types.Trade{
+		Exchange:      types.ExchangeMax,
+		Symbol:        toGlobalSymbol(market),
+		Side:          side,
+		IsBuyer:       side == types.SideTypeBuy,
+		Price:         price,
+		Quantity:      quantity,
+		QuoteQuantity: price.Mul(quantity),
+		Time:          types.Time(t.Time()),
+	}, nil
+}
+
 func convertWebSocketTrade(t max.TradeUpdate) (*types.Trade, error) {
 	// skip trade ID that is the same. however this should not happen
 	var side = toGlobalSideType(t.Side)
