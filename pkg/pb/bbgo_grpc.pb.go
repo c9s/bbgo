@@ -281,7 +281,10 @@ var UserDataService_ServiceDesc = grpc.ServiceDesc{
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type TradingServiceClient interface {
-	// request-response
+	// SubmitOrder submits the orders and retries the failed ones for up to one
+	// minute. The call only fails when no order was created, so always check
+	// SubmitOrderResponse.error too. Use a deadline of more than one minute: when
+	// it expires, the client does not learn which orders were created.
 	SubmitOrder(ctx context.Context, in *SubmitOrderRequest, opts ...grpc.CallOption) (*SubmitOrderResponse, error)
 	CancelOrder(ctx context.Context, in *CancelOrderRequest, opts ...grpc.CallOption) (*CancelOrderResponse, error)
 	QueryOrder(ctx context.Context, in *QueryOrderRequest, opts ...grpc.CallOption) (*QueryOrderResponse, error)
@@ -346,7 +349,10 @@ func (c *tradingServiceClient) QueryTrades(ctx context.Context, in *QueryTradesR
 // All implementations must embed UnimplementedTradingServiceServer
 // for forward compatibility
 type TradingServiceServer interface {
-	// request-response
+	// SubmitOrder submits the orders and retries the failed ones for up to one
+	// minute. The call only fails when no order was created, so always check
+	// SubmitOrderResponse.error too. Use a deadline of more than one minute: when
+	// it expires, the client does not learn which orders were created.
 	SubmitOrder(context.Context, *SubmitOrderRequest) (*SubmitOrderResponse, error)
 	CancelOrder(context.Context, *CancelOrderRequest) (*CancelOrderResponse, error)
 	QueryOrder(context.Context, *QueryOrderRequest) (*QueryOrderResponse, error)

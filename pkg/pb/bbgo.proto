@@ -15,6 +15,11 @@ service UserDataService {
 
 service TradingService {
   // request-response
+
+  // SubmitOrder submits the orders and retries the failed ones for up to one
+  // minute. The call only fails when no order was created, so always check
+  // SubmitOrderResponse.error too. Use a deadline of more than one minute: when
+  // it expires, the client does not learn which orders were created.
   rpc SubmitOrder(SubmitOrderRequest) returns (SubmitOrderResponse) {}
   rpc CancelOrder(CancelOrderRequest) returns (CancelOrderResponse) {}
   rpc QueryOrder(QueryOrderRequest) returns (QueryOrderResponse) {}
@@ -227,7 +232,10 @@ message SubmitOrderRequest {
 
 message SubmitOrderResponse {
   string session = 1;
+  // orders are the created orders, in the order of the request.
   repeated Order orders = 2;
+  // error is set when only some of the orders were created. Its message names
+  // the failed ones by their index in the request, e.g. "submit_orders[1]: ...".
   Error error = 3;
 }
 

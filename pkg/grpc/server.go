@@ -9,6 +9,7 @@ import (
 
 	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
+	"go.uber.org/multierr"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/reflection"
@@ -56,20 +57,33 @@ func (s *TradingService) SubmitOrder(ctx context.Context, request *pb.SubmitOrde
 		}
 	}
 
-	// we will return this error later because some orders could be succeeded
-	createdOrders, _, err := bbgo.BatchRetryPlaceOrder(ctx, session.Exchange, nil, nil, log.StandardLogger(), submitOrders...)
+	createdOrders, orderErrs := placeOrders(ctx, session.Exchange, submitOrders)
 
-	// convert response
-	resp := &pb.SubmitOrderResponse{
-		Session: sessionName,
-		Orders:  nil,
-	}
-
+	resp := &pb.SubmitOrderResponse{Session: sessionName}
 	for _, createdOrder := range createdOrders {
-		resp.Orders = append(resp.Orders, TransOrder(session, createdOrder))
+		if createdOrder != nil {
+			resp.Orders = append(resp.Orders, TransOrder(session, *createdOrder))
+		}
 	}
 
-	return resp, err
+	var err error
+	for i, orderErr := range orderErrs {
+		if orderErr != nil {
+			err = multierr.Append(err, fmt.Errorf("submit_orders[%d]: %w", i, orderErr))
+		}
+	}
+
+	if err != nil {
+		if len(resp.Orders) == 0 {
+			return nil, err
+		}
+
+		// grpc drops the response when an error is returned with it, and the
+		// client has to know about the orders that were created
+		resp.Error = &pb.Error{ErrorMessage: err.Error()}
+	}
+
+	return resp, nil
 }
 
 func (s *TradingService) CancelOrder(ctx context.Context, request *pb.CancelOrderRequest) (*pb.CancelOrderResponse, error) {

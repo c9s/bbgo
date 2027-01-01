@@ -1704,9 +1704,12 @@ type SubmitOrderResponse struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	Session string   `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
-	Orders  []*Order `protobuf:"bytes,2,rep,name=orders,proto3" json:"orders,omitempty"`
-	Error   *Error   `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	Session string `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	// orders are the created orders, in the order of the request.
+	Orders []*Order `protobuf:"bytes,2,rep,name=orders,proto3" json:"orders,omitempty"`
+	// error is set when only some of the orders were created. Its message names
+	// the failed ones by their index in the request, e.g. "submit_orders[1]: ...".
+	Error *Error `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
 }
 
 func (x *SubmitOrderResponse) Reset() {
