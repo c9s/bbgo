@@ -74,6 +74,7 @@ func NewStream(ex *Exchange) *Stream {
 	})
 
 	stream.OnKLineEvent(stream.handleKLineEvent)
+	stream.OnTradeEvent(stream.handlePublicTradeEvent)
 	stream.OnOrderSnapshotEvent(stream.handleOrderSnapshotEvent)
 	stream.OnOrderUpdateEvent(stream.handleOrderUpdateEvent)
 
@@ -236,6 +237,25 @@ func (s *Stream) handleOrderUpdateEvent(e maxapi.OrderUpdateEvent) {
 		}
 
 		s.EmitOrderUpdate(*globalOrder)
+	}
+}
+
+// handlePublicTradeEvent emits the public trades as market trades. The snapshot
+// that follows every subscription is skipped: its trades happened before it, and
+// without a trade ID they can not be told apart from the ones already emitted.
+func (s *Stream) handlePublicTradeEvent(e maxapi.PublicTradeEvent) {
+	if e.Event != "update" {
+		return
+	}
+
+	for _, entry := range e.Trades {
+		trade, err := toGlobalMarketTrade(e.Market, entry)
+		if err != nil {
+			log.WithError(err).Errorf("failed to convert public trade: %+v", entry)
+			continue
+		}
+
+		s.EmitMarketTrade(trade)
 	}
 }
 
