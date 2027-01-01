@@ -165,7 +165,48 @@ func TransSideEffect(sideEffect types.MarginOrderSideEffectType) pb.SideEffect {
 	return pb.SideEffect_NO_SIDE_EFFECT
 }
 
+// validateSubmitOrders returns an error if any order holds a value that
+// ToSubmitOrders can not convert faithfully. The converters fall back to a
+// default for the values they do not know, which is not acceptable for an order
+// that is about to be placed: a stop order would be sent as a plain limit order.
+func validateSubmitOrders(pbOrders []*pb.SubmitOrder) error {
+	for i, o := range pbOrders {
+		switch o.Side {
+		case pb.Side_BUY, pb.Side_SELL:
+		default:
+			return fmt.Errorf("submit_orders[%d]: unsupported side: %s", i, o.Side)
+		}
+
+		switch o.OrderType {
+		case pb.OrderType_MARKET, pb.OrderType_LIMIT:
+		default:
+			return fmt.Errorf("submit_orders[%d]: unsupported order type: %s", i, o.OrderType)
+		}
+
+		if _, ok := pb.TimeInForce_name[int32(o.TimeInForce)]; !ok {
+			return fmt.Errorf("submit_orders[%d]: unsupported time in force: %s", i, o.TimeInForce)
+		}
+
+		if _, ok := pb.SideEffect_name[int32(o.SideEffect)]; !ok {
+			return fmt.Errorf("submit_orders[%d]: unsupported side effect: %s", i, o.SideEffect)
+		}
+
+		for _, f := range []struct{ name, value string }{
+			{"price", o.Price},
+			{"quantity", o.Quantity},
+			{"stop_price", o.StopPrice},
+		} {
+			if _, err := fixedpoint.NewFromString(f.value); err != nil {
+				return fmt.Errorf("submit_orders[%d]: invalid %s %q: %w", i, f.name, f.value, err)
+			}
+		}
+	}
+
+	return nil
+}
+
 // ToSubmitOrders converts protobuf submit orders into types.SubmitOrder values.
+// It panics if a price or a quantity is not a number.
 func ToSubmitOrders(pbOrders []*pb.SubmitOrder) (submitOrders []types.SubmitOrder) {
 	for _, pbOrder := range pbOrders {
 		submitOrders = append(submitOrders, types.SubmitOrder{
