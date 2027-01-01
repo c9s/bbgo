@@ -46,6 +46,16 @@ type Stream struct {
 	fundingOfferSnapshotEventCallbacks []func(e *bfxapi.FundingOfferSnapshotEvent)
 	fundingOfferUpdateEventCallbacks   []func(e *bfxapi.FundingOfferUpdateEvent)
 
+	// the loans are the funding not used in a position, the credits are the funding used in a position
+	fundingLoanSnapshotEventCallbacks   []func(e *bfxapi.FundingLoanSnapshotEvent)
+	fundingLoanUpdateEventCallbacks     []func(e *bfxapi.FundingLoanUpdateEvent)
+	fundingCreditSnapshotEventCallbacks []func(e *bfxapi.FundingCreditSnapshotEvent)
+	fundingCreditUpdateEventCallbacks   []func(e *bfxapi.FundingCreditUpdateEvent)
+
+	fundingTradeUpdateEventCallbacks []func(e *bfxapi.FundingTradeUpdateEvent)
+	fundingInfoEventCallbacks        []func(e *bfxapi.FundingInfoEvent)
+	fundingTickerEventCallbacks      []func(e *bfxapi.FundingTickerEvent)
+
 	walletSnapshotEventCallbacks   []func(e *bfxapi.WalletSnapshotEvent)
 	walletUpdateEventCallbacks     []func(e *bfxapi.Wallet)
 	positionSnapshotEventCallbacks []func(e *bfxapi.UserPositionSnapshotEvent)
@@ -393,6 +403,27 @@ func (s *Stream) dispatchEvent(e interface{}) {
 
 	case *bfxapi.FundingOfferUpdateEvent:
 		s.EmitFundingOfferUpdateEvent(evt)
+
+	case *bfxapi.FundingLoanSnapshotEvent:
+		s.EmitFundingLoanSnapshotEvent(evt)
+
+	case *bfxapi.FundingLoanUpdateEvent:
+		s.EmitFundingLoanUpdateEvent(evt)
+
+	case *bfxapi.FundingCreditSnapshotEvent:
+		s.EmitFundingCreditSnapshotEvent(evt)
+
+	case *bfxapi.FundingCreditUpdateEvent:
+		s.EmitFundingCreditUpdateEvent(evt)
+
+	case *bfxapi.FundingTradeUpdateEvent:
+		s.EmitFundingTradeUpdateEvent(evt)
+
+	case *bfxapi.FundingInfoEvent:
+		s.EmitFundingInfoEvent(evt)
+
+	case *bfxapi.FundingTickerEvent:
+		s.EmitFundingTickerEvent(evt)
 
 	default:
 		s.logger.Warnf("unhandled %T event: %+v", evt, evt)

@@ -117,8 +117,7 @@ type FundingTrade struct {
 	Amount    fixedpoint.Value
 	Rate      fixedpoint.Value
 	Period    int
-
-	_ any
+	Maker     *int // 1 if the offer was the maker, otherwise null
 }
 
 // UnmarshalJSON parses the JSON array into the FundingTrade struct fields.
@@ -135,11 +134,14 @@ const (
 	FundingSideBorrower FundingSide = -1
 )
 
-// fundingLoanFields is the number of the fields that the loans and the credits have in common
-const fundingLoanFields = 21
+// the credits have one more field than the loans, the position pair
+const (
+	fundingLoanFields   = 21
+	fundingCreditFields = 22
+)
 
 // FundingLoan is an entry of the funding loans or the funding credits, active or closed. Both have the same fields,
-// except that a credit ends with the pair of the position that uses the funding, which is not parsed.
+// except that a credit ends with the pair of the position that uses the funding.
 type FundingLoan struct {
 	ID        int64
 	Symbol    string
@@ -161,8 +163,10 @@ type FundingLoan struct {
 	Hidden       *boolint.Value
 	_            any
 	Renew        *boolint.Value
-	_            any
+	RateReal     *fixedpoint.Value // the calculated rate of the FRR based funding, null for a fixed rate
 	NoClose      *boolint.Value
+
+	PositionPair string // the pair of the position that uses the funding, empty for a loan
 }
 
 // UnmarshalJSON parses the JSON array into the FundingLoan struct fields.
@@ -172,6 +176,10 @@ func (l *FundingLoan) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	// drop the position pair of a credit, otherwise it's logged as an extra element
-	return parseRawArray(raws[:min(len(raws), fundingLoanFields)], l, 0)
+	if len(raws) == fundingLoanFields {
+		raws = append(raws, json.RawMessage("null")) // a loan has no position pair
+	}
+
+	// drop the fields added in the future, otherwise they're logged for every entry
+	return parseRawArray(raws[:min(len(raws), fundingCreditFields)], l, 0)
 }

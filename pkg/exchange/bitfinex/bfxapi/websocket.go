@@ -460,11 +460,37 @@ func (p *Parser) parseArrayMessage(message []byte) (interface{}, error) {
 		case StreamFundingOfferNew, StreamFundingOfferUpdate, StreamFundingOfferCancel:
 			return parseFundingOfferUpdate(arr[2])
 
-		case StreamFundingCreditSnapshot, StreamFundingCreditNew, StreamFundingCreditUpdate, StreamFundingCreditClose:
-			return nil, nil
+		case StreamFundingCreditSnapshot:
+			credits, err := parseFundingLoanSnapshot(arr[2])
+			if err != nil {
+				return nil, err
+			}
 
-		case StreamFundingLoanSnapshot, StreamFundingLoanNew, StreamFundingLoanUpdate, StreamFundingLoanClose:
-			return nil, nil
+			return &FundingCreditSnapshotEvent{Credits: credits}, nil
+
+		case StreamFundingCreditNew, StreamFundingCreditUpdate, StreamFundingCreditClose:
+			event := &FundingCreditUpdateEvent{Type: StreamName(streamName)}
+			if err := json.Unmarshal(arr[2], &event.Credit); err != nil {
+				return nil, fmt.Errorf("failed to parse funding credit update: %w", err)
+			}
+
+			return event, nil
+
+		case StreamFundingLoanSnapshot:
+			loans, err := parseFundingLoanSnapshot(arr[2])
+			if err != nil {
+				return nil, err
+			}
+
+			return &FundingLoanSnapshotEvent{Loans: loans}, nil
+
+		case StreamFundingLoanNew, StreamFundingLoanUpdate, StreamFundingLoanClose:
+			event := &FundingLoanUpdateEvent{Type: StreamName(streamName)}
+			if err := json.Unmarshal(arr[2], &event.Loan); err != nil {
+				return nil, fmt.Errorf("failed to parse funding loan update: %w", err)
+			}
+
+			return event, nil
 
 		case StreamWalletSnapshot:
 			return parseWalletSnapshot(arr[2])
@@ -481,7 +507,12 @@ func (p *Parser) parseArrayMessage(message []byte) (interface{}, error) {
 			return parseFundingInfoEvent(arr[2])
 
 		case StreamFundingTradeExecuted, StreamFundingTradeUpdate:
-			return nil, nil
+			event := &FundingTradeUpdateEvent{Type: StreamName(streamName)}
+			if err := json.Unmarshal(arr[2], &event.Trade); err != nil {
+				return nil, fmt.Errorf("failed to parse funding trade update: %w", err)
+			}
+
+			return event, nil
 
 		case StreamNotification:
 			return nil, nil
@@ -541,7 +572,8 @@ func parseTickerEvent(channelID int64, payload json.RawMessage) (interface{}, er
 	// funding ticker event has more than 10 fields (usually 17)
 	if len(data) >= 15 {
 		evt := &FundingTickerEvent{ChannelID: channelID}
-		if err := parseRawArray(data, evt, 1); err != nil {
+		// drop the undocumented trailing fields, otherwise they're logged for every ticker
+		if err := parseRawArray(data[:min(len(data), fundingTickerFields)], evt, 1); err != nil {
 			return nil, fmt.Errorf("failed to parse funding ticker event: %w", err)
 		}
 		return evt, nil
@@ -1119,6 +1151,56 @@ func parseFundingOfferSnapshot(arrJson json.RawMessage) (*FundingOfferSnapshotEv
 	}
 
 	return snapshot, nil
+}
+
+// FundingLoanSnapshotEvent has the active loans, the funding that is not used in a position.
+type FundingLoanSnapshotEvent struct {
+	Loans []FundingLoan
+}
+
+// FundingLoanUpdateEvent is a new, updated or closed funding loan.
+type FundingLoanUpdateEvent struct {
+	Type StreamName // StreamFundingLoanNew, StreamFundingLoanUpdate or StreamFundingLoanClose
+	Loan FundingLoan
+}
+
+// FundingCreditSnapshotEvent has the active credits, the funding that is used in a position.
+type FundingCreditSnapshotEvent struct {
+	Credits []FundingLoan
+}
+
+// FundingCreditUpdateEvent is a new, updated or closed funding credit.
+type FundingCreditUpdateEvent struct {
+	Type   StreamName // StreamFundingCreditNew, StreamFundingCreditUpdate or StreamFundingCreditClose
+	Credit FundingLoan
+}
+
+// FundingTradeUpdateEvent is a fill of a funding offer of the user. The executed and the update
+// events of a fill carry the same trade ID, handle only one of the types to count a fill once.
+type FundingTradeUpdateEvent struct {
+	Type  StreamName // StreamFundingTradeExecuted or StreamFundingTradeUpdate
+	Trade FundingTrade
+}
+
+// parseFundingLoanSnapshot parses the snapshot of the funding loans or the funding credits.
+func parseFundingLoanSnapshot(arrJson json.RawMessage) ([]FundingLoan, error) {
+	var entries []json.RawMessage
+	if err := json.Unmarshal(arrJson, &entries); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal funding loan snapshot array: %w", err)
+	}
+
+	loans := make([]FundingLoan, 0, len(entries))
+	for _, entry := range entries {
+		var loan FundingLoan
+		if err := json.Unmarshal(entry, &loan); err != nil {
+			log.WithError(err).Warnf("failed to parse funding loan fields: %s", entry)
+			continue
+		}
+
+		loans = append(loans, loan)
+	}
+
+	return loans, nil
 }
 
 // FundingInfo represents the inner funding info array.
