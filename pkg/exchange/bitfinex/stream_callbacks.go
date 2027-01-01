@@ -166,6 +166,76 @@ func (s *Stream) EmitFundingOfferUpdateEvent(e *bfxapi.FundingOfferUpdateEvent) 
 	}
 }
 
+func (s *Stream) OnFundingLoanSnapshotEvent(cb func(e *bfxapi.FundingLoanSnapshotEvent)) {
+	s.fundingLoanSnapshotEventCallbacks = append(s.fundingLoanSnapshotEventCallbacks, cb)
+}
+
+func (s *Stream) EmitFundingLoanSnapshotEvent(e *bfxapi.FundingLoanSnapshotEvent) {
+	for _, cb := range s.fundingLoanSnapshotEventCallbacks {
+		cb(e)
+	}
+}
+
+func (s *Stream) OnFundingLoanUpdateEvent(cb func(e *bfxapi.FundingLoanUpdateEvent)) {
+	s.fundingLoanUpdateEventCallbacks = append(s.fundingLoanUpdateEventCallbacks, cb)
+}
+
+func (s *Stream) EmitFundingLoanUpdateEvent(e *bfxapi.FundingLoanUpdateEvent) {
+	for _, cb := range s.fundingLoanUpdateEventCallbacks {
+		cb(e)
+	}
+}
+
+func (s *Stream) OnFundingCreditSnapshotEvent(cb func(e *bfxapi.FundingCreditSnapshotEvent)) {
+	s.fundingCreditSnapshotEventCallbacks = append(s.fundingCreditSnapshotEventCallbacks, cb)
+}
+
+func (s *Stream) EmitFundingCreditSnapshotEvent(e *bfxapi.FundingCreditSnapshotEvent) {
+	for _, cb := range s.fundingCreditSnapshotEventCallbacks {
+		cb(e)
+	}
+}
+
+func (s *Stream) OnFundingCreditUpdateEvent(cb func(e *bfxapi.FundingCreditUpdateEvent)) {
+	s.fundingCreditUpdateEventCallbacks = append(s.fundingCreditUpdateEventCallbacks, cb)
+}
+
+func (s *Stream) EmitFundingCreditUpdateEvent(e *bfxapi.FundingCreditUpdateEvent) {
+	for _, cb := range s.fundingCreditUpdateEventCallbacks {
+		cb(e)
+	}
+}
+
+func (s *Stream) OnFundingTradeUpdateEvent(cb func(e *bfxapi.FundingTradeUpdateEvent)) {
+	s.fundingTradeUpdateEventCallbacks = append(s.fundingTradeUpdateEventCallbacks, cb)
+}
+
+func (s *Stream) EmitFundingTradeUpdateEvent(e *bfxapi.FundingTradeUpdateEvent) {
+	for _, cb := range s.fundingTradeUpdateEventCallbacks {
+		cb(e)
+	}
+}
+
+func (s *Stream) OnFundingInfoEvent(cb func(e *bfxapi.FundingInfoEvent)) {
+	s.fundingInfoEventCallbacks = append(s.fundingInfoEventCallbacks, cb)
+}
+
+func (s *Stream) EmitFundingInfoEvent(e *bfxapi.FundingInfoEvent) {
+	for _, cb := range s.fundingInfoEventCallbacks {
+		cb(e)
+	}
+}
+
+func (s *Stream) OnFundingTickerEvent(cb func(e *bfxapi.FundingTickerEvent)) {
+	s.fundingTickerEventCallbacks = append(s.fundingTickerEventCallbacks, cb)
+}
+
+func (s *Stream) EmitFundingTickerEvent(e *bfxapi.FundingTickerEvent) {
+	for _, cb := range s.fundingTickerEventCallbacks {
+		cb(e)
+	}
+}
+
 func (s *Stream) OnWalletSnapshotEvent(cb func(e *bfxapi.WalletSnapshotEvent)) {
 	s.walletSnapshotEventCallbacks = append(s.walletSnapshotEventCallbacks, cb)
 }
