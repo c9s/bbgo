@@ -19,9 +19,8 @@ import (
 	"github.com/c9s/bbgo/pkg/types"
 )
 
-// TradingService submits and cancels orders. QueryOrder, QueryOrders and
-// QueryTrades are not implemented yet: the embedded
-// UnimplementedTradingServiceServer answers them with codes.Unimplemented.
+// TradingService submits and cancels orders. The queries of orders and trades
+// are in UserDataService.
 type TradingService struct {
 	Config  *bbgo.Config
 	Environ *bbgo.Environment
@@ -120,6 +119,8 @@ func (s *TradingService) CancelOrder(ctx context.Context, request *pb.CancelOrde
 	return &pb.CancelOrderResponse{}, nil
 }
 
+// UserDataService streams and queries the orders, trades and balances of a
+// session. The queries are in user_data_query.go.
 type UserDataService struct {
 	Config  *bbgo.Config
 	Environ *bbgo.Environment
