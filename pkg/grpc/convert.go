@@ -3,6 +3,7 @@ package grpc
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	log "github.com/sirupsen/logrus"
 
@@ -26,7 +27,9 @@ func ToSubscriptions(sub *pb.Subscription) (types.Subscription, error) {
 			Symbol:  sub.Symbol,
 			Channel: types.BookChannel,
 			Options: types.SubscribeOptions{
-				Depth: types.Depth(sub.Depth),
+				// the exchanges compare with the upper case constants and silently
+				// use their default depth for a value they do not know
+				Depth: types.Depth(strings.ToUpper(sub.Depth)),
 			},
 		}, nil
 

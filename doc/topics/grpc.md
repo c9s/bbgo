@@ -46,9 +46,21 @@ bbgo@localhost:6688> desc QueryKLinesRequest
 You can send the request via evans:
 
 ```shell
-evans -r cli call --file evans/userDataService/subscribe.json  bbgo.UserDataService.Subscribe
-evans -r cli call --file evans/marketDataService/subscribe_kline.json  bbgo.MarketDataService.Subscribe
+evans --port 50051 -r cli call --file evans/userDataService/subscribe_kucoin.json  bbgo.UserDataService.Subscribe
+evans --port 50051 -r cli call --file evans/marketDataService/subscribe_kline_kucoin.json  bbgo.MarketDataService.Subscribe
 ```
+
+## Subscribing to market data
+
+`MarketDataService.Subscribe` streams the `BOOK`, `TRADE` and `KLINE` channels (closed klines only).
+
+- `exchange` is the session name in your `bbgo.yaml`, not the exchange name.
+- Every call opens its own connection to the exchange. To change the subscriptions, call it again.
+- Replace the local order book on every `SNAPSHOT` event and apply the `UPDATE` events to it. A new
+  snapshot can arrive at any time, e.g. after bbgo reconnected to the exchange.
+- The call ends with `UNAVAILABLE` if bbgo can not connect to the exchange, and with
+  `RESOURCE_EXHAUSTED` if the client reads too slowly. Events are never skipped, so subscribe again
+  and start from the new snapshot.
 
 
 
