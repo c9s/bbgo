@@ -169,6 +169,14 @@ var MarketDataService_ServiceDesc = grpc.ServiceDesc{
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type UserDataServiceClient interface {
 	Subscribe(ctx context.Context, in *UserDataRequest, opts ...grpc.CallOption) (UserDataService_SubscribeClient, error)
+	// The queries below ask the exchange of the session directly, not the
+	// database. They answer UNIMPLEMENTED when the exchange does not support the
+	// query, and only return what the exchange returns to one request: they do
+	// not page.
+	QueryOrder(ctx context.Context, in *QueryOrderRequest, opts ...grpc.CallOption) (*QueryOrderResponse, error)
+	QueryOpenOrders(ctx context.Context, in *QueryOpenOrdersRequest, opts ...grpc.CallOption) (*QueryOpenOrdersResponse, error)
+	QueryClosedOrders(ctx context.Context, in *QueryClosedOrdersRequest, opts ...grpc.CallOption) (*QueryClosedOrdersResponse, error)
+	QueryTrades(ctx context.Context, in *QueryTradesRequest, opts ...grpc.CallOption) (*QueryTradesResponse, error)
 }
 
 type userDataServiceClient struct {
@@ -211,11 +219,55 @@ func (x *userDataServiceSubscribeClient) Recv() (*UserData, error) {
 	return m, nil
 }
 
+func (c *userDataServiceClient) QueryOrder(ctx context.Context, in *QueryOrderRequest, opts ...grpc.CallOption) (*QueryOrderResponse, error) {
+	out := new(QueryOrderResponse)
+	err := c.cc.Invoke(ctx, "/bbgo.UserDataService/QueryOrder", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *userDataServiceClient) QueryOpenOrders(ctx context.Context, in *QueryOpenOrdersRequest, opts ...grpc.CallOption) (*QueryOpenOrdersResponse, error) {
+	out := new(QueryOpenOrdersResponse)
+	err := c.cc.Invoke(ctx, "/bbgo.UserDataService/QueryOpenOrders", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *userDataServiceClient) QueryClosedOrders(ctx context.Context, in *QueryClosedOrdersRequest, opts ...grpc.CallOption) (*QueryClosedOrdersResponse, error) {
+	out := new(QueryClosedOrdersResponse)
+	err := c.cc.Invoke(ctx, "/bbgo.UserDataService/QueryClosedOrders", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *userDataServiceClient) QueryTrades(ctx context.Context, in *QueryTradesRequest, opts ...grpc.CallOption) (*QueryTradesResponse, error) {
+	out := new(QueryTradesResponse)
+	err := c.cc.Invoke(ctx, "/bbgo.UserDataService/QueryTrades", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // UserDataServiceServer is the server API for UserDataService service.
 // All implementations must embed UnimplementedUserDataServiceServer
 // for forward compatibility
 type UserDataServiceServer interface {
 	Subscribe(*UserDataRequest, UserDataService_SubscribeServer) error
+	// The queries below ask the exchange of the session directly, not the
+	// database. They answer UNIMPLEMENTED when the exchange does not support the
+	// query, and only return what the exchange returns to one request: they do
+	// not page.
+	QueryOrder(context.Context, *QueryOrderRequest) (*QueryOrderResponse, error)
+	QueryOpenOrders(context.Context, *QueryOpenOrdersRequest) (*QueryOpenOrdersResponse, error)
+	QueryClosedOrders(context.Context, *QueryClosedOrdersRequest) (*QueryClosedOrdersResponse, error)
+	QueryTrades(context.Context, *QueryTradesRequest) (*QueryTradesResponse, error)
 	mustEmbedUnimplementedUserDataServiceServer()
 }
 
@@ -225,6 +277,18 @@ type UnimplementedUserDataServiceServer struct {
 
 func (UnimplementedUserDataServiceServer) Subscribe(*UserDataRequest, UserDataService_SubscribeServer) error {
 	return status.Errorf(codes.Unimplemented, "method Subscribe not implemented")
+}
+func (UnimplementedUserDataServiceServer) QueryOrder(context.Context, *QueryOrderRequest) (*QueryOrderResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method QueryOrder not implemented")
+}
+func (UnimplementedUserDataServiceServer) QueryOpenOrders(context.Context, *QueryOpenOrdersRequest) (*QueryOpenOrdersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method QueryOpenOrders not implemented")
+}
+func (UnimplementedUserDataServiceServer) QueryClosedOrders(context.Context, *QueryClosedOrdersRequest) (*QueryClosedOrdersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method QueryClosedOrders not implemented")
+}
+func (UnimplementedUserDataServiceServer) QueryTrades(context.Context, *QueryTradesRequest) (*QueryTradesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method QueryTrades not implemented")
 }
 func (UnimplementedUserDataServiceServer) mustEmbedUnimplementedUserDataServiceServer() {}
 
@@ -260,13 +324,102 @@ func (x *userDataServiceSubscribeServer) Send(m *UserData) error {
 	return x.ServerStream.SendMsg(m)
 }
 
+func _UserDataService_QueryOrder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryOrderRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserDataServiceServer).QueryOrder(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/bbgo.UserDataService/QueryOrder",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserDataServiceServer).QueryOrder(ctx, req.(*QueryOrderRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UserDataService_QueryOpenOrders_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryOpenOrdersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserDataServiceServer).QueryOpenOrders(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/bbgo.UserDataService/QueryOpenOrders",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserDataServiceServer).QueryOpenOrders(ctx, req.(*QueryOpenOrdersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UserDataService_QueryClosedOrders_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryClosedOrdersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserDataServiceServer).QueryClosedOrders(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/bbgo.UserDataService/QueryClosedOrders",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserDataServiceServer).QueryClosedOrders(ctx, req.(*QueryClosedOrdersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _UserDataService_QueryTrades_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryTradesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserDataServiceServer).QueryTrades(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/bbgo.UserDataService/QueryTrades",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserDataServiceServer).QueryTrades(ctx, req.(*QueryTradesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // UserDataService_ServiceDesc is the grpc.ServiceDesc for UserDataService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
 var UserDataService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "bbgo.UserDataService",
 	HandlerType: (*UserDataServiceServer)(nil),
-	Methods:     []grpc.MethodDesc{},
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "QueryOrder",
+			Handler:    _UserDataService_QueryOrder_Handler,
+		},
+		{
+			MethodName: "QueryOpenOrders",
+			Handler:    _UserDataService_QueryOpenOrders_Handler,
+		},
+		{
+			MethodName: "QueryClosedOrders",
+			Handler:    _UserDataService_QueryClosedOrders_Handler,
+		},
+		{
+			MethodName: "QueryTrades",
+			Handler:    _UserDataService_QueryTrades_Handler,
+		},
+	},
 	Streams: []grpc.StreamDesc{
 		{
 			StreamName:    "Subscribe",
@@ -284,9 +437,6 @@ type TradingServiceClient interface {
 	// request-response
 	SubmitOrder(ctx context.Context, in *SubmitOrderRequest, opts ...grpc.CallOption) (*SubmitOrderResponse, error)
 	CancelOrder(ctx context.Context, in *CancelOrderRequest, opts ...grpc.CallOption) (*CancelOrderResponse, error)
-	QueryOrder(ctx context.Context, in *QueryOrderRequest, opts ...grpc.CallOption) (*QueryOrderResponse, error)
-	QueryOrders(ctx context.Context, in *QueryOrdersRequest, opts ...grpc.CallOption) (*QueryOrdersResponse, error)
-	QueryTrades(ctx context.Context, in *QueryTradesRequest, opts ...grpc.CallOption) (*QueryTradesResponse, error)
 }
 
 type tradingServiceClient struct {
@@ -315,33 +465,6 @@ func (c *tradingServiceClient) CancelOrder(ctx context.Context, in *CancelOrderR
 	return out, nil
 }
 
-func (c *tradingServiceClient) QueryOrder(ctx context.Context, in *QueryOrderRequest, opts ...grpc.CallOption) (*QueryOrderResponse, error) {
-	out := new(QueryOrderResponse)
-	err := c.cc.Invoke(ctx, "/bbgo.TradingService/QueryOrder", in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *tradingServiceClient) QueryOrders(ctx context.Context, in *QueryOrdersRequest, opts ...grpc.CallOption) (*QueryOrdersResponse, error) {
-	out := new(QueryOrdersResponse)
-	err := c.cc.Invoke(ctx, "/bbgo.TradingService/QueryOrders", in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *tradingServiceClient) QueryTrades(ctx context.Context, in *QueryTradesRequest, opts ...grpc.CallOption) (*QueryTradesResponse, error) {
-	out := new(QueryTradesResponse)
-	err := c.cc.Invoke(ctx, "/bbgo.TradingService/QueryTrades", in, out, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // TradingServiceServer is the server API for TradingService service.
 // All implementations must embed UnimplementedTradingServiceServer
 // for forward compatibility
@@ -349,9 +472,6 @@ type TradingServiceServer interface {
 	// request-response
 	SubmitOrder(context.Context, *SubmitOrderRequest) (*SubmitOrderResponse, error)
 	CancelOrder(context.Context, *CancelOrderRequest) (*CancelOrderResponse, error)
-	QueryOrder(context.Context, *QueryOrderRequest) (*QueryOrderResponse, error)
-	QueryOrders(context.Context, *QueryOrdersRequest) (*QueryOrdersResponse, error)
-	QueryTrades(context.Context, *QueryTradesRequest) (*QueryTradesResponse, error)
 	mustEmbedUnimplementedTradingServiceServer()
 }
 
@@ -364,15 +484,6 @@ func (UnimplementedTradingServiceServer) SubmitOrder(context.Context, *SubmitOrd
 }
 func (UnimplementedTradingServiceServer) CancelOrder(context.Context, *CancelOrderRequest) (*CancelOrderResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method CancelOrder not implemented")
-}
-func (UnimplementedTradingServiceServer) QueryOrder(context.Context, *QueryOrderRequest) (*QueryOrderResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method QueryOrder not implemented")
-}
-func (UnimplementedTradingServiceServer) QueryOrders(context.Context, *QueryOrdersRequest) (*QueryOrdersResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method QueryOrders not implemented")
-}
-func (UnimplementedTradingServiceServer) QueryTrades(context.Context, *QueryTradesRequest) (*QueryTradesResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method QueryTrades not implemented")
 }
 func (UnimplementedTradingServiceServer) mustEmbedUnimplementedTradingServiceServer() {}
 
@@ -423,60 +534,6 @@ func _TradingService_CancelOrder_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
-func _TradingService_QueryOrder_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryOrderRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(TradingServiceServer).QueryOrder(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: "/bbgo.TradingService/QueryOrder",
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(TradingServiceServer).QueryOrder(ctx, req.(*QueryOrderRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _TradingService_QueryOrders_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryOrdersRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(TradingServiceServer).QueryOrders(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: "/bbgo.TradingService/QueryOrders",
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(TradingServiceServer).QueryOrders(ctx, req.(*QueryOrdersRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _TradingService_QueryTrades_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(QueryTradesRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(TradingServiceServer).QueryTrades(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: "/bbgo.TradingService/QueryTrades",
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(TradingServiceServer).QueryTrades(ctx, req.(*QueryTradesRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // TradingService_ServiceDesc is the grpc.ServiceDesc for TradingService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -491,18 +548,6 @@ var TradingService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CancelOrder",
 			Handler:    _TradingService_CancelOrder_Handler,
-		},
-		{
-			MethodName: "QueryOrder",
-			Handler:    _TradingService_QueryOrder_Handler,
-		},
-		{
-			MethodName: "QueryOrders",
-			Handler:    _TradingService_QueryOrders_Handler,
-		},
-		{
-			MethodName: "QueryTrades",
-			Handler:    _TradingService_QueryTrades_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

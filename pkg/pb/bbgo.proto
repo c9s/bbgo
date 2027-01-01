@@ -11,15 +11,21 @@ service MarketDataService {
 
 service UserDataService {
   rpc Subscribe(UserDataRequest) returns (stream UserData) {}
+
+  // The queries below ask the exchange of the session directly, not the
+  // database. They answer UNIMPLEMENTED when the exchange does not support the
+  // query, and only return what the exchange returns to one request: they do
+  // not page.
+  rpc QueryOrder(QueryOrderRequest) returns (QueryOrderResponse) {}
+  rpc QueryOpenOrders(QueryOpenOrdersRequest) returns (QueryOpenOrdersResponse) {}
+  rpc QueryClosedOrders(QueryClosedOrdersRequest) returns (QueryClosedOrdersResponse) {}
+  rpc QueryTrades(QueryTradesRequest) returns (QueryTradesResponse) {}
 }
 
 service TradingService {
   // request-response
   rpc SubmitOrder(SubmitOrderRequest) returns (SubmitOrderResponse) {}
   rpc CancelOrder(CancelOrderRequest) returns (CancelOrderResponse) {}
-  rpc QueryOrder(QueryOrderRequest) returns (QueryOrderResponse) {}
-  rpc QueryOrders(QueryOrdersRequest) returns (QueryOrdersResponse) {}
-  rpc QueryTrades(QueryTradesRequest) returns (QueryTradesResponse) {}
 }
 
 // CoreRPCService lets a caller discover and invoke methods bbgo has
@@ -245,50 +251,61 @@ message CancelOrderResponse {
   Error error = 2;
 }
 
+// Exactly one of id and client_order_id is required.
 message QueryOrderRequest {
   string session = 1;
+  // id is Order.id, or Order.uuid for the exchanges that set it.
   string id = 2;
   string client_order_id = 3;
+  // symbol is required by most exchanges.
+  string symbol = 4;
 }
 
 message QueryOrderResponse {
   Order order = 1;
-  Error error = 2;
 }
 
-message QueryOrdersRequest {
+message QueryOpenOrdersRequest {
   string session = 1;
   string symbol = 2;
-  repeated string state = 3;
-  string order_by = 4;
-  int64 group_id = 5;
-  bool pagination = 6;
-  int64 page = 7;
-  int64 limit = 8;
-  int64 offset = 9;
 }
 
-message QueryOrdersResponse {
+message QueryOpenOrdersResponse {
   repeated Order orders = 1;
-  Error error = 2;
 }
 
-message QueryTradesRequest {
-  string exchange = 1;
+// To read a long history, query it in ranges shorter than 24 hours. Exchanges
+// limit the range and the number of records differently, and some silently
+// return only a part of a longer range.
+message QueryClosedOrdersRequest {
+  string session = 1;
   string symbol = 2;
-  int64 timestamp = 3;
-  int64 from = 4;
-  int64 to = 5;
-  string order_by = 6;
-  bool pagination = 7;
-  int64 page = 8;
-  int64 limit = 9;
-  int64 offset = 10;
+  int64 start_time = 3;  // required, unix time in milliseconds
+  int64 end_time = 4;    // unix time in milliseconds, defaults to now
+  // last_order_id is where to continue from. Exchanges may ignore it, or
+  // return that order again, so deduplicate the orders by their id.
+  uint64 last_order_id = 5;
+}
+
+message QueryClosedOrdersResponse {
+  repeated Order orders = 1;
+}
+
+// See QueryClosedOrdersRequest on how to read a long history.
+message QueryTradesRequest {
+  string session = 1;
+  string symbol = 2;
+  int64 start_time = 3;  // unix time in milliseconds
+  int64 end_time = 4;    // unix time in milliseconds, requires start_time
+  // last_trade_id is where to continue from. Exchanges may ignore it, above all
+  // when start_time is set, or return that trade again, so deduplicate the
+  // trades by their id and side.
+  uint64 last_trade_id = 5;
+  int64 limit = 6;  // defaults to the limit of the exchange
 }
 
 message QueryTradesResponse {
   repeated Trade trades = 1;
-  Error error = 2;
 }
 
 message QueryKLinesRequest {

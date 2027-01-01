@@ -56,7 +56,7 @@ func TestSideEffectConversion(t *testing.T) {
 func TestToSubmitOrders(t *testing.T) {
 	orders := ToSubmitOrders([]*pb.SubmitOrder{
 		{
-			Symbol:      "BTCUSDT",
+			Symbol:      testSymbol,
 			Side:        pb.Side_SELL,
 			OrderType:   pb.OrderType_LIMIT,
 			Price:       "100",
@@ -93,7 +93,7 @@ func TestTransOrder(t *testing.T) {
 
 	order := types.Order{
 		SubmitOrder: types.SubmitOrder{
-			Symbol:           "BTCUSDT",
+			Symbol:           testSymbol,
 			Side:             types.SideTypeBuy,
 			Type:             types.OrderTypeLimit,
 			Price:            Number(100),
@@ -132,7 +132,7 @@ func TestTransTrade(t *testing.T) {
 		OrderID:       42,
 		OrderUUID:     "order-uuid",
 		Exchange:      types.ExchangeBinance,
-		Symbol:        "BTCUSDT",
+		Symbol:        testSymbol,
 		Side:          types.SideTypeSell,
 		Price:         Number(100),
 		Quantity:      Number(2),
@@ -157,7 +157,7 @@ func TestTransMarketTrade(t *testing.T) {
 	marketData := TransMarketTrade(session, types.Trade{
 		ID:            7,
 		Exchange:      types.ExchangeBinance,
-		Symbol:        "BTCUSDT",
+		Symbol:        testSymbol,
 		Side:          types.SideTypeBuy,
 		Price:         Number(100),
 		Quantity:      Number(2),

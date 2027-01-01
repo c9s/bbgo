@@ -67,20 +67,6 @@ func newTradingTest(t *testing.T) (pb.TradingServiceClient, *mocks.MockExchange)
 	return pb.NewTradingServiceClient(dialServer(t, &Server{Environ: environ})), ex
 }
 
-func TestTradingService_QueryIsUnimplemented(t *testing.T) {
-	client, _ := newTradingTest(t)
-	ctx := context.Background()
-
-	_, err := client.QueryOrder(ctx, &pb.QueryOrderRequest{})
-	assert.Equal(t, codes.Unimplemented, status.Code(err))
-
-	_, err = client.QueryOrders(ctx, &pb.QueryOrdersRequest{})
-	assert.Equal(t, codes.Unimplemented, status.Code(err))
-
-	_, err = client.QueryTrades(ctx, &pb.QueryTradesRequest{})
-	assert.Equal(t, codes.Unimplemented, status.Code(err))
-}
-
 func TestServer_RecoversPanic(t *testing.T) {
 	t.Run("unary", func(t *testing.T) {
 		client, ex := newTradingTest(t)
