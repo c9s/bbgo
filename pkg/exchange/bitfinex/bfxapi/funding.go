@@ -1,6 +1,8 @@
 package bfxapi
 
 import (
+	"encoding/json"
+
 	"github.com/c9s/bbgo/pkg/fixedpoint"
 	"github.com/c9s/bbgo/pkg/types"
 	"github.com/c9s/bbgo/pkg/types/boolint"
@@ -110,4 +112,54 @@ type FundingTrade struct {
 // UnmarshalJSON parses the JSON array into the FundingTrade struct fields.
 func (t *FundingTrade) UnmarshalJSON(data []byte) error {
 	return parseJsonArray(data, t, 0)
+}
+
+// FundingSide is the side of the user in a funding loan or credit
+type FundingSide int
+
+const (
+	FundingSideLender   FundingSide = 1
+	FundingSideBoth     FundingSide = 0
+	FundingSideBorrower FundingSide = -1
+)
+
+// fundingLoanFields is the number of the fields that the loans and the credits have in common
+const fundingLoanFields = 21
+
+// FundingLoan is an entry of the funding loans or the funding credits. Both have the same fields,
+// except that a credit ends with the pair of the position that uses the funding, which is not parsed.
+type FundingLoan struct {
+	ID        int64
+	Symbol    string
+	Side      FundingSide
+	CreatedAt types.MillisecondTimestamp
+	UpdatedAt types.MillisecondTimestamp
+	Amount    fixedpoint.Value
+	Flags     any
+	Status    string
+	RateType  string // FIXED or VAR
+	_         any
+	_         any
+	Rate      fixedpoint.Value // daily rate
+	Period    int              // period in days
+
+	OpenedAt     types.MillisecondTimestamp
+	LastPayoutAt *types.MillisecondTimestamp
+	Notify       *boolint.Value
+	Hidden       *boolint.Value
+	_            any
+	Renew        *boolint.Value
+	_            any
+	NoClose      *boolint.Value
+}
+
+// UnmarshalJSON parses the JSON array into the FundingLoan struct fields.
+func (l *FundingLoan) UnmarshalJSON(data []byte) error {
+	var raws []json.RawMessage
+	if err := json.Unmarshal(data, &raws); err != nil {
+		return err
+	}
+
+	// drop the position pair of a credit, otherwise it's logged as an extra element
+	return parseRawArray(raws[:min(len(raws), fundingLoanFields)], l, 0)
 }

@@ -1,0 +1,53 @@
+---
+# Backtest of the bfxfunding strategy on the public funding trades in the database.
+# It places no offer and needs no API credentials. The missing trades are synced first, which takes
+# hours for a year of fUST.
+#
+#   DB_DRIVER=mysql DB_DSN=... bbgo run --no-sync --config config/bfxfunding-backtest.yaml
+sessions:
+  bitfinex:
+    exchange: bitfinex
+    publicOnly: true
+
+exchangeStrategies:
+
+- on: bitfinex
+  bfxfunding:
+    currency: fUST
+
+    # amount is the capital, it's required for the backtest
+    amount: 50000
+    minRate: 0.0001
+    maxOfferAmount: 10000
+
+    # the other parameters are the same as in bfxfunding.yaml, e.g.
+    # highRate:
+    #   maxRatio: 0.4
+    # channel:
+    #   upperPercentile: 0.8
+
+    backtest:
+      # the history before startTime is needed too, as long as the lookback (90 days by default)
+      startTime: 2025-04-01
+
+      # endTime defaults to now
+      # endTime: 2026-12-30
+
+      # channelWindows are the values of channel.window to compare
+      channelWindows: [24h, 168h]
+
+      # holdDays are the scenarios of how long the borrowers keep a loan, 0 means the full period.
+      # The public trades don't tell when a loan is returned, so compare the scenarios.
+      holdDays: [2, 7, 30, 0]
+
+      # feeRate is the share of the interest that Bitfinex takes
+      feeRate: 0.15
+
+      # fillShare is the share of the volume borrowed at or above our rate that fills our offers
+      fillShare: 0.1
+
+      # report.html, summary.json, daily.csv and loans.csv are written into a directory in outputDir
+      outputDir: output/bfxfunding
+
+      # exitWhenDone stops the process after the backtest, don't set it next to live strategies
+      exitWhenDone: true

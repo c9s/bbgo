@@ -96,6 +96,9 @@ type Strategy struct {
 	// so the dry run works without the API credentials when the amount is set.
 	DryRun bool `json:"dryRun"`
 
+	// Backtest runs the strategy on the stored funding trades and writes a report instead of trading
+	Backtest *BacktestConfig `json:"backtest"`
+
 	// publicOnly is true when the session has no credentials
 	publicOnly bool
 
@@ -191,6 +194,10 @@ func (s *Strategy) Defaults() error {
 		s.Channel.PeriodRateTolerance = 0.1
 	}
 
+	if s.Backtest != nil {
+		s.Backtest.setDefaults(s.Channel.Window)
+	}
+
 	return nil
 }
 
@@ -247,12 +254,24 @@ func (s *Strategy) Validate() error {
 		return fmt.Errorf("highRate.levels must be greater than 0")
 	}
 
+	if s.Backtest != nil {
+		if s.Amount.IsZero() {
+			return fmt.Errorf("amount is required for the backtest")
+		}
+
+		return s.Backtest.validate(s.Lookback)
+	}
+
 	return nil
 }
 
 func (s *Strategy) Initialize() error {
 	s.logger = logrus.WithFields(logrus.Fields{"strategy": s.InstanceID(), "currency": s.Currency})
 	s.tracker = newOfferTracker()
+	if s.Backtest != nil {
+		pendingBacktests.Add(1)
+	}
+
 	return nil
 }
 
@@ -304,13 +323,36 @@ func (s *Strategy) Run(ctx context.Context, _ bbgo.OrderExecutor, session *bbgo.
 			s.Lookback.Duration())
 	}
 
+	if s.Backtest != nil {
+		// returns before anything that reads the account or touches the offers is set up
+		if s.tradeService == nil {
+			return fmt.Errorf("the backtest needs a database with the funding trades")
+		}
+
+		s.logParameters()
+		go s.runBacktest(ctx)
+		return nil
+	}
+
 	s.stream.OnFundingOfferSnapshotEvent(s.handleFundingOfferSnapshot)
 	s.stream.OnFundingOfferUpdateEvent(s.handleFundingOfferUpdate)
 
 	s.logParameters()
 
+	// ctx is only canceled after the shutdown handlers, so the handler stops the loop by itself
+	runCtx, stop := context.WithCancel(ctx)
+	stopped := make(chan struct{})
+
 	bbgo.OnShutdown(ctx, func(ctx context.Context, wg *sync.WaitGroup) {
 		defer wg.Done()
+
+		// the loop could place new offers after the cancellation, wait for it to finish first
+		stop()
+		select {
+		case <-stopped:
+		case <-ctx.Done():
+			s.logger.Error("the rebalance is still running at the end of the shutdown period")
+		}
 
 		if s.CancelOffersOnShutdown && !s.DryRun {
 			if err := s.cancelAllOffers(ctx); err != nil {
@@ -319,14 +361,20 @@ func (s *Strategy) Run(ctx context.Context, _ bbgo.OrderExecutor, session *bbgo.
 		}
 	})
 
-	go s.run(ctx)
+	go func() {
+		defer close(stopped)
+		s.run(runCtx)
+	}()
+
 	return nil
 }
 
 func (s *Strategy) run(ctx context.Context) {
 	if !s.KeepOffersOnStart && !s.DryRun {
+		// no offer is placed until the leftovers of the previous run are gone
 		if err := s.cancelAllOffers(ctx); err != nil {
-			s.logger.WithError(err).Error("unable to cancel the active funding offers on start")
+			s.logger.WithError(err).Warn("stopped before the active funding offers are canceled")
+			return
 		}
 	}
 
@@ -334,11 +382,12 @@ func (s *Strategy) run(ctx context.Context) {
 	defer ticker.Stop()
 
 	for {
+		// the rates of an incomplete history could be far off, keep the offers as they are until the next sync
 		if err := s.syncTrades(ctx); err != nil {
-			s.logger.WithError(err).Error("unable to sync the funding trades")
-		}
-
-		if err := s.rebalance(ctx); err != nil {
+			if ctx.Err() == nil {
+				s.logger.WithError(err).Error("unable to sync the funding trades, skipping the rebalance")
+			}
+		} else if err := s.rebalance(ctx); err != nil && ctx.Err() == nil {
 			s.logger.WithError(err).Error("unable to rebalance the funding offers")
 		}
 
@@ -459,6 +508,12 @@ func (s *Strategy) rebalance(ctx context.Context) error {
 		return err
 	}
 
+	// after the offers, so that an offer filled in between is counted twice for one round instead of missed
+	lentHigh, err := s.queryLentHigh(ctx, zone)
+	if err != nil {
+		return err
+	}
+
 	active := make(map[int64]struct{}, len(offers))
 	for _, o := range offers {
 		active[o.ID] = struct{}{}
@@ -472,14 +527,14 @@ func (s *Strategy) rebalance(ctx context.Context) error {
 		if !ok {
 			// the offers not placed by this process are classified by the current zone
 			tracked = trackedOffer{Tier: TierChannel}
-			if o.Rate.Float64() >= zone.Floor {
+			if zone.contains(o.Rate.Float64()) {
 				tracked = trackedOffer{Tier: TierHighRate, Floor: zone.Floor}
 			}
 
 			s.tracker.Add(o.ID, tracked)
 		}
 
-		if reason := s.driftReason(o, tracked, zone, channel); reason != "" {
+		if reason := s.driftReason(o.Rate.Float64(), int(o.Period.Float64()), tracked, zone, channel); reason != "" {
 			s.logger.Infof("canceling %s funding offer %d (%s @ %s for %sd): %s",
 				tracked.Tier, o.ID, o.Amount, o.Rate, o.Period, reason)
 			if err := s.cancelOffer(ctx, o.ID); err != nil {
@@ -503,11 +558,15 @@ func (s *Strategy) rebalance(ctx context.Context) error {
 	capital, idle := s.capitalOf(wallet, 0)
 
 	highTarget := HighRateTarget(capital, zone, s.HighRate)
-	specs := s.planOffers(idle, math.Max(highTarget-keptHigh, 0), zone, channel)
+	specs := s.planOffers(idle, math.Max(highTarget-lentHigh-keptHigh, 0), zone, channel)
 
-	s.logPlan(zone, allocation{Capital: capital, Idle: idle, HighTarget: highTarget, KeptHigh: keptHigh}, specs)
+	s.logPlan(zone, allocation{Capital: capital, Idle: idle, HighTarget: highTarget, LentHigh: lentHigh, KeptHigh: keptHigh}, specs)
 
 	for _, spec := range specs {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
 		offer, err := s.submitOffer(ctx, spec, zone.Floor)
 		if err != nil {
 			s.logger.WithError(err).Error("unable to submit the funding offer")
@@ -525,11 +584,16 @@ func (s *Strategy) rebalance(ctx context.Context) error {
 // otherwise the configured amount is treated as idle capital.
 func (s *Strategy) dryRunPlan(ctx context.Context, zone HighRateZone, channel RateChannel) error {
 	capital, idle := s.Amount.Float64(), s.Amount.Float64()
-	var keptHigh float64
+	var lentHigh, keptHigh float64
 	if !s.publicOnly {
 		if wallet, freed, kept := s.logAccountState(ctx, zone, channel); wallet != nil {
 			capital, idle = s.capitalOf(wallet, freed)
 			keptHigh = kept
+
+			var err error
+			if lentHigh, err = s.queryLentHigh(ctx, zone); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -538,8 +602,8 @@ func (s *Strategy) dryRunPlan(ctx context.Context, zone HighRateZone, channel Ra
 	}
 
 	highTarget := HighRateTarget(capital, zone, s.HighRate)
-	specs := s.planOffers(idle, math.Max(highTarget-keptHigh, 0), zone, channel)
-	s.logPlan(zone, allocation{Capital: capital, Idle: idle, HighTarget: highTarget, KeptHigh: keptHigh}, specs)
+	specs := s.planOffers(idle, math.Max(highTarget-lentHigh-keptHigh, 0), zone, channel)
+	s.logPlan(zone, allocation{Capital: capital, Idle: idle, HighTarget: highTarget, LentHigh: lentHigh, KeptHigh: keptHigh}, specs)
 	return nil
 }
 
@@ -588,12 +652,12 @@ func (s *Strategy) logAccountState(
 		if s.KeepOffersOnStart {
 			cancel = false
 			tracked := trackedOffer{Tier: TierChannel}
-			if o.Rate.Float64() >= zone.Floor {
+			if zone.contains(o.Rate.Float64()) {
 				tracked = trackedOffer{Tier: TierHighRate, Floor: zone.Floor}
 			}
 
 			action = fmt.Sprintf("keep as %s tier", tracked.Tier)
-			if reason := s.driftReason(o, tracked, zone, channel); reason != "" {
+			if reason := s.driftReason(o.Rate.Float64(), int(o.Period.Float64()), tracked, zone, channel); reason != "" {
 				action = fmt.Sprintf("cancel as %s tier: %s", tracked.Tier, reason)
 				cancel = true
 			} else if tracked.Tier == TierHighRate {
@@ -626,8 +690,9 @@ func (s *Strategy) planOffers(idle, highAmount float64, zone HighRateZone, chann
 }
 
 // driftReason returns why the offer should be re-placed, or an empty string if it should be kept
-func (s *Strategy) driftReason(o bfxapi.FundingOffer, tracked trackedOffer, zone HighRateZone, channel RateChannel) string {
-	rate := o.Rate.Float64()
+func (s *Strategy) driftReason(
+	rate float64, period int, tracked trackedOffer, zone HighRateZone, channel RateChannel,
+) string {
 	if rate < s.MinRate.Float64() {
 		return fmt.Sprintf("rate is below the min rate %s", s.MinRate)
 	}
@@ -644,7 +709,7 @@ func (s *Strategy) driftReason(o bfxapi.FundingOffer, tracked trackedOffer, zone
 			return fmt.Sprintf("rate drifted from the channel edge %s", formatRate(edge))
 		}
 
-		if int(o.Period.Float64()) != channel.Period {
+		if period != channel.Period {
 			return fmt.Sprintf("period changed to %dd", channel.Period)
 		}
 	}
