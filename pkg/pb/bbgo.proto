@@ -235,6 +235,9 @@ message CancelOrderRequest {
   string session = 1;
   string order_id = 2;
   string client_order_id = 3;
+  // symbol is required by most exchanges to cancel an order; only a few, such
+  // as MAX and KuCoin, can cancel by the order id alone.
+  string symbol = 4;
 }
 
 message CancelOrderResponse {

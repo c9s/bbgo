@@ -10,13 +10,18 @@ import (
 	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/reflection"
+	"google.golang.org/grpc/status"
 
 	"github.com/c9s/bbgo/pkg/bbgo"
 	"github.com/c9s/bbgo/pkg/pb"
 	"github.com/c9s/bbgo/pkg/types"
 )
 
+// TradingService submits and cancels orders. QueryOrder, QueryOrders and
+// QueryTrades are not implemented yet: the embedded
+// UnimplementedTradingServiceServer answers them with codes.Unimplemented.
 type TradingService struct {
 	Config  *bbgo.Config
 	Environ *bbgo.Environment
@@ -35,6 +40,11 @@ func (s *TradingService) SubmitOrder(ctx context.Context, request *pb.SubmitOrde
 	session, ok := s.Environ.Session(sessionName)
 	if !ok {
 		return nil, fmt.Errorf("session %s not found", sessionName)
+	}
+
+	// reject the whole batch before any order is sent to the exchange
+	if err := validateSubmitOrders(request.SubmitOrders); err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
 	submitOrders := ToSubmitOrders(request.SubmitOrders)
@@ -74,6 +84,10 @@ func (s *TradingService) CancelOrder(ctx context.Context, request *pb.CancelOrde
 		return nil, fmt.Errorf("session %s not found", sessionName)
 	}
 
+	if len(request.OrderId) == 0 && len(request.ClientOrderId) == 0 {
+		return nil, status.Error(codes.InvalidArgument, "either order_id or client_order_id is required")
+	}
+
 	uuidOrderID := ""
 	orderID, err := strconv.ParseUint(request.OrderId, 10, 64)
 	if err != nil {
@@ -81,28 +95,29 @@ func (s *TradingService) CancelOrder(ctx context.Context, request *pb.CancelOrde
 		uuidOrderID = request.OrderId
 	}
 
-	session.Exchange.CancelOrders(ctx, types.Order{
+	order := types.Order{
 		SubmitOrder: types.SubmitOrder{
 			ClientOrderID: request.ClientOrderId,
+			Symbol:        request.Symbol,
 		},
 		OrderID: orderID,
 		UUID:    uuidOrderID,
-	})
+	}
 
-	resp := &pb.CancelOrderResponse{}
-	return resp, nil
-}
+	// some adapters read the symbol from the market instead of the order
+	if len(request.Symbol) > 0 {
+		if market, ok := session.Market(request.Symbol); ok {
+			order.Market = market
+		} else {
+			log.Warnf("session %s market %s not found", sessionName, request.Symbol)
+		}
+	}
 
-func (s *TradingService) QueryOrder(ctx context.Context, request *pb.QueryOrderRequest) (*pb.QueryOrderResponse, error) {
-	panic("implement me")
-}
+	if err := session.Exchange.CancelOrders(ctx, order); err != nil {
+		return nil, fmt.Errorf("failed to cancel order: %w", err)
+	}
 
-func (s *TradingService) QueryOrders(ctx context.Context, request *pb.QueryOrdersRequest) (*pb.QueryOrdersResponse, error) {
-	panic("implement me")
-}
-
-func (s *TradingService) QueryTrades(ctx context.Context, request *pb.QueryTradesRequest) (*pb.QueryTradesResponse, error) {
-	panic("implement me")
+	return &pb.CancelOrderResponse{}, nil
 }
 
 type UserDataService struct {
@@ -336,9 +351,24 @@ func (s *Server) ListenAndServe(bind string) error {
 		return errors.Wrapf(err, "failed to bind network at %s", bind)
 	}
 
+	if err := s.newGRPCServer().Serve(conn); err != nil {
+		return errors.Wrap(err, "failed to serve grpc connections")
+	}
+
+	return nil
+}
+
+// newGRPCServer builds the grpc server with its interceptors and services.
+func (s *Server) newGRPCServer() *grpc.Server {
+	// The recovery interceptors come first so that they also cover the
+	// interceptors after them.
+	//
 	// CoreRPCInterceptor only gates/audits calls to CoreRPCService; it is
 	// a no-op pass-through for the other services registered below.
-	var grpcServer = grpc.NewServer(grpc.UnaryInterceptor(CoreRPCInterceptor(s.CoreGRPCToken)))
+	grpcServer := grpc.NewServer(
+		grpc.ChainUnaryInterceptor(RecoveryUnaryInterceptor, CoreRPCInterceptor(s.CoreGRPCToken)),
+		grpc.ChainStreamInterceptor(RecoveryStreamInterceptor),
+	)
 	pb.RegisterMarketDataServiceServer(grpcServer, &MarketDataService{
 		Config:  s.Config,
 		Environ: s.Environ,
@@ -367,9 +397,5 @@ func (s *Server) ListenAndServe(bind string) error {
 
 	reflection.Register(grpcServer)
 
-	if err := grpcServer.Serve(conn); err != nil {
-		return errors.Wrap(err, "failed to serve grpc connections")
-	}
-
-	return nil
+	return grpcServer
 }

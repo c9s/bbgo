@@ -3,6 +3,7 @@ package grpc
 import (
 	"context"
 	"crypto/subtle"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -48,6 +49,39 @@ func CoreRPCInterceptor(token string) grpc.UnaryServerInterceptor {
 
 		return resp, err
 	}
+}
+
+// RecoveryUnaryInterceptor turns a panic in a unary handler into a
+// codes.Internal error. grpc-go does not recover handler panics, so without it
+// a single bad request takes down the whole process, strategies included.
+func RecoveryUnaryInterceptor(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (resp interface{}, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			resp, err = nil, recoveredError(info.FullMethod, r)
+		}
+	}()
+
+	return handler(ctx, req)
+}
+
+// RecoveryStreamInterceptor is RecoveryUnaryInterceptor for streaming handlers.
+// It only covers the handler's own goroutine, not the exchange streams that the
+// handler starts.
+func RecoveryStreamInterceptor(srv interface{}, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = recoveredError(info.FullMethod, r)
+		}
+	}()
+
+	return handler(srv, ss)
+}
+
+// recoveredError logs the panic with its stack and returns an error that does
+// not expose the panic value to the caller.
+func recoveredError(method string, r interface{}) error {
+	log.WithField("method", method).Errorf("grpc: panic recovered: %v\n%s", r, debug.Stack())
+	return status.Error(codes.Internal, "internal server error")
 }
 
 func checkToken(ctx context.Context, token string) error {
